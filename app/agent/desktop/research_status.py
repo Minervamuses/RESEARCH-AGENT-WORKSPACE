@@ -2,11 +2,15 @@
 
 import asyncio
 import json
-from datetime import datetime
-from typing import Literal
+import os
+import tempfile
+from datetime import UTC, datetime
+from html import escape
+from pathlib import Path
+from typing import Any, Literal
 
 from langchain_core.messages import HumanMessage, SystemMessage
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from agent.config import AgentConfig
 from agent.conversations import ConversationRepository
@@ -219,3 +223,123 @@ async def summarize(
         _apply(report, batch, result)
         warnings.extend(result.warnings)
     return warnings
+
+
+_ORDER = {"進行中": 0, "受阻": 1, "未開始": 2, "已完成": 3, "已定案": 3, "已放棄": 4}
+_MARKER = "<!-- research-status\n"
+
+
+def _ordered(report: Report):
+    return sorted(report.items.items(), key=lambda item: (
+        _ORDER[item[1][-1].status], -datetime.fromisoformat(item[1][-1].source.date).timestamp(),
+    ))
+
+
+def _text(value: str) -> str:
+    return escape(" ".join(value.splitlines()), quote=False).replace("|", "&#124;")
+
+
+def _markdown(report: Report) -> str:
+    lines = [
+        "# 研究進度", "", _text(report.overview), "", "## 項目", "",
+        "| 項目 | 狀態 | 下一步／結論 | 最後提及 |", "|---|---|---|---|",
+    ]
+    ordered = _ordered(report)
+    for name, history in ordered:
+        last = history[-1]
+        if last.status != "已放棄":
+            lines.append(
+                f"| {_text(name)} | {last.status} | {_text(last.nextStep)} | {last.source.date[:10]} |"
+            )
+    lines.extend(["", "## 項目紀錄"])
+    for name, history in ordered:
+        lines.extend(["", "### " + _text(name)])
+        for entry in history:
+            source = entry.source
+            line = (
+                f"{source.date[:10]}〈{_text(source.title)}〉第 {source.turnNumber} 回合"
+                f"（{entry.status}）{_text(entry.note)}　{_text(entry.nextStep)}"
+            )
+            if entry.quote:
+                line += f"「{_text(entry.quote)}」"
+            if entry.superseded:
+                line = f"~~{line}~~ 已被取代"
+            lines.append("- " + line)
+    lines.extend(["", "## 更新紀錄", ""])
+    lines.extend("- " + _text(entry) for entry in report.log)
+    # Keep exact turn IDs and cursors in this file, outside the rendered Markdown.
+    data = report.model_dump_json().replace("<", r"\u003c").replace(">", r"\u003e")
+    return "\n".join(lines) + "\n\n" + _MARKER + data + "\n-->\n"
+
+
+def _read(path: Path) -> str | None:
+    if path.is_symlink():
+        raise ProjectConflictError("RESEARCH-STATUS.md cannot be a symbolic link.")
+    try:
+        return path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+
+
+def read_report(root: Path, project_id: str) -> Report:
+    """Refuse to overwrite unknown, manually changed or foreign status files."""
+    text = _read(root / "RESEARCH-STATUS.md")
+    if text is None:
+        return Report(projectId=project_id)
+    try:
+        data = text.rpartition(_MARKER)[2].removesuffix("\n-->\n")
+        report = Report.model_validate_json(data)
+        if report.projectId == project_id and _markdown(report) == text:
+            return report
+    except (ValidationError, ValueError, IndexError):
+        pass
+    raise ProjectConflictError("RESEARCH-STATUS.md is unrecognized, modified or belongs to another project.")
+
+
+def _save(root: Path, report: Report, previous: str | None) -> None:
+    path = root / "RESEARCH-STATUS.md"
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", prefix=".RESEARCH-STATUS.", dir=root, delete=False,
+    ) as temporary:
+        staging = Path(temporary.name)
+        try:
+            temporary.write(_markdown(report))
+            temporary.flush()
+            os.fsync(temporary.fileno())
+            if _read(path) != previous:
+                raise ProjectConflictError("RESEARCH-STATUS.md changed during the update.")
+            os.replace(staging, path)
+        finally:
+            staging.unlink(missing_ok=True)
+
+
+async def research_status(
+    project: dict[str, Any], repository: ConversationRepository, config: AgentConfig,
+    *, refresh: bool, progress: EventSink | None = None,
+) -> Report:
+    """Read or update a single opened project without selecting or creating a chat."""
+    root = Path(project["rootPath"])
+    report = await asyncio.to_thread(read_report, root, project["projectId"])
+    if not refresh:
+        return report
+    turns, through, skipped = await asyncio.to_thread(
+        new_turns, repository, report.projectId, report.positions,
+    )
+    if through == report.positions and skipped == report.skipped:
+        return report
+    previous = _markdown(report) if report.updatedAt else None
+    before = {name: len(history) for name, history in report.items.items()}
+    warnings = await summarize(report, turns, repository, config, progress)
+    log = ["首次涵蓋全部歷史" if previous is None else "增量更新"]
+    log.extend(f"{key} 讀至第 {n} 回合" for key, n in through.items() if n != report.positions.get(key))
+    log.extend(skipped)
+    log.extend(warnings)
+    for name, history in report.items.items():
+        if len(history) != before.get(name, 0):
+            log.append(f"{'更新' if name in before else '新增'}〈{name}〉{history[-1].status}")
+    report.positions = through
+    report.skipped = skipped
+    report.updatedAt = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+    report.log.append(report.updatedAt + "　" + "。".join(log))
+    await asyncio.to_thread(_save, root, report, previous)
+    return report

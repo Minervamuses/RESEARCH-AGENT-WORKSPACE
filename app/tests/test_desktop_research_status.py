@@ -106,3 +106,40 @@ def test_sequential_batches_and_requested_lookback(tmp_path, monkeypatch):
         status._apply(report, turns, status.BatchResult(
             overview="完成", changes=[_change("已完成", "完成", quote="已改", source=2)],
         ))
+
+
+def test_project_first_build_confirmation_and_noop(tmp_path, monkeypatch):
+    service, project, repo = _project(tmp_path)
+    first = _turn(repo, project, "2025-01-01", "要修改方法章", "我先比對")
+    second = _turn(repo, project, "2026-12-11", "請改方法章", "已改好，請確認段落順序")
+    model = _model(
+        monkeypatch,
+        status.BatchResult(overview="方法章等你確認段落順序。", changes=[
+            _change("未開始", "準備改寫"),
+            _change("進行中", "已改好", source=2, next_step="確認段落順序"),
+        ]),
+        status.BatchResult(overview="方法章已確認。", changes=[
+            _change("已完成", "確認順序", quote="順序正確"),
+        ]),
+    )
+
+    def run(refresh=True):
+        return asyncio.run(status.research_status(project, repo, service.config, refresh=refresh))
+
+    file = tmp_path / "paper" / "RESEARCH-STATUS.md"
+    assert run(False).updatedAt is None and not file.exists()
+    initial = run()
+    assert list(initial.items) == ["修改方法章"]
+    assert initial.items["修改方法章"][-1].status == "進行中"
+    assert initial.positions == {first: 1, second: 1}
+    assert "確認段落順序" in file.read_text()
+    _turn(repo, project, "2026-12-12", "我確認順序正確", "收到", second)
+    done = run()
+    history = done.items["修改方法章"]
+    assert [e.source.conversationId for e in history] == [first, second, second]
+    assert history[-1].status == "已完成" and history[-1].quote == "順序正確"
+    assert len(json.loads(model.ainvoke.call_args.args[0][1].content)["turns"]) == 1
+    saved = file.read_bytes()
+    assert run() == run(False) == done
+    assert file.read_bytes() == saved and model.ainvoke.await_count == 2
+    assert len(repo.scan().summaries) == 2 and service.session is None
