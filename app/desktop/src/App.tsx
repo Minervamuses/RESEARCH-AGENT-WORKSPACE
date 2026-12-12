@@ -62,6 +62,7 @@ import { OutlineView } from "./components/OutlineView.tsx";
 import { phaseLabels } from "./components/phaseLabels.ts";
 import { ProjectChooser } from "./components/ProjectChooser.tsx";
 import { RuntimeDetails } from "./components/RuntimeDetails.tsx";
+import { ResearchStatusView } from "./components/ResearchStatusView.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 import {
   BackendReadyCard, HistoryNotice, LocalRequestState, PreparingState, RecoveryNotice, StoppedState, StopFailureNotice, TransitionState,
@@ -151,6 +152,8 @@ import {
   INITIAL_SIDEBAR_VIEW_STATE,
   loadSelectedProjectHistory,
   mergeSessionItems,
+  parseResearchReport,
+  type ResearchReport,
   selectSidebarView,
   sidebarStateOnDocumentCleared,
   sidebarStateOnDocumentOpen,
@@ -207,6 +210,8 @@ export default function App() {
   const [discardDraft, setDiscardDraft] = useState(false);
   const [dirtyChoice, setDirtyChoice] = useState<"save" | "discard">("save");
   const documentBaselineRef = useRef<DocumentContextDto | null>(null);
+  const [researchReport, setResearchReport] = useState<ResearchReport | null>(null);
+  const [researchIssue, setResearchIssue] = useState<string | null>(null);
   const [sessionList, setSessionList] = useState<SessionListDto | null>(null);
   const [conversationMenu, setConversationMenu] = useState<{ projectId: string; session: SidebarSessionRow; left: number; top: number } | null>(null);
   const [renameDialog, setRenameDialog] = useState<{ projectId: string; sessionId: string; title: string; issue: string | null; owner: WorkspaceOperationOwner } | null>(null);
@@ -772,6 +777,27 @@ export default function App() {
     }
   }, [beginWorkspaceOperation, finishWorkspaceOperation, ownsOperation, renameDialog, sessionList, state.activeAction, state.snapshot?.lifecycle]);
 
+  const readResearchStatus = useCallback(async () => {
+    const opened = projectRef.current;
+    if (!opened || bindingGenerationRef.current !== generationRef.current) return;
+    const operation = beginWorkspaceOperation("Reading research status");
+    if (!operation) return;
+    setResearchIssue(null);
+    try {
+      const document = await api.documentOpen({ path: "RESEARCH-STATUS.md" });
+      if (!ownsOperation(operation, workspaceOperation.current)) return;
+      if (document.rootPath !== opened.rootPath) throw protocolMismatch("Research status project mismatch.");
+      setResearchReport(parseResearchReport(document.sourceText, opened.projectId));
+    } catch (error) {
+      if (!ownsOperation(operation, workspaceOperation.current)) return;
+      const { message } = workspaceError(error);
+      if (message.includes("[Errno 2]")) setResearchReport(null);
+      else setResearchIssue(message);
+    } finally {
+      finishWorkspaceOperation(operation);
+    }
+  }, [beginWorkspaceOperation, finishWorkspaceOperation, ownsOperation]);
+
   const chooseProject = useCallback(async (action: "inspect" | "open" | "initialize", browse = false) => {
     if (conversationRef.current.activeTurn !== null || approvalRef.current.pending !== null ||
         documentBusyRef.current || documentConflict !== null) return;
@@ -830,6 +856,8 @@ export default function App() {
       projectRef.current = data;
       bindingGenerationRef.current = generation;
       setProject(data);
+      setResearchReport(null);
+      setResearchIssue(null);
       setRootPath(data.rootPath);
       applyConversation({ type: "project-opened", generation, projectEpoch: projectEpochRef.current });
       setHistoryGeneration(null);
@@ -858,13 +886,14 @@ export default function App() {
       setReferenceIssue(null);
       setDiscardDraft(false);
       setDirtyChoice("save");
+      void readResearchStatus();
       await loadHistory(generation);
     } catch (error) {
       if (isCurrent()) {
         setChooserIssue(workspaceError(error).message);
       }
     } finally { finishWorkspaceOperation(operation); }
-  }, [applyConversation, beginWorkspaceOperation, candidate, candidateHistory, candidateRoot, dirtyChoice, discardDraft, documentConflict, finishWorkspaceOperation, loadHistory, ownsOperation, saveDocument, setHistoryGeneration, updateDocument]);
+  }, [applyConversation, beginWorkspaceOperation, candidate, candidateHistory, candidateRoot, dirtyChoice, discardDraft, documentConflict, finishWorkspaceOperation, loadHistory, ownsOperation, readResearchStatus, saveDocument, setHistoryGeneration, updateDocument]);
 
   const showProjectChooser = useCallback(() => {
     if (conversationRef.current.activeTurn !== null || conversationRef.current.stopRequest !== null || approvalRef.current.pending !== null ||
@@ -931,6 +960,7 @@ export default function App() {
       projectRef.current = opened;
       bindingGenerationRef.current = generation;
       setProject(opened);
+      void readResearchStatus();
       await loadHistory(generation);
     }).catch((error: unknown) => {
       if (!isCurrent()) return;
@@ -940,7 +970,7 @@ export default function App() {
       setCandidateRoot(project.rootPath);
       setChooserOpen(true);
     }).finally(() => finishWorkspaceOperation(operation));
-  }, [applyConversation, beginWorkspaceOperation, historyGeneration, finishWorkspaceOperation, loadHistory, ownsOperation, project, setHistoryGeneration, state.diagnostics, state.snapshot?.generation, state.snapshot?.lifecycle]);
+  }, [applyConversation, beginWorkspaceOperation, historyGeneration, finishWorkspaceOperation, loadHistory, ownsOperation, project, readResearchStatus, setHistoryGeneration, state.diagnostics, state.snapshot?.generation, state.snapshot?.lifecycle]);
 
   const focusComposer = useCallback((owner: WorkspaceOperationOwner = captureOwner("composer focus")) => {
     scheduleOwnedFrame(owner, () => composerRef.current?.focus());
@@ -2024,6 +2054,11 @@ export default function App() {
             onLifecycle={runLifecycle}
             view={sidebarViewState.view}
             outlineContent={outlineViewNode}
+            researchContent={<ResearchStatusView
+              projectId={activeProjectId} report={researchReport} issue={researchIssue}
+              updating={workspaceBusy === "Reading research status"} progress={null}
+              disabled={!idle || !canManageConversations} onRefresh={() => void readResearchStatus()}
+            />}
           />
           <ColumnResizer
             className="column-resizer-sidebar"

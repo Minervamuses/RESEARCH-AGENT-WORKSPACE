@@ -6,6 +6,7 @@ import { createServer, type ViteDevServer } from "vite";
 import { createOutlineTracker, emptyOutlineDocument, parseOutline } from "../src/lib/outline/index.ts";
 import {
   INITIAL_SIDEBAR_VIEW_STATE,
+  parseResearchReport,
   selectSidebarView,
   sidebarStateOnDocumentCleared,
   sidebarStateOnDocumentOpen,
@@ -288,4 +289,23 @@ test("Research Status uses the same toggle and shows only the open project's evi
   assert.doesNotMatch(failed, /<progress|disabled/);
   assert.match(render("one"), /已確認方法章。.*<details.*修改方法章.*已完成.*順序已確認.*2026-12-12〈檢查&lt;章節&gt;〉第 2 回合.*「正確」/);
   assert.doesNotMatch(render("two"), /方法章|檢查/);
+});
+
+test("status file uses project ownership, state order and latest mentions", () => {
+  function history(status: string, date: string) {
+    return [{ status, note: "記錄", nextStep: "未討論", quote: "", superseded: false,
+      source: { title: "提問", turnNumber: 1, date } }];
+  }
+  const data = {
+    projectId: "one", overview: "進行中", updatedAt: "2026-12-12T10:00:00Z", skipped: [],
+    items: {
+      一: history("受阻", "2026-12-12"), 二: history("已定案", "2026-11-01"),
+      三: history("進行中", "2026-12-01"), 四: history("進行中", "2026-12-02"),
+      五: history("未開始", "2026-12-12"), 六: history("已完成", "2026-12-01"),
+    },
+  };
+  const markdown = "# 研究進度\n\n<!-- research-status\n" + JSON.stringify(data) + "\n-->\n";
+  assert.deepEqual(parseResearchReport(markdown, "one").items.map(({ name }) => name), ["四", "三", "一", "五", "六", "二"]);
+  assert.throws(() => parseResearchReport(markdown, "two"));
+  assert.throws(() => parseResearchReport("# unrelated", "one"));
 });

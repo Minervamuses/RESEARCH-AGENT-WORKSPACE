@@ -1,24 +1,4 @@
-interface StatusEntry {
-  status: "進行中" | "受阻" | "未開始" | "已完成" | "已定案" | "已放棄";
-  nextStep: string;
-  note: string;
-  quote: string;
-  superseded: boolean;
-  source: { conversationId: string; turnId: string; title: string; date: string; turnNumber: number };
-}
-
-interface StatusItem {
-  name: string;
-  history: StatusEntry[];
-}
-
-export interface ResearchReport {
-  projectId: string;
-  overview: string;
-  updatedAt: string | null;
-  skipped: string[];
-  items: StatusItem[];
-}
+import type { ResearchReport, StatusItem } from "../lib/sidebar.ts";
 
 function Item({ item }: { item: StatusItem }) {
   const last = item.history.at(-1);
