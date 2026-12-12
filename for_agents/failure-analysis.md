@@ -1,8 +1,8 @@
 # Failure Analysis
 
-<!-- for_agents: verified=32cf47f date=2026-11-26 -->
+<!-- for_agents: verified=0ee8ef9 date=2026-12-13 -->
 
-> How each boundary can fail, what is broken now, and which premises are fragile.
+> Rechecked status, retry, outline and editor boundaries. Other material (carried from 32cf47f).
 
 ## Failure surface
 
@@ -18,6 +18,9 @@
 | Stop & bash group | User `Stop` or unkillable bash group | `_session_stop`, `_retry_stop` | `interrupted`; `Retry Stop` reruns cleanup | `Turn stopped` or `StopFailureNotice` | `test_desktop_document_service.py` | `INV-027`, `ASM-031` |
 | Ask approval | 60 s expiry, Stop, or summary `> 8 KiB` | `_single_operation_approval`, `_operation_approval` | Denies fail-closed (`> 8 KiB` pre-dialog) | `APPROVAL_DENIED` | `test_project_permissions.py` (`> 8 KiB` `untested`) | `INV-018`, `FAIL-025` |
 | Project & v3 JSON | `pending` turn, v1/v2, bad JSON, unknown key | `_recover_interrupted_turn`, `project_conversations` | `pending` -> `interrupted`; scan aborts open | Interrupted card or open error | `test_desktop_conversations.py` | `INV-006`, `INV-016`, `FAIL-026` |
+| Research Status | Incomplete turn, including Stop | `app/agent/desktop/research_status.py::new_turns` | Retain gap, continue, revisit on Refresh | Skipped-turn notice | `app/tests/test_desktop_research_status.py` | `INV-037` |
+| Report update | Foreign, symlinked or modified report, bad quote, provider or write failure | `app/agent/desktop/research_status.py::read_report`, `_apply`, `_save` | Abort before replacement | Prior loaded panel plus error. Resolve conflicts before Refresh. | `app/tests/test_desktop_research_status.py` (partial) | `INV-038`, `ASM-039` |
+| Outline jump | Target disappears or becomes ambiguous during debounce | `app/desktop/src/lib/outline/tracking.ts::resolveOutlineJumpTarget` | Refresh only | Tree updates without moving cursor | `app/desktop/tests/outline_tracking.test.ts` | `INV-036` |
 | Document save/edit | Disk drift or unknown new citekey | `DocumentWorkspace._result`, `_unknown_new_citation_keys` | `conflict` or `failed` pre-candidate | Conflict panel; `unknownKeys` | `test_desktop_documents.py`, `test_desktop_citation_keys.py` | `INV-025`, `INV-032` |
 | Citation & library | Provider error, conflict, unknown layout | `fetch_with_retries`, `library.py::write_atomic` | Skips provider; write error -> `storage_failed` | Honest failure / `BIBLIOGRAPHY_CONFLICT` | `test_citation_project_library.py` | `INV-010`, `FAIL-024` |
 | Pandoc & `bime_word` | Missing tool, timeout, unsaved buffer, exit `1`/`2` | `csl_render.py`, `bime_export.py` | Exit `2`/unsaved writes nothing; exit `1` writes draft | Error notice or red audit count | `test_desktop_bibliography.py` | `INV-025`, `INV-032`, `ASM-037` |
@@ -128,6 +131,8 @@
 
 **Premise:** `clamp` font sizing, flow `Export`, and Monaco `10`-`28` px zoom render cleanly in WebKitGTK (`app/desktop/src/DocumentEditor.tsx`). **If false:** Clipping or 28px CJK overlap. **Detect:** Visual check in `python main.py`.
 
+Citation popup visibility is unverified. The [GUI record](../harness/plans/2026-11-26-document-outline-sidebar/evidence/acceptance-2026-11-27/acceptance.md) reports no response to `@`. Test a populated library with `[@`, `; @` or TeX `\cite{`. Bare Markdown `@` fails `app/desktop/src/citations.ts::completionPrefix` by design. Check provider entries and the dynamic suggestController import in `app/desktop/src/DocumentEditor.tsx`.
+
 ### ASM-026 - Windows picker interop works and opened `rootPath` still exists
 
 **Premise:** `powershell.exe` + `wslpath` + `AttachThreadInput` work and `rootPath` exists (`app/desktop/src-tauri/src/backend.rs::run_windows_picker`). **If false:** Hung dialog or `NATIVE_PICKER_FAILED` with no text fallback. **Detect:** Picker error or hang.
@@ -180,6 +185,10 @@
 
 **Premise:** After editing in turn *N* and closing before *N+1*, the model treats `app/agent/document_context.py::HISTORY_SNAPSHOT_HEADER` as pre-edit text. **If false:** Quotes pre-edit text as current disk state. **Detect:** Keep edited file open.
 
+### ASM-039 - A growing status report still fits the desktop result
+
+`app/agent/desktop/research_status.py::_save` checks the whole panel with `app/agent/desktop/protocol.py::encode_success_result` before replacement. `research.status` has the normal 2 MiB limit. If exceeded, Refresh can repeat paid batches without advancing positions. Inspect the error before retrying. No oversized-panel case in `app/tests/test_desktop_research_status.py`.
+
 ## Lessons
 
 | Lesson | From | Applies when |
@@ -191,6 +200,6 @@
 | Redact credentials at Python protocol exit (`bounded_error_message`) instead of blanking UI messages mentioning `token`. | `4d831eb` | Mapping wire errors (`INV-017`) |
 | Pass per-turn overrides via `TurnOptions` inside `turn_outcome`'s `try/finally` instead of mutating sticky session fields. | `01fe7c1` | Adding per-turn session overrides |
 | Validate schemas once in Python, import `contract.json` in TS/Rust, and enforce TS DTO parity in `protocol_types.test.ts`. | `9c98b72` | Changing protocol v1 (`PLAY-001`) |
-| Gate `SourceRegistry` registration on `references.json` write success so Desktop never marks unwritten items citable. | `9068f87` | Editing `CitationService.save` (`INV-010`) |
+| Register desktop sources in `SourceRegistry` only after the project library write succeeds. | `9068f87` | Editing `CitationService.save` (`INV-010`) |
 | Pass child arrays to `createElement`, never variadic `createElement(...children)` (`RangeError` above ~100k nodes). | `SafeContent.tsx` | Rendering Markdown or citation previews |
 | Isolate `AGENT_LOG_DIR` and `XDG_CACHE_HOME` in `conftest.py` autouse fixtures so pytest never pollutes user logs. | `711bf03` | Adding logs or subprocess tests |

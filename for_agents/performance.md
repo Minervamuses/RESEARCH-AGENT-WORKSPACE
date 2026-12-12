@@ -1,20 +1,22 @@
 # Performance
 
-<!-- for_agents: verified=32cf47f date=2026-11-26 -->
+<!-- for_agents: verified=0ee8ef9 date=2026-12-13 -->
 
-> Where time, memory, I/O, and tokens go, what grows, and what has been measured.
+> Rechecked open, status, outline and scan costs. Other material (carried from 32cf47f).
 
 ## Cost model
 
 | Action | Dominant costs per step | Magnitude | Anchor |
 |---|---|---|---|
 | Cold desktop launch (`python main.py`) | Mtime walk over `app/desktop/` -> (if stale: `tsc` x2 + `vite build` + `cargo build --release`) -> spawn Tauri + Conda `python -m agent.desktop.server` -> concurrent MCP discovery | Warm binary ~1-3 s (`inferred`); TS/Vite rebuild `4.61 s` (`measured 2026-11-26`) | `main.py::main`, `app/desktop/src-tauri/src/backend.rs::spawn_child`, `app/agent/mcp.py::load_mcp_tools_with_families` |
-| Open project (`workspace.select` + `session.list`) | Read `RESEARCH.md` -> `open_project_history` full JSON scan -> `session.list` second full JSON scan (2 scans total) | `0.24 s` at 10 MB / `1.10 s` at 50 MB (`measured 2026-11-26`, `PERF-001`) | `app/agent/desktop/project_ops.py::_ProjectOps._workspace_select`, `app/agent/desktop/project.py::project_conversations` |
+| Open existing project | `workspace.select` and `session.list` each scan history. App also reads status, then refreshes on first open per project per launch. | Refresh adds a third scan even on a no-op (`PERF-001`) | `app/agent/desktop/project.py::project_conversations`, `app/desktop/src/App.tsx::loadResearchStatus` |
+| Status refresh | Reload files with new turns or gaps. No eligible pairs means zero model calls. | 1 structured call per sequential batch (<=80 pairs, <=48,000 input + answer characters, oversized pairs split). One optional extra call with <=48,000 earlier characters. | `app/agent/desktop/research_status.py::summarize` |
+| Local outline | Parse immediately on file change, 180 ms after edits, synchronously on stale clicks. No model calls. | Cursor changes skip parsing. Active lookup uses binary search. | `app/desktop/src/lib/outline/state.ts`, `app/desktop/src/lib/outline/tracking.ts` |
 | Select conversation (`session.select` + preview) | Tail `session.transcript` read (`<= 20` turns) + `ChatSession.create` (extension check + concurrent MCP `get_tools()`) | ~0.1-2 s locally + MCP child spawn (`inferred`, `PERF-003`) | `app/desktop/src/lib/transcript.ts::selectConversationWithPreview`, `app/agent/desktop/conversation_ops.py::_ConversationOps._session_select` |
 | Normal / document turn (`session.turn`) | `RESEARCH.md` inspect -> pending v3 JSON `fsync` -> `replay_history_inputs` + `compact_edit_results` -> OpenRouter HTTP calls (1-2 full doc copies) -> completed v3 JSON `fsync` -> `session.list` scan | Dominated by OpenRouter latency (`44 s` / `8,186` out tokens on 1 `@grill` call `measured 2026-11-22`) | `app/agent/desktop/turn_ops.py::_TurnOps._session_turn`, `app/agent/session.py::ChatSession.turn_outcome` |
 | Extended-thinking turn (`FusionOrchestrator`) | Rewrite call -> `>= 2` parallel proposer graphs -> aggregator -> reviewer (+ optional repair) | 5-8+ OpenRouter calls; `<= 180 s` per proposer (`inferred`) | `app/agent/thinking/orchestrator.py::FusionOrchestrator` |
 | Web Search tool call (`web_search`) | Spawn `/bin/sh` + Node MCP -> launch Playwright full Chromium -> Google `/search` + page fetch -> `/proc` reap | Seconds to `300 s` cap; ~200+ MB Chromium RSS (`inferred`, `PERF-002`) | `app/agent/mcp.py::_bounded_web_search`, `app/vendor/web-search-mcp/` |
-| Citations inspect / Pandoc preview & export | `inspect`: regex/parser scan + `references.json` load; `render`/`.md`/`.docx`: 1-2 `pandoc` subprocesses (60 s cap) | `inspect` <50 ms; Pandoc ~0.2-2 s (`inferred`, `PERF-004`) | `app/agent/desktop/bibliography_ops.py`, `app/skills/citation/csl_render.py` |
+| Citations inspect / Pandoc preview & export | `inspect`: regex/parser scan + library load; `render`/`.md`/`.docx`: 1-2 `pandoc` subprocesses (60 s cap) | `inspect` <50 ms; Pandoc ~0.2-2 s (`inferred`, `PERF-004`) | `app/agent/desktop/bibliography_ops.py`, `app/skills/citation/csl_render.py` |
 | BIME Word export (`bime_docx`) | `bime_word.py convert` -> OOXML `word/document.xml` section split -> `bime_word.py audit` | ~2-10 s (`inferred`, 180 s cap per pass, `PERF-004`) | `app/agent/desktop/bime_export.py::run_bime_convert` |
 | RAG folder ingest (`/init` / `/ingest`) | `ThreadPoolExecutor(4)` OpenRouter tagging (`z-ai/glm-5`) -> tiktoken chunking -> Ollama `bge-m3` + Chroma batches (256) -> `raw.json` atomic write | Scales with folder count (network) + chunk count (local GPU/CPU) (`inferred`) | `app/rag/cli/ingest.py::ingest_repo` |
 
@@ -22,7 +24,8 @@
 
 | What grows | Code that scales with it | Behavior | Ceiling or symptom |
 |---|---|---|---|
-| Total bytes across `<historyDirectory>/conversations/*.json` | `ConversationRepository.scan` (`app/agent/conversations/repository.py`) | `O(total_bytes)` full UTF-8 decode + schema validation of every file (including archived `sourceText`) on open, `session.list`, and after every turn | ~10.9 ms/MB warm (`0.55 s` at 50 MB); cap `MAX_CONVERSATION_FILES = 4,096` (`PERF-001`) |
+| Total bytes across `<historyDirectory>/conversations/*.json` | `ConversationRepository.scan` (`app/agent/conversations/repository.py`) | `O(total_bytes)` full UTF-8 decode + schema validation of every file (including archived `sourceText`) on open, list and status refresh | ~10.9 ms/MB warm (`0.55 s` at 50 MB); cap `MAX_CONVERSATION_FILES = 4,096` (`PERF-001`) |
+| Status history | `app/agent/desktop/research_status.py::_save` | Latest entries plus overview add prompt cost beyond batch limits. Full panel history grows toward the 2 MiB wire cap. | Failed preflight leaves cursors unchanged |
 | Single conversation file size (`turns` x snapshots) | `ConversationRepository.save` (`_encode_document` + round-trip re-parse + `fsync`) | `O(file_bytes)` serialize + double parse + disk sync on both turn start and turn completion | Slower turn start/finish once one file holds dozens of 250 KB+ snapshots (`MAX_TURNS = 4,096`) |
 | Multi-turn & multi-edit document context in prompts | `replay_history_inputs` & `compact_edit_results` (`app/agent/document_context.py`) | Bounded `O(1)` full document copies (`1-2` copies across 10-turn context window) | Eliminated prior `12-13`x token blowup (`measured 2026-11-15`); single submission cap `1 MiB` (`ASM-030`) |
 | Open document length in Monaco & `CitationPanel` | `applyDocumentChanges` (`documentSource.ts`), `find_citations` (`citekeys.py`) | Whole-string slice per keystroke; `bibliography.inspect` runs only on open/save/apply/Refresh | Cap `MAX_TEXT_BYTES = 1_048_576`; ~700 KB conflict payloads approach 2 MiB wire limit (`ASM-030`) |
@@ -50,20 +53,20 @@
 
 - **Conversation scan cost (`measured 2026-11-26` at `32cf47f`):** `PYTHONDONTWRITEBYTECODE=1 python ../harness/plans/2026-11-19-repo-debt-cleanup/evidence/C6-S4/scan_cost.py <tmp>` in Conda `app` on WSL2 ext4 (warm cache, 3 runs, 4 turns x ~250 KB `sourceText` ~= `1.01 MB`/file):
   - **10 files (`10.11 MB`):** `workspace.select(open)` median **`0.1216 s`** (1 scan); `session.list` median **`0.1156 s`** (1 scan).
-  - **50 files (`50.56 MB`):** `workspace.select(open)` median **`0.5490 s`** (1 scan); `session.list` median **`0.5510 s`** (1 scan) -> linear **~10.9 ms/MB** (`~1.10 s` combined on project open).
+  - **50 files (`50.56 MB`):** `workspace.select(open)` median **`0.5490 s`** (1 scan); `session.list` median **`0.5510 s`** (1 scan) -> linear **~10.9 ms/MB** (excludes status).
 - **15-turn document context budget (`measured 2026-11-15`, `app/tests/test_document_context_budget.py`):** Full document copies in turn-15 prompt dropped from **`12-13`** to **`1-2`**.
 - **Live `@grill` turn (`measured 2026-11-22`, `harness/plans/2026-11-19-repo-debt-cleanup/evidence/acceptance-2026-11-22/gui-citation-grill.md`):** 1 model call took **`44 s`** (`8,186` output tokens, `0` tool calls).
-- **Test/build wall times (`measured 2026-11-26` at `32cf47f`):** `pytest` (1,826 tests): **`62.76 s`**; `npm test` (253 tests): **`6.90 s`**; `npm run build` (`index` 393 kB + lazy Monaco `editor.api` 2.70 MB): **`4.61 s`**; `cargo test --locked` (35 tests): **`0.60 s`** (`12.42 s` compile).
+- **Parser only** (measured 2026-11-27) — 1,000 headings near 1 MiB, 20 warm runs on WSL2 Node 24.18.0. Median Markdown 5.19 ms, LaTeX 3.56 ms. Rendering excluded (`harness/plans/2026-11-26-document-outline-sidebar/evidence/D2-S4/results.txt`).
 
 ## Suspected bottlenecks
 
 ### PERF-001 - Uncached full-history JSON parsing on project open and after every turn
 
-- **Hypothesis:** Above ~50-100 MB of archived document snapshots, full-file JSON parsing in `ConversationRepository.scan` makes project open (>1-2 s) and post-turn `loadHistory` sluggish, especially on cold cache.
-- **Evidence so far:** `scan_cost.py` (`measured 2026-11-26`) takes `0.55 s`/scan at 50 MB warm, and project open runs 2 scans (`workspace.select` + `session.list`).
-- **How to confirm:** Run `scan_cost.py` at 100-200 files and check real `app/store/projects/*` sizes.
-- **Expected gain:** In-memory `(mtime_ns, size)` summary caching inside `ConversationRepository` would cut repeat `session.list` calls to <5 ms without reintroducing a disk catalog.
-- **Risk of fixing:** Must still catch file corruption/ownership mismatches; deferred by user decision (`R3`) until real stores grow large.
+- **Hypothesis** — Repeated scans slow open and post-turn history reload on large archives.
+- **Evidence** — 0.55 s per warm 50 MB scan. End-to-end first open including status is unmeasured.
+- **Check** — Separate synthetic scan timing from model latency.
+- **Potential gain** — Avoid repeated parsing, savings unmeasured.
+- **Risk** — Preserve corruption and ownership checks.
 
 ### PERF-002 - Per-call Node + Playwright Chromium cold start in `web_search`
 

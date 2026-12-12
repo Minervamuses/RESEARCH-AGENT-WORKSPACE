@@ -1,15 +1,17 @@
 # UI Architecture
 
-<!-- for_agents: verified=32cf47f date=2026-11-26 -->
+<!-- for_agents: verified=0ee8ef9 date=2026-12-13 -->
 
-> Surfaces, components, state, controls, styling, and interaction conventions of the user interface.
+> Rechecked shell, sidebar, layout and editor. Other material (carried from 32cf47f).
 
 ## Surfaces
 
 | Surface | Component anchor | Shown when | Notes |
 |---|---|---|---|
-| App shell & skip link | `app/desktop/src/App.tsx::App` | Always | 2-column `.app-shell` grid (`Sidebar` + `#main-workspace`); `inert` while `DeleteConversationDialog` is open |
-| Left sidebar | `app/desktop/src/components/Sidebar.tsx::Sidebar` | Always | Brand header, `New conversation`, single `ProjectGroup` (`session-list` + `Load more`), status dot + `Start`/`Restart`/`Shut down` |
+| Shell | `app/desktop/src/App.tsx` | Always | ActivityBar, optional Sidebar and separator, main workspace. Delete dialog makes background inert. |
+| Sidebar | `app/desktop/src/components/Sidebar.tsx` | Expanded | Brand and lifecycle controls surround Conversations (project and session actions), Outline or Research Status |
+| Outline | `app/desktop/src/components/OutlineView.tsx` | Outline view | Tree highlights current section or its visible collapsed ancestor |
+| Research Status | `app/desktop/src/components/ResearchStatusView.tsx` | Research view | Project-filtered overview, skipped turns, expandable evidence, superseded markers and abandoned group |
 | Source document pane | `app/desktop/src/components/DocumentPane.tsx::DocumentPane` | Always (left half of `.writing-workspace`) | `DocumentHeader` (`•••` menu, dirty dot, `Working...`), `DocumentEditor`, conditional `CitationPanel` and `DocumentConflictPanel` |
 | Monaco source editor | `app/desktop/src/DocumentEditor.tsx::DocumentEditor` | Inside `DocumentPane` | Shows `.document-editor-empty` until a file opens; dynamically imports local Monaco + worker; portals `AnnotationComment` widgets |
 | Citations panel | `app/desktop/src/CitationPanel.tsx::CitationPanel` | `documentValue !== null` and `lifecycle === "ready"` | Starts collapsed per `document.path`; summary bar turns red and auto-expands on initial or `0 -> >0` problems or `Preview`; `ExportMenu` renders in flow |
@@ -26,37 +28,28 @@
 
 ## Component tree
 
-- `app/desktop/src/main.tsx` (mounts `App` and imports the 7 stylesheets in order)
-  - `app/desktop/src/App.tsx::App` *(1,928 LOC; owns top-level state, refs, effects, and `api.*` orchestration)*
-    - `app/desktop/src/components/Sidebar.tsx::Sidebar` (`ProjectGroup`, `session-list`, backend lifecycle buttons)
-    - `main#main-workspace` (`app/desktop/src/components/phaseLabels.ts`)
-      - `app/desktop/src/components/DocumentPane.tsx::DocumentPane` (`DocumentHeader`, `DocumentConflictPanel`)
-        - `app/desktop/src/DocumentEditor.tsx::DocumentEditor` (Monaco model, `editorZoom.ts`, portal `AnnotationComment`)
-        - `app/desktop/src/CitationPanel.tsx::CitationPanel` (`ExportMenu`, `CitedRow`, `UncitedRow`, `app/desktop/src/CitationText.tsx::CitationText`)
-      - `div.workspace-body`
-        - `app/desktop/src/components/ExtensionPanel.tsx::ExtensionPanel`
-        - `app/desktop/src/components/StatusNotices.tsx` (`RecoveryNotice`, `StopFailureNotice`, `HistoryNotice`, empty/transition cards, `BackendReadyCard`)
-        - `app/desktop/src/components/Transcript.tsx::Transcript` -> `ConversationTurns` -> `RestoredTurn` | `CompletedTurn` | `PendingTurn`
-          - `app/desktop/src/components/messageParts.tsx` (`MessageCard`, `MessageBody`, `ReferenceCards`) & `app/desktop/src/SafeContent.tsx::SafeContent`
-          - `app/desktop/src/components/Annotation.tsx::AnnotationComment`
-        - `app/desktop/src/components/Composer.tsx` (`ComposerNotices`, `Composer`, `SlashCommandList`, `ComposerFooter`)
-          - `app/desktop/src/components/ComposerControls.tsx` (`ThinkingControl`, `PermissionControl`)
-        - `app/desktop/src/components/RuntimeDetails.tsx::RuntimeDetails`
-    - `app/desktop/src/components/ConversationDialogs.tsx` (`ConversationMenu`, `RenameConversationDialog`, `DeleteConversationDialog`)
-    - `app/desktop/src/components/ProjectChooser.tsx::ProjectChooser` (uses `app/desktop/src/components/Modal.tsx::ModalDialog`)
-    - `app/desktop/src/components/ApprovalDialog.tsx::ApprovalDialog` (uses `ModalDialog`)
+- `app/desktop/src/main.tsx` mounts `app/desktop/src/App.tsx`.
+  - `app/desktop/src/components/ActivityBar.tsx`, optional Sidebar and `app/desktop/src/components/ColumnResizer.tsx`.
+  - Main header and writing workspace
+    - DocumentPane with DocumentEditor, CitationPanel and conflict controls. A second ColumnResizer separates it from the conversation.
+    - Conversation body with status, extension and transcript views plus Composer. `app/desktop/src/components/messageParts.tsx` renders message cards with `app/desktop/src/SafeContent.tsx`. `app/desktop/src/components/ComposerControls.tsx` owns control presentation.
+  - Conversation, project and approval dialogs.
 
 ## State ownership
 
 | State | Owner | Source of truth | Persisted | Mutated by |
 |---|---|---|---|---|
+| View and collapse | App | `app/desktop/src/lib/sidebar.ts` | Memory | Start in Conversations. File open selects Outline, project clear selects Conversations. Both preserve collapse. |
+| Outline and folds | `app/desktop/src/hooks/useDocumentOutline.ts` | root, path and source text | Memory | File changes reset folds. Edits prune missing IDs. App keeps the tracker alive when hidden. |
+| Report and progress | `app/desktop/src/App.tsx::loadResearchStatus` | [Status flow](flows.md#research-status) | Project Markdown | First open and Refresh. Request ID filters progress. |
+| Split preferences | App | `app/desktop/src/lib/layout.ts` | WebView localStorage | Drag end, keys or reset. CSS variables preview drag moves. |
 | Backend phase, snapshot, diagnostics, active `SessionCreatedDto` | `App.tsx` (`useReducer(backendReducer)`) | Rust `BackendSupervisor` + Python `runtime.diagnostics` / `session.*` | No (re-queried per launch/generation) | `dispatch` (`app/desktop/src/backend.ts::backendReducer`) |
 | Selected conversation, draft, passage comments, active/submitted turn, Stop state, retry target | `App.tsx` (`conversation` + `conversationRef` via `applyReducerOnce`) | React memory during turn; reconciled with v3 JSON after turn/restart | Drafts/comments: memory only (`resumeDraftRef` across soft restart); turns: v3 JSON | `applyConversation` (`app/desktop/src/conversations.ts::conversationReducer`) |
 | Pending approval & live request owners (`turn`, `document`, `citation`) | `App.tsx` (`approval` + `approvalRef`) | Python `approval.required` events + active `TrackedCall.requestId`s | No (60 s TTL, memory only) | `commitApproval` via `app/desktop/src/lib/approvalOwner.ts` |
 | Opened project, `sessionList`, paged `transcript`, `liveTurns`, `selectionPreview` | `App.tsx` (`useState` + `projectRef`, `projectEpochRef`) | Python `workspace.select`, `session.list`, `session.transcript` | `RESEARCH.md` & `<historyDirectory>/conversations/*.json` (never auto-reopened on cold start) | `chooseProject`, `loadHistory`, `selectConversation`, `loadOlder`, `sendTurn` |
 | Open document buffer, baseline, dirty state, `documentConflict`, Undo target | `App.tsx` (`documentValue`, `documentRef`, `documentBaselineRef`) | Disk on `document.open`/`save`/`apply`; Monaco buffer while editing | Explicit `Save` / approved `document.apply` writes UTF-8 file | `openDocument`, `updateDocument`, `saveDocument`, `applyDocumentOperation`, `resolveDocumentConflict` |
 | Editor font size (`10`-`28` px, default `16` px) | `DocumentEditor.tsx` (`editorZoom.ts`) | WebView `localStorage["research-agent.editorFontSize"]` | Yes (`localStorage`, fallback `16` px) | `Ctrl/Cmd` + `=`/`+`/`-`/`0` keybindings in `DocumentEditor.tsx` |
-| Citations inspect report, preview segments, export status, expanded toggle | `CitationPanel.tsx` local `useState` (`citationEntries` lifted to `App.tsx`) | Python `bibliography.*` (`references.json` + `RESEARCH.md` `citationStyle`) | `references.json`, `RESEARCH.md`, exported files; `expanded` resets per file | `refresh` (on `refreshToken` / `document.path`), `setStyle`, `renderPreview`, `runExport`, `add`, `remove` |
+| Citations inspect report, preview segments, export status, expanded toggle | `CitationPanel.tsx` local `useState` (`citationEntries` lifted to `App.tsx`) | Python `bibliography.*` (project library + `RESEARCH.md` `citationStyle`) | the project library, `RESEARCH.md`, exported files; `expanded` resets per file | `refresh` (on `refreshToken` / `document.path`), `setStyle`, `renderPreview`, `runExport`, `add`, `remove` |
 | Extension preview/apply state machine | `useExtensions` (`app/desktop/src/hooks/useExtensions.ts`) | Python `extensions.preview` / `extensions.apply` + `session.extensionRevision` | Managed copies + registry under `app/tool/` on `Apply` | Pure transitions in `app/desktop/src/lib/extensionFlow.ts` |
 | Operation correlation (`generation`, `projectEpoch`, `Symbol`) | `App.tsx` refs (`workspaceOperation`, `documentOperationRef`, `turnOwnerRef`, `exclusiveOwnerRef`) | Rust `snapshot.generation` + local `projectEpochRef` | No | `captureOwner`, `beginWorkspaceOperation`, `beginDocumentOperation`, `invalidateOperations` |
 
@@ -64,8 +57,11 @@
 
 | Control | Location | Handler | Effect / backend call | Enabled when | Busy / error behavior |
 |---|---|---|---|---|---|
+| Activity icons | ActivityBar | `selectSidebarView` | Same toggles collapse, different expands | Outside Delete | No refresh |
+| Refresh | ResearchStatusView | `loadResearchStatus` | `research.status` | Project, `canManageConversations`, idle | Keeps prior report, shows batch number or retry alert |
+| Separators | ColumnResizer | App drag/step/reset | Drag, Left/Right (16 px), Home/End, double-click reset | Visible split | Sidebar 160-420 px, document ratio 0.2-0.8 subject to available width |
 | `Open project` / `Switch project` | `Sidebar.tsx` | `App.tsx::showProjectChooser` | Opens `ProjectChooser` (blocks with `DOCUMENT_CONFLICT` if conflict open) | `idle && lifecycleReady && diagnostics !== null` | Disabled during turns, approvals, or workspace ops |
-| `Choose project folder...` / `Open` / `Initialize` | `ProjectChooser.tsx` | `App.tsx::chooseProject` | `api.pickProject` -> `api.workspaceSelect` (`inspect` / `open` / `initialize`) -> `loadHistory` | `!busy`, draft-discard checked if `hasDraft`, history inspected | Shows `<busyLabel>...` and `.dialog-error` inside modal |
+| `Choose project folder...` / `Open` / `Initialize` | `ProjectChooser.tsx` | `App.tsx::chooseProject` | `api.pickProject` -> `api.workspaceSelect` (`inspect` / `open` / `initialize`) -> `loadResearchStatus` and `loadHistory` | `!busy`, draft-discard checked if `hasDraft`, history inspected | Shows `<busyLabel>...` and `.dialog-error` inside modal |
 | `New conversation` | `Sidebar.tsx` | `App.tsx::createSession` | `window.confirm` if unsent draft -> `api.sessionCreate` | `canCreateSession && !turnActive` | Header shows `Creating conversation`; errors go to `RecoveryNotice` |
 | Conversation row / `Load more` / `Load older turns` | `Sidebar.tsx`, `Transcript.tsx` | `selectConversation`, `loadMoreSessions`, `loadOlder` | `selectConversationWithPreview` (`session.transcript` + `session.select`), `api.sessionList`, `api.sessionTranscript` | `!lifecycleBlocked` (`status === "ready"`) | Preview shows `aria-busy="true"`; preserves scroll offset on `Load older` |
 | Sidebar right-click `Rename` / `Delete` | `ConversationDialogs.tsx` | `renameConversation`, `deleteConversation` | `api.sessionRename` (`<= 256` B); `Delete` stops active same-session turn (`api.sessionStop`) then `api.sessionDelete` | `Rename`: idle + saved row; `Delete`: idle or targets running conversation | `Saving...` / `Stopping...` / `Deleting...`; errors render in `.dialog-error` |
@@ -82,19 +78,21 @@
 
 ## Styling system
 
-- **Stylesheet load order (`app/desktop/src/main.tsx`):** Seven plain CSS files imported in fixed order with zero CSS `@import` and zero component CSS imports:
-  1. `app/desktop/src/styles.css` - `:root` typography/colors, reset, buttons, `.skip-link`, `.app-shell`, `.sidebar` frame, `.status-dot`, `.control-row`.
-  2. `app/desktop/src/styles/workspace.css` - `.main-workspace`, `.workspace-header`, `.workspace-body`, `.empty-state`, `.primary-button`, `.notice`, `.setup-card`, `.runtime-details`, `.spinner`, `.session-meta`.
-  3. `app/desktop/src/styles/sidebar.css` - `.project-browser`, `.project-group`, `.session-list`, `.session-link`, `.conversation-menu`.
-  4. `app/desktop/src/styles/conversation.css` - `.conversation-workspace-body`, `.transcript`, `.turn-group`, `.message` variants, `.tool-activity`, `.safe-content`, `.composer`, `.slash-command-list`, `.thinking-*`, `.bash-permission-control`.
-  5. `app/desktop/src/styles/dialogs.css` - `.extension-card`, `.approval-context`, `.extension-error` / `.dialog-error` / `.error-text` (`#843c38 !important`), `.modal-backdrop`, `.modal-dialog`.
-  6. `app/desktop/src/styles/responsive.css` - `@media (max-width: 760px)` and `@media (max-width: 520px)` shell/sidebar/card collapses.
-  7. `app/desktop/src/styles/document.css` - `.writing-workspace` (`1.05fr` / `1fr` split, 1 column at `@media (max-width: 1050px)`), `.document-pane`, `.document-conflict`, `.document-approval-backdrop`, `.reference-cards`, `.annotation-*`, `.citation-panel`.
+Import nine sheets in `app/desktop/src/main.tsx` order, with no CSS `@import`.
+
+1. `app/desktop/src/styles.css` owns shell tracks, activity rail, sidebar fallback and collapsed grid.
+2. Under `app/desktop/src/styles/`, load `workspace.css`, `sidebar.css` (including research), `conversation.css`, `dialogs.css`, `responsive.css` (single-column shell at <=760 px).
+3. `app/desktop/src/styles/document.css` owns the document/conversation grid (300 px minima, 6 px divider, 1.05fr/1fr defaults, stacked at <=1050 px).
+4. `app/desktop/src/styles/layout.css` styles the rail and hides the respective handles at those breakpoints. `app/desktop/src/styles/outline.css` styles the tree. Neither defines the grids.
+
 - **Typography & zoom (`INV-021`, `app/desktop/tests/styles.test.ts`):** Root `font-size: clamp(1rem, calc(0.75rem + 0.35vw), 1.3125rem)`; `.citation-panel` is `0.95rem` (notes `0.9rem`, never `< 0.9rem`); Monaco uses `16px` default (`10`-`28px`, `lineHeight: 0` in `app/desktop/src/editorZoom.ts`).
-- **Palette & window:** Light-only warm neutral palette (`#f7f7f5` shell, `#eeeeeb` sidebar, `#236c55` primary accent, `#843c38` error; 110 hex and 16 `rgba` literals, no CSS custom-property tokens). Window defaults to `1080x720`, min `720x560` (`app/desktop/src-tauri/tauri.conf.json`).
+- Window defaults to 1080x720, minimum 720x560 (`app/desktop/src-tauri/tauri.conf.json`).
 
 ## Interaction conventions
 
+- **Outline navigation** — `app/desktop/src/lib/outline/keyboard.ts` handles arrows, Home/End and Enter within the tree. `OutlineView` uses roving tab focus and subscribes to `app/desktop/src/lib/outline/tracking.ts` via `useSyncExternalStore`. Cursor and frame-throttled scroll events update the active heading. A jump guard suppresses its own scroll feedback.
+- **Stale click** — `performOutlineClick` reparses changed text synchronously. If the ID vanished or its ancestry is ambiguous in either tree, refresh only. Otherwise the editor handle positions, reveals and focuses without selecting text (`INV-036`). `app/desktop/src/lib/outline/tree.ts` IDs encode normalized title, level and sibling occurrence along the path.
+- **Editor setup** — `app/desktop/src/DocumentEditor.tsx` loads local worker, Markdown, `app/desktop/src/monacoFeatures.ts` and suggestController before model creation. `app/desktop/src/lib/latexLanguage.ts` registers a local Monarch grammar for TeX. `app/desktop/src/editorZoom.ts::editorSuggestionOptions` enables string suggestions and disables generic word suggestions. See `ASM-025` for native checks.
 - **Dialogs (`app/desktop/src/components/Modal.tsx::ModalDialog`, `lib/interaction.ts::dialogKeyDecision`):** Shared backdrop + `role="dialog"`. `modal={true}` traps `Tab`/`Shift+Tab` inside `focusSelector`; `Escape` dismisses when `dismissible` (`!busy`). `ApprovalDialog` focuses `Deny` first and switches to non-modal (`modal={false}`, `pointer-events: none` backdrop) when a document is open or `approval.operation` is set so the editor stays reachable; `Escape` still denies, while backdrop clicks do not.
 - **Menus (`app/desktop/src/hooks/useDisclosureMenu.ts`, `DocumentPane.tsx`, `ConversationDialogs.tsx`):** `ThinkingControl` and `ExportMenu` share `useDisclosureMenu` (close on disable or outside blur, focus initial item on open, close + focus trigger on `Escape`). `DocumentHeader` `<details>` mirrors blur/Escape close; `ConversationMenu` clamps `(left, top)` to the viewport and restores row focus on `onClose`.
 - **Confirmations:** `Delete conversation` uses `DeleteConversationDialog` (`ModalDialog` with `inert` background); discarding unsaved edits/drafts and `CitationPanel` `Remove` use `window.confirm` (`citations.ts::removeConfirmation` warns sibling files are unchecked).
@@ -103,6 +101,6 @@
 
 ## UI constraints and debt
 
-- **Coordinator size in `App.tsx`:** Presentation lives in `src/components/*` and pure helpers in `src/lib/*`, but `app/desktop/src/App.tsx` (1,928 LOC) retains 33 `useState`, 33 `useRef`, 11 `useEffect`, and 46 `useCallback` hooks due to coupled approval/snapshot effect ordering.
-- **CSS & IME gaps:** Raw color literals have no CSS custom-property tokens yet; `.approval-context`, `.file-open-dialog`, and `.bash-permission-control` keep historical class names; `.annotation-comment` uses fixed `13px` (`INV-021`); `Composer.tsx` omits the `keyCode === 229` IME fallback (`INV-022`).
+- `app/desktop/src/App.tsx` coordinates workspace operations and the editor handle. Keep mount-independent state there. See `PLAY-007`.
+- **CSS & IME gaps:** WSLg Chinese input is unsupported (`README.md`). `.approval-context`, `.file-open-dialog`, and `.bash-permission-control` keep historical class names; `.annotation-comment` uses fixed `13px` (`INV-021`); `Composer.tsx` omits the `keyCode === 229` IME fallback (`INV-022`).
 - **WSLg WebKitGTK & SSR boundary (`ASM-025`):** WSLg D3D12 requires `GALLIUM_DRIVER=d3d12` + `WEBKIT_DISABLE_DMABUF_RENDERER=1` (`main.py::_desktop_environment`). `npm test` uses Node SSR without a live browser layout engine or Monaco worker ([verification](verification.md#coverage-gaps)).

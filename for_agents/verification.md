@@ -1,8 +1,8 @@
 # Verification
 
-<!-- for_agents: verified=32cf47f date=2026-11-26 -->
+<!-- for_agents: verified=0ee8ef9 date=2026-12-13 -->
 
-> How to prove a change safe, what each check costs, and what it does not cover.
+> Rechecked offline status, protocol, outline and UI checks. Other material (carried from 32cf47f).
 
 ## Commands
 
@@ -10,9 +10,11 @@ Run all commands on Linux/WSL inside the Conda `app` environment (`conda activat
 
 | Command | Covers | Runtime | Side effects / caveats | Last run |
 |---|---|---|---|---|
-| `cd app && poetry run pytest -q -p no:cacheprovider` | Full Python suite: Agent, Desktop service/protocol, Citation, Skills, Extensions, MCP, and RAG (99 test modules) | ~63 s (`measured 2026-11-26`) | Spawns local Node, Pandoc, and `bime_word` subprocesses; writes temp dirs (`AGENT_LOG_DIR` and `XDG_CACHE_HOME` isolated in `app/tests/conftest.py`); needs writable `/tmp` | 2026-11-26 at `32cf47f`: `1826 passed, 2 warnings in 62.76s` |
+| `cd app && poetry run pytest -q -p no:cacheprovider` | Full Python suite: Agent, Desktop service/protocol, Citation, Skills, Extensions, MCP, and RAG | ~63 s (`measured 2026-11-26`) | Spawns local Node, Pandoc, and `bime_word` subprocesses; writes temp dirs (`AGENT_LOG_DIR` and `XDG_CACHE_HOME` isolated in `app/tests/conftest.py`); needs writable `/tmp` | 2026-11-26 at `32cf47f`: `1826 passed, 2 warnings in 62.76s` |
+| `cd app && PYTHONDONTWRITEBYTECODE=1 poetry run pytest -q -p no:cacheprovider tests/test_desktop_research_status.py tests/test_desktop_protocol_contract.py` | Project files, skip/retry, failure recovery, protocol | 0.78 s | Temporary projects, mocked model, Python 3.13.14 | 225 passed, one LangGraph deprecation warning (measured 2026-12-13, `0ee8ef9`) |
+| `cd app/desktop && node --test --experimental-strip-types tests/{api,protocol_types,outline*,layout,styles,editorZoom,monacoFeatures,latex_language}.test.ts` | DTOs, SSR, navigation, layout, language and imports | 4.40 s | Bash, Node 24.18.0, no native window | 66 passed (measured 2026-12-13, `0ee8ef9`) |
 | `cd app && poetry run pytest tests/<module>.py -q` | Focused subsystem regression (e.g. `tests/test_state.py`, `tests/rag/test_config.py`) | 0.2–8 s | Same as above; `test_inline_skills.py` spawns `node`, Pandoc/BIME tests invoke Conda `pandoc` | 2026-11-26 at `32cf47f` (covered by full run) |
-| `cd app/desktop && npm test` | 15 Node test files (`node --test --experimental-strip-types`): TS/contract DTO parity (`protocol_types.test.ts`), `api.ts`, reducers, `approvalOwner`, Vite SSR component renders, CSS checks | ~7 s (`measured 2026-11-26`) | Starts in-process Vite SSR loader; does not exercise native WebKitGTK or Monaco workers | 2026-11-26 at `32cf47f`: `253 pass, 0 fail` in 6.90 s |
+| `cd app/desktop && npm test` | 22 Node test files (`node --test --experimental-strip-types`): TS/contract DTO parity (`protocol_types.test.ts`), `api.ts`, reducers, `approvalOwner`, Vite SSR component renders, CSS checks | ~7 s (`measured 2026-11-26`) | Starts in-process Vite SSR loader; does not exercise native WebKitGTK or Monaco workers | 2026-11-26 at `32cf47f`: `253 pass, 0 fail` in 6.90 s |
 | `cd app/desktop && npm run build` | `tsc --noEmit && tsc --noEmit -p tsconfig.test.json && vite build` (app + test typecheck + bundle) | ~5 s (`measured 2026-11-26`) | Overwrites git-ignored `app/desktop/dist/` (`index` 393 kB + lazy `editor.api` 2.70 MB) | 2026-11-26 at `32cf47f`: passed in 4.61 s |
 | `cd app/desktop/src-tauri && cargo test --locked` | 35 Rust `#[test]` functions (`backend::tests` supervision/EOF/picker + `protocol::tests` framing/forbidden keys) | ~0.6 s warm / ~13 s compile (`measured 2026-11-26`) | Requires active Conda `app` (`CONDA_DEFAULT_ENV=app`); writes `app/desktop/src-tauri/target/`; spawns test Python children | 2026-11-26 at `32cf47f`: `35 passed` in 0.60 s (12.42 s compile) |
 | `cd app/vendor/bime-word && sha256sum -c manifest.sha256` | Verifies all 39 vendored `bime_word` 1.1.5 files are byte-identical (`INV-029`) | <0.1 s (`measured 2026-11-26`) | Read-only | 2026-11-26 at `32cf47f`: `39/39 OK` |
@@ -27,6 +29,7 @@ Run all commands on Linux/WSL inside the Conda `app` environment (`conda activat
 |---|---|---|---|
 | Protocol v1 method or DTO (`PLAY-001`) | `pytest tests/test_desktop_protocol_contract.py -q`, `npm test` (`protocol_types.test.ts`, `api.test.ts`) | Full `pytest`, `npm run build`, `cargo test --locked` | Exercise the action in the Tauri window if UI-visible |
 | Desktop UI control, menu, or approval owner (`PLAY-002`) | `npm test` (`interaction.test.ts`, `approvalOwner.test.ts`, `conversations.test.ts`) | `npm run build`, `pytest tests/test_project_permissions.py -q` | Tab focus loop, `Escape` dismiss, IME Enter, Ask modal/non-modal behavior in WSLg |
+| Sidebar (`PLAY-007`) | Both focused commands above for status, Node for outline | `npm run build` | Check hide/reopen, split reset, stale clicks and citations. First open with history can incur charges. |
 | Desktop panel, dialog, zoom, or CSS (`PLAY-003`) | `npm test` (`styles.test.ts`, `editorZoom.test.ts`, `citation_preview.test.ts`) | `npm run build` | WSLg visual check at narrow (`<=760px`) and wide viewports, Monaco 28px CJK/English line height |
 | Built-in Skill or agent tool (`PLAY-004`) | `pytest tests/test_skills.py tests/test_tool_inventory.py tests/test_tool_access_matrix.py tests/test_inline_skills.py -q` | Full `pytest` (plus `grill_eval.py --dry-run` if touching `grill`) | Live model check only with user approval |
 | Project metadata, conversation schema, or context trimming (`PLAY-005`) | `pytest tests/test_conversation_repository.py tests/test_desktop_conversations.py tests/test_document_history_replay.py tests/test_document_edit_compaction.py tests/test_document_measure.py -q` | Full `pytest`, `npm test` | Open existing project, run multi-edit turn, close file and send follow-up turn |
@@ -37,7 +40,7 @@ Run all commands on Linux/WSL inside the Conda `app` environment (`conda activat
 
 ## Coverage gaps
 
-- **Native WSLg WebKitGTK & Microsoft Word rendering (`ASM-025`, `ASM-037`).** Automated UI tests run in Node + Vite SSR without a browser DOM layout engine or real Monaco worker. 56 of the 58 items in `harness/plans/2026-11-19-repo-debt-cleanup/evidence/C10-S3/final-report.md` §10 (dialogs/menus Tab loops, restart resume, conflict chooser, 28px editor zoom) and Word TOC field updates are manual-only (`acceptance-2026-11-22/gui-citation-grill.md` covered 1 `@grill` read-only turn and 1 `@citation` search turn).
+- **Native UI** (`ASM-025`, `ASM-037`). Node SSR cannot verify Monaco popup, focus, colors, WebKitGTK layout or Word pagination. WSLg Chinese input remains unsupported (`README.md`).
 - **Live `@grill` argument-checking quality (`ASM-036`).** `test_grill_skill.py` and `test_grill_eval.py` test tool masking and report schema with `DryRunModel`; live reconstruction fidelity, false-positive rate on sound passages, and multi-turn sycophancy await user-authorized `grill_eval.py --live` runs on real passages outside the repo.
 - **RAG multi-store failure & sync exclusions (`INV-012`, `FAIL-001`, `FAIL-002`, `FAIL-003`, `FAIL-035`).** No automated test pins `prune_orphans` stale `folder_meta.json`, emptied-file re-ingest chunk retention, Stop/error divergence between Chroma and `raw.json`, or `/init` -> `/sync` `app/` exclusion drift.
 - **Exception-path log redaction & thinking telemetry (`INV-028`, `FAIL-036`).** No test drives `ToolInvocationError` kwargs or large OpenRouter error payloads through `desktop-backend.log` to prove zero leakage, and extended-thinking rewrite/aggregator/reviewer/repair calls are not wrapped by `TurnTimingTrace`.
@@ -45,7 +48,7 @@ Run all commands on Linux/WSL inside the Conda `app` environment (`conda activat
 
 ## Environment notes
 
-- **Conda + Poetry (`INV-001`).** Always run inside Conda env `app` (`/home/minervamuses/miniconda3/envs/app`); `app/poetry.toml` sets `virtualenvs.create = false`. Never run `pip install`, `python -m venv`, or system `python3` for `app/` packages.
+- **Conda + Poetry (`INV-001`).** Always run inside Conda env `app`; `app/poetry.toml` sets `virtualenvs.create = false`. Never run `pip install`, `python -m venv`, or system `python3` for `app/` packages.
 - **No linter, formatter, or CI.** None is configured (`AGENTS.md`); `npm run build` runs `tsc` on both `tsconfig.json` and `tsconfig.test.json`.
 - **Sandbox `/tmp` requirement.** `app/tests/support/fixture_session.py` (`test_desktop_fixture.py`, `test_desktop_server.py`) and `web-search-mcp` Chromium tests require a writable `/tmp` (`phase02` fixture directories check UID ownership under `/tmp`). Read-only `/tmp` sandboxes fail those tests.
-- **User data & paid APIs.** Never point tests at `app/store/`, `cite/`, or real research folders, and never invoke OpenRouter (`grill_eval.py --live`) without explicit user consent.
+- **User data & paid APIs.** Never point tests at `app/store/`, `cite/`, or real research folders, and never invoke OpenRouter (including via first project open, Refresh or `grill_eval.py --live`) without explicit user consent.
