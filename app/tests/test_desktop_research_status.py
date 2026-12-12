@@ -48,19 +48,19 @@ def test_project_turns_use_full_history_and_preserve_ownership_errors(tmp_path):
     _turn(repo, project, "2026-12-12", "更正", "已改", first)
     other = _turn(repo, project, "2026-12-11", "第二則", "待確認")
     pending = _turn(repo, project, "2026-12-12", "未完成", None)
-    turns, through, skipped = status.new_turns(repo, key, {})
+    turns, through, gaps, skipped = status.new_turns(repo, key, {}, {})
     assert [(t.user, t.assistant) for t in turns] == [
         ("舊問題", "舊答案"), ("第二則", "待確認"), ("更正", "已改"),
     ]
     assert through == {first: 2, other: 1}
     assert len(skipped) == 1 and pending in skipped[0]
-    assert not status.new_turns(repo, key, through)[0]
+    assert not status.new_turns(repo, key, through, gaps)[0]
     foreign = _turn(repo, {"projectId": "foreign"}, "2026-12-12", "其他", "答案")
     with pytest.raises(ProjectConflictError, match="ownership"):
-        status.new_turns(repo, key, through)
+        status.new_turns(repo, key, through, gaps)
     repo.path_for(foreign).write_text("{")
     with pytest.raises(ProjectUnavailableError, match="incomplete"):
-        status.new_turns(repo, key, through)
+        status.new_turns(repo, key, through, gaps)
 
 
 def _model(monkeypatch, *responses):
@@ -84,7 +84,7 @@ def test_sequential_batches_and_requested_lookback(tmp_path, monkeypatch):
     first = _turn(repo, project, "2025-01-01", "修改方法章", "好的")
     _turn(repo, project, "2026-11-01", "照上次說的做", "已改", first)
     report = status.Report(projectId=project["projectId"])
-    turns, _, _ = status.new_turns(repo, report.projectId, {})
+    turns, _, _, _ = status.new_turns(repo, report.projectId, {}, {})
     monkeypatch.setattr(status, "_BATCH_CHARS", 8)
     model = _model(
         monkeypatch,

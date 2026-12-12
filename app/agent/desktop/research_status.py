@@ -44,34 +44,41 @@ def _load_turns(repository: ConversationRepository, project_id: str, conversatio
 
 def new_turns(
     repository: ConversationRepository, project_id: str, positions: dict[str, int],
-) -> tuple[list[Turn], dict[str, int], list[str]]:
-    """Stage cursors separately so an incomplete conversation stays retryable."""
+    gaps: dict[str, list[int]],
+) -> tuple[list[Turn], dict[str, int], dict[str, list[int]], list[str]]:
+    """Read new turns and revisit gaps that can be completed in place by Retry."""
     pending = []
     through = positions.copy()
+    remaining: dict[str, list[int]] = {}
     skipped = []
     for summary in project_conversations(project_id, repository):
         key = summary.conversation_id
         start = positions.get(key, 0)
-        if start == summary.turn_count:
+        revisit = set(gaps.get(key, ()))
+        if start == summary.turn_count and not revisit:
             continue
         if start > summary.turn_count:
             raise ProjectConflictError("Recorded research status exceeds the saved conversation.")
         turns = _load_turns(repository, project_id, key)
         title = summary.title or key
-        fresh = [t for t in turns[start:] if t.kind == "conversational"]
-        incomplete = next((t for t in fresh if t.state != "completed"), None)
-        if incomplete:
-            skipped.append(f"略過〈{title}〉({key}) 第 {incomplete.turn_number} 回合缺少最終回覆")
-            continue
-        for turn in fresh:
+        for turn in turns:
+            number = turn.turn_number
+            if number <= start and number not in revisit:
+                continue
+            if turn.kind == "conversational" and turn.state != "completed":
+                remaining.setdefault(key, []).append(number)
+                skipped.append(f"略過〈{title}〉({key}) 第 {number} 回合缺少最終回覆")
+                continue
+            through[key] = max(start, number)
+            if turn.kind != "conversational":
+                continue
             source = Source(
                 conversationId=key, title=title, turnNumber=turn.turn_number,
                 turnId=turn.turn_id, date=turn.submitted_at,
             )
             pending.append(Turn(source=source, user=turn.display_input, assistant=turn.assistant_output))
-        through[key] = len(turns)
     pending.sort(key=lambda turn: datetime.fromisoformat(turn.source.date))
-    return pending, through, skipped
+    return pending, through, remaining, skipped
 
 
 Status = Literal["進行中", "受阻", "未開始", "已完成", "已定案", "已放棄"]
@@ -109,6 +116,8 @@ class Report(BaseModel):
     overview: str = ""
     items: dict[str, list[Entry]] = {}
     positions: dict[str, int] = {}
+    # Omit empty gaps so older reports still match the exact Markdown check.
+    gaps: dict[str, list[int]] = Field(default_factory=dict, exclude_if=lambda gaps: not gaps)
     skipped: list[str] = []
     log: list[str] = []
     updatedAt: str | None = None
@@ -186,7 +195,7 @@ def _apply(report: Report, batch: list[Turn], result: BatchResult) -> None:
         if history and history[-1] == entry:
             continue
         if history and datetime.fromisoformat(entry.source.date) < datetime.fromisoformat(history[-1].source.date):
-            # A previously skipped conversation may become readable after a newer decision.
+            # An older turn may complete after a newer decision.
             entry.superseded = True
         elif history and change.supersedes:
             history[-1].superseded = True
@@ -345,22 +354,27 @@ async def research_status(
     report = await asyncio.to_thread(read_report, root, project["projectId"])
     if not refresh:
         return report
-    turns, through, skipped = await asyncio.to_thread(
-        new_turns, repository, report.projectId, report.positions,
+    turns, through, gaps, skipped = await asyncio.to_thread(
+        new_turns, repository, report.projectId, report.positions, report.gaps,
     )
-    if through == report.positions and skipped == report.skipped:
+    if through == report.positions and gaps == report.gaps and skipped == report.skipped:
         return report
     previous = _markdown(report) if report.updatedAt else None
     before = {name: len(history) for name, history in report.items.items()}
     warnings = await summarize(report, turns, repository, config, progress)
     log = ["首次涵蓋全部歷史" if previous is None else "增量更新"]
     log.extend(f"{key} 讀至第 {n} 回合" for key, n in through.items() if n != report.positions.get(key))
+    for turn in turns:
+        source = turn.source
+        if source.turnNumber <= report.positions.get(source.conversationId, 0):
+            log.append(f"{source.conversationId} 補讀第 {source.turnNumber} 回合")
     log.extend(skipped)
     log.extend(warnings)
     for name, history in report.items.items():
         if len(history) != before.get(name, 0):
             log.append(f"{'更新' if name in before else '新增'}〈{name}〉{history[-1].status}")
     report.positions = through
+    report.gaps = gaps
     report.skipped = skipped
     report.updatedAt = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
     report.log.append(report.updatedAt + "　" + "。".join(log))

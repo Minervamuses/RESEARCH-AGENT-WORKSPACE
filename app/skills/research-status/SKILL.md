@@ -27,8 +27,8 @@ Do not use any of these as a source of items or status:
 These are someone's summary of the work, not the work. Using them copies their structure and
 their blind spots into the status file.
 
-If you cannot get the full turns of a conversation, do not fill the gap from a summary. Skip that
-conversation and say so in the update log.
+The desktop skips individual turns without a final reply and logs them. Read the other
+completed turns in that conversation. Never fill a gap from a summary.
 
 **What to read in each turn.** Read the user's message in full and the assistant's last reply in
 that turn. Skip the assistant's intermediate progress messages and tool output: decisions,
@@ -38,8 +38,8 @@ screen.
 
 **How far to read.**
 
-- Normal update: for each conversation, read only the turns after the point recorded in the update
-  log.
+- Normal update: read newly completed turns, including earlier turns completed on retry.
+  Use the original turn date so an older statement cannot override a newer decision.
 - First build: cover every existing conversation in the opened project, regardless of age.
 - When a new turn refers back to something earlier ("就照上次說的做"), you may read earlier turns
   of that same conversation to resolve it. Still read the turns themselves, not a summary.
@@ -163,8 +163,7 @@ Completed), then by most recent activity.
 
 ## Updating (default)
 
-1. Read the status file and its update log. For each conversation, find the turns after the
-   recorded point.
+1. Start from the saved status and the newly completed turns supplied by the desktop.
 2. Read those turns in order. For each passage, decide whether it belongs to an existing item,
    creates a new item, or changes nothing. Most passages change nothing.
 3. Prefer existing items. Match by meaning, not wording: the same piece of work discussed in
