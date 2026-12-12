@@ -143,3 +143,64 @@ def test_project_first_build_confirmation_and_noop(tmp_path, monkeypatch):
     assert run() == run(False) == done
     assert file.read_bytes() == saved and model.ainvoke.await_count == 2
     assert len(repo.scan().summaries) == 2 and service.session is None
+
+
+def test_skips_retry_and_failed_update_leave_file_and_cursors_intact(tmp_path, monkeypatch):
+    service, project, repo = _project(tmp_path)
+    key = project["projectId"]
+    first = _turn(repo, project, "2026-01-01", "確認完成", "收到")
+    missing = _turn(repo, project, "2026-12-11", "更正，還要改", None)
+    done = status.BatchResult(overview="已完成", changes=[
+        _change("已完成", "確認順序", quote="確認完成"),
+    ])
+    corrected = status.BatchResult(overview="還要改", changes=[
+        _change("進行中", "使用者更正", supersedes=True),
+    ])
+    model = _model(monkeypatch, done, RuntimeError("offline"), corrected, corrected)
+
+    def refresh():
+        return asyncio.run(status.research_status(project, repo, service.config, refresh=True))
+
+    file = tmp_path / "paper" / "RESEARCH-STATUS.md"
+    previous = refresh()
+    assert previous.positions == {first: 1} and missing in previous.log[-1]
+    assert refresh() == previous and model.ainvoke.await_count == 1
+    snapshot = repo.load(missing)
+    turn = snapshot.document.turns[0]
+    repo.complete_turn(snapshot, turn_id=turn.turn_id, assistant_output="收到", finished_at=turn.submitted_at)
+    saved = file.read_bytes()
+    with pytest.raises(RuntimeError, match="offline"):
+        refresh()
+    assert file.read_bytes() == saved
+    with monkeypatch.context() as patch:
+        patch.setattr(status.os, "replace", Mock(side_effect=OSError("full")))
+        with pytest.raises(OSError, match="full"):
+            refresh()
+    assert file.read_bytes() == saved and status.read_report(file.parent, key) == previous
+    assert not list(file.parent.glob(".RESEARCH-STATUS.*"))
+    result = refresh()
+    assert not result.skipped and result.positions[missing] == 1
+    assert result.items["修改方法章"][0].superseded
+    assert "已被取代" in file.read_text() and "使用者更正" in file.read_text()
+    file.write_text("# Existing notes")
+    with pytest.raises(ProjectConflictError, match="unrecognized"):
+        refresh()
+    assert file.read_text() == "# Existing notes"
+
+
+def test_recovered_older_turn_cannot_replace_newer_decision(tmp_path, monkeypatch):
+    service, project, repo = _project(tmp_path)
+    old = _turn(repo, project, "2025-01-01", "改方法章", None)
+    _turn(repo, project, "2026-12-12", "已確認", "好")
+    _model(
+        monkeypatch,
+        status.BatchResult(overview="已確認", changes=[_change("已完成", "確認", quote="已確認")]),
+        status.BatchResult(overview="已確認", changes=[_change("進行中", "改寫")]),
+    )
+    asyncio.run(status.research_status(project, repo, service.config, refresh=True))
+    snapshot = repo.load(old)
+    turn = snapshot.document.turns[0]
+    repo.complete_turn(snapshot, turn_id=turn.turn_id, assistant_output="好", finished_at=turn.submitted_at)
+    report = asyncio.run(status.research_status(project, repo, service.config, refresh=True))
+    history = report.items["修改方法章"]
+    assert history[0].superseded and history[-1].status == "已完成"

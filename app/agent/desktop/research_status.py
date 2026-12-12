@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from langchain_core.messages import HumanMessage, SystemMessage
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field
 
 from agent.config import AgentConfig
 from agent.conversations import ConversationRepository
@@ -119,7 +119,7 @@ def _batches(turns: list[Turn]):
     size = 0
     for turn in turns:
         length = len(turn.user) + len(turn.assistant)
-        if batch and size + length > _BATCH_CHARS:
+        if batch and (size + length > _BATCH_CHARS or len(batch) >= 80):
             yield batch
             batch, size = [], 0
         if length > _BATCH_CHARS:
@@ -184,9 +184,14 @@ def _apply(report: Report, batch: list[Turn], result: BatchResult) -> None:
         )
         if history and history[-1] == entry:
             continue
-        if history and change.supersedes:
+        if history and datetime.fromisoformat(entry.source.date) < datetime.fromisoformat(history[-1].source.date):
+            # A previously skipped conversation may become readable after a newer decision.
+            entry.superseded = True
+        elif history and change.supersedes:
             history[-1].superseded = True
         history.append(entry)
+        if entry.superseded:
+            history.sort(key=lambda event: datetime.fromisoformat(event.source.date))
     report.overview = result.overview
 
 
@@ -291,7 +296,7 @@ def read_report(root: Path, project_id: str) -> Report:
         report = Report.model_validate_json(data)
         if report.projectId == project_id and _markdown(report) == text:
             return report
-    except (ValidationError, ValueError, IndexError):
+    except (ValueError, IndexError):
         pass
     raise ProjectConflictError("RESEARCH-STATUS.md is unrecognized, modified or belongs to another project.")
 
