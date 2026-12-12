@@ -1,13 +1,15 @@
 """Research status with real project history and offline model responses."""
 
 import asyncio
+import json
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import pytest
 
 from agent.conversations import ToolActivitySummary
 from agent.desktop import research_status as status
-from agent.desktop.project import ProjectConflictError, ProjectUnavailableError
+from agent.desktop.project import ProjectConflictError, ProjectError, ProjectUnavailableError
 from desktop_support import _open_test_project, _service
 
 
@@ -57,3 +59,50 @@ def test_project_turns_use_full_history_and_preserve_ownership_errors(tmp_path):
     repo.path_for(foreign).write_text("{")
     with pytest.raises(ProjectUnavailableError, match="incomplete"):
         status.new_turns(repo, key, through)
+
+
+def _model(monkeypatch, *responses):
+    model = Mock()
+    model.ainvoke = AsyncMock(side_effect=responses)
+    factory = Mock()
+    factory.return_value.with_structured_output.return_value = model
+    monkeypatch.setattr(status, "get_chat_model", factory)
+    return model
+
+
+def _change(state, note, *, source=1, quote="", next_step="", supersedes=False):
+    return status.Change(
+        name="修改方法章", source=source, status=state, quote=quote,
+        note=note, nextStep=next_step, supersedes=supersedes,
+    )
+
+
+def test_sequential_batches_and_requested_lookback(tmp_path, monkeypatch):
+    service, project, repo = _project(tmp_path)
+    first = _turn(repo, project, "2025-01-01", "修改方法章", "好的")
+    _turn(repo, project, "2026-11-01", "照上次說的做", "已改", first)
+    report = status.Report(projectId=project["projectId"])
+    turns, _, _ = status.new_turns(repo, report.projectId, {})
+    monkeypatch.setattr(status, "_BATCH_CHARS", 8)
+    model = _model(
+        monkeypatch,
+        status.BatchResult(overview="修改方法章", changes=[_change("未開始", "準備改寫")]),
+        status.BatchResult(overview="修改方法章", changes=[], lookback=[1]),
+        status.BatchResult(overview="等確認", changes=[_change("進行中", "待確認")]),
+    )
+    asyncio.run(status.summarize(report, turns, repo, service.config))
+    calls = [json.loads(call.args[0][1].content) for call in model.ainvoke.call_args_list]
+    assert len(calls) == 3
+    assert "private" not in str(calls)
+    assert calls[1]["items"]["修改方法章"]["nextStep"] == "未討論"
+    assert "earlier" not in calls[1]
+    assert calls[2]["earlier"][0]["user"] == "修改方法章"
+    assert [e.status for e in report.items["修改方法章"]] == ["未開始", "進行中"]
+    long = turns[0].model_copy(update={"user": "啊" * 20, "assistant": "答" * 17})
+    parts = [t for batch in status._batches([long]) for t in batch]
+    assert "".join(t.user for t in parts) == long.user
+    assert "".join(t.assistant for t in parts) == long.assistant
+    with pytest.raises(ProjectError, match="quote"):
+        status._apply(report, turns, status.BatchResult(
+            overview="完成", changes=[_change("已完成", "完成", quote="已改", source=2)],
+        ))
