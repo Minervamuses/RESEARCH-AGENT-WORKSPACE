@@ -327,6 +327,29 @@
       "researchFingerprint": {"type": "nullableString", "required": true, "maxBytes": 64, "pattern": "^[0-9a-f]{64}$"},
       "status": {"type": "string", "required": true, "enum": ["ready", "needs_configuration", "needs_initialization", "opened"]}
     },
+    "research.status": {
+      "projectId": {"type": "string", "required": true, "maxBytes": 256},
+      "overview": {"type": "string", "required": true, "allowEmpty": true},
+      "updatedAt": {"type": "nullableString", "required": true, "maxBytes": 64},
+      "skipped": {"type": "stringArray", "required": true},
+      "items": {"type": "objectArray", "required": true, "items": {
+        "name": {"type": "string", "required": true},
+        "history": {"type": "objectArray", "required": true, "items": {
+          "status": {"type": "string", "required": true, "enum": ["進行中", "受阻", "未開始", "已完成", "已定案", "已放棄"]},
+          "nextStep": {"type": "string", "required": true},
+          "note": {"type": "string", "required": true},
+          "quote": {"type": "string", "required": true, "allowEmpty": true},
+          "superseded": {"type": "boolean", "required": true},
+          "source": {"type": "object", "required": true, "items": {
+            "conversationId": {"type": "turnId", "required": true},
+            "turnId": {"type": "turnId", "required": true},
+            "turnNumber": {"type": "integer", "required": true, "minimum": 1, "maximum": 4096},
+            "title": {"type": "string", "required": true, "maxBytes": 256},
+            "date": {"type": "utcTimestamp", "required": true}
+          }}
+        }}
+      }}
+    },
     "document.open": {
       "path": {"type": "string", "required": true, "maxBytes": 8192},
       "sourceText": {"type": "string", "required": true, "maxBytes": 1048576, "allowEmpty": true},
@@ -708,6 +731,13 @@
         "action": {"type": "string", "required": false, "enum": ["inspect", "open", "initialize"]},
         "historyDirectory": {"type": "string", "required": false, "maxBytes": 8192},
         "expectedFingerprint": {"type": "nullableString", "required": false, "maxBytes": 64, "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    {
+      "name": "research.status",
+      "params": {
+        "projectId": {"type": "string", "required": true, "maxBytes": 256},
+        "refresh": {"type": "boolean", "required": true}
       }
     },
     {

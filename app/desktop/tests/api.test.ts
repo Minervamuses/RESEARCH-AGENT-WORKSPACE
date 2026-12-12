@@ -153,3 +153,12 @@ test("native pickers are invoked with their command names", async () => {
     { command: "pick_document", args: { rootPath: "/project" } },
   ]);
 });
+
+test("research status tracks progress by request id and rejects a different project's result", async () => {
+  const params = { projectId: "p1", refresh: true };
+  const { api, sent } = apiReturning({ projectId: "p2" });
+  const update = api.researchStatusTracked(params);
+  assert.equal(update.requestId, requestId);
+  await assert.rejects(update.result, rejectsAsProtocol("data.projectId must match params.projectId"));
+  assert.deepEqual(sent, [{ method: "research.status", params }]);
+});

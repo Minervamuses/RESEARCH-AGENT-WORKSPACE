@@ -9,6 +9,8 @@ import pytest
 
 from agent.conversations import ToolActivitySummary
 from agent.desktop import research_status as status
+from agent.desktop.errors import DesktopServiceError
+from agent.desktop.protocol import encode_success_result, request_event
 from agent.desktop.project import ProjectConflictError, ProjectError, ProjectUnavailableError
 from desktop_support import _open_test_project, _service
 
@@ -204,3 +206,74 @@ def test_recovered_older_turn_cannot_replace_newer_decision(tmp_path, monkeypatc
     report = asyncio.run(status.research_status(project, repo, service.config, refresh=True))
     history = report.items["修改方法章"]
     assert history[0].superseded and history[-1].status == "已完成"
+
+
+def test_status_request_without_selected_chat_handles_progress_and_retry(tmp_path, monkeypatch):
+    service, project, repo = _project(tmp_path)
+    params = {"projectId": project["projectId"], "refresh": True}
+    method = "research.status"
+    request_id = str(uuid4())
+    events = []
+
+    def emit(event, data):
+        events.append(request_event(request_id, len(events) + 1, event, data))
+
+    async def exercise():
+        with pytest.raises(DesktopServiceError, match="not the opened"):
+            await service.dispatch(method, {**params, "projectId": "another"})
+        _turn(repo, project, "2025-01-01", "修改方法章", "我來改")
+        later = _turn(repo, project, "2026-12-11", "改好了嗎", "已改好，待確認")
+        monkeypatch.setattr(status, "_BATCH_CHARS", 12)
+        model = _model(
+            monkeypatch,
+            status.BatchResult(overview="修改方法章", changes=[_change("未開始", "準備修改")]),
+            status.BatchResult(overview="等確認", changes=[_change("進行中", "待確認")]),
+            status.BatchResult(overview="無效", changes=[_change("已完成", "確認", quote="錯誤引文")]),
+            status.BatchResult(overview="完成", changes=[_change("已完成", "確認", quote="順序正確")]),
+        )
+        read = {**params, "refresh": False}
+        assert not (await service.dispatch(method, read))["items"]
+        assert not model.ainvoke.called
+        first = await service.dispatch(method, params, event_sink=emit)
+        encode_success_result(request_id, method, first)
+        assert [event["data"] for event in events] == [
+            {"stage": "research", "completed": n, "total": 2} for n in (0, 1)
+        ]
+        assert first["items"][0]["history"][-1]["status"] == "進行中"
+        assert "positions" not in first and "private" not in str(first)
+        _turn(repo, project, "2026-12-12", "順序正確", "好", later)
+        with pytest.raises(DesktopServiceError, match="quote"):
+            await service.dispatch(method, params)
+        assert await service.dispatch(method, read) == first
+        done = await service.dispatch(method, params)
+        assert len(done["items"]) == 1
+        assert done["items"][0]["history"][-1]["quote"] == "順序正確"
+        assert await service.dispatch(method, params) == done
+        assert model.ainvoke.await_count == 4 and service.session is None
+
+    asyncio.run(exercise())
+
+
+def test_status_update_rejects_duplicate_and_active_turn(tmp_path, monkeypatch):
+    service, project, repo = _project(tmp_path)
+    _turn(repo, project, "2026-12-12", "修改方法章", "好")
+    params = {"projectId": project["projectId"], "refresh": True}
+
+    async def exercise():
+        service._turn_active = True
+        with pytest.raises(DesktopServiceError, match="active turn"):
+            await service.dispatch("research.status", params)
+        service._turn_active = False
+
+        async def during_update(_messages):
+            with pytest.raises(DesktopServiceError, match="research status update"):
+                await service.dispatch("research.status", params)
+            assert (await service.dispatch("session.list", {"projectId": project["projectId"]}))["total"] == 1
+            return status.BatchResult(overview="準備改寫", changes=[_change("未開始", "準備修改")])
+
+        model = _model(monkeypatch)
+        model.ainvoke.side_effect = during_update
+        await service.dispatch("research.status", params)
+        assert model.ainvoke.await_count == 1
+
+    asyncio.run(exercise())

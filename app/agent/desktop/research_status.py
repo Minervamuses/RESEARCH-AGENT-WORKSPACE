@@ -16,6 +16,7 @@ from agent.config import AgentConfig
 from agent.conversations import ConversationRepository
 from agent.desktop.errors import EventSink
 from agent.desktop.project import ProjectConflictError, ProjectError, project_conversations
+from agent.desktop.protocol import ProtocolError, encode_success_result
 from agent.llm import get_chat_model
 from agent.skills import load_skill_runtime
 
@@ -240,6 +241,18 @@ def _ordered(report: Report):
     ))
 
 
+def panel_data(report: Report) -> dict[str, Any]:
+    """Return the ordered sidebar records without the private update log and cursors."""
+    return {
+        "projectId": report.projectId, "overview": report.overview,
+        "updatedAt": report.updatedAt, "skipped": report.skipped,
+        "items": [
+            {"name": name, "history": [entry.model_dump() for entry in history]}
+            for name, history in _ordered(report)
+        ],
+    }
+
+
 def _text(value: str) -> str:
     return escape(" ".join(value.splitlines()), quote=False).replace("|", "&#124;")
 
@@ -302,6 +315,11 @@ def read_report(root: Path, project_id: str) -> Report:
 
 
 def _save(root: Path, report: Report, previous: str | None) -> None:
+    # Never advance cursors if the new panel cannot cross the desktop wire.
+    try:
+        encode_success_result("00000000-0000-4000-8000-000000000000", "research.status", panel_data(report))
+    except ProtocolError as exc:
+        raise ProjectError(f"Cannot display the updated research status: {exc}") from exc
     path = root / "RESEARCH-STATUS.md"
     with tempfile.NamedTemporaryFile(
         mode="w", encoding="utf-8", prefix=".RESEARCH-STATUS.", dir=root, delete=False,

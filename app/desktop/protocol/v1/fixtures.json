@@ -2155,6 +2155,29 @@
       }
     },
     {
+      "name": "research-status-refresh",
+      "valid": true,
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-000000000721",
+        "method": "research.status",
+        "params": {"projectId": "p-thesis", "refresh": true}
+      }
+    },
+    {
+      "name": "research-status-requires-explicit-refresh",
+      "valid": false,
+      "errorCode": "PROTOCOL_INVALID",
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-000000000722",
+        "method": "research.status",
+        "params": {"projectId": "p-thesis"}
+      }
+    },
+    {
       "name": "workspace-select-open-request",
       "valid": true,
       "message": {

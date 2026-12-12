@@ -1,3 +1,4 @@
+import type { ResearchReport } from "./lib/sidebar.ts";
 import contract from "../protocol/v1/contract.json" with { type: "json" };
 import type {
   BibliographyAddDto,
@@ -449,6 +450,7 @@ export interface MethodResults {
   "runtime.diagnostics": RuntimeDiagnosticsDto;
   "runtime.shutdown": RuntimeShutdownDto;
   "workspace.select": ProjectWorkspaceDto;
+  "research.status": ResearchReport;
   "document.open": DocumentOpenDto;
   "document.save": DocumentResultDto;
   "document.apply": DocumentResultDto;
@@ -486,6 +488,7 @@ export interface MethodParams {
     historyDirectory?: string;
     expectedFingerprint?: string | null;
   };
+  "research.status": { projectId: string; refresh: boolean };
   "document.open": { path: string };
   "document.save": { documentContext: DocumentContextDto };
   "document.apply": {

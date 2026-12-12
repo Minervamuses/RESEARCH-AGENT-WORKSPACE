@@ -19,6 +19,7 @@ from agent.conversations import ConversationRepository, truncate_utf8
 from agent.cli.slash_commands import SlashCommandRegistry
 from agent.diagnostics import attach_incident, incident_reference
 from agent.desktop.project import ProjectError
+from agent.desktop.research_status import panel_data, research_status
 from agent.desktop.protocol import DURABLE_TURN_METHODS, PROTOCOL_VERSION
 from agent.desktop.documents import DocumentError, DocumentWorkspace
 from agent.extensions.manager import ExtensionManager, ExtensionPreview
@@ -89,6 +90,7 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
         self._project: dict[str, Any] | None = None
         self._selected_project_id: str | None = None
         self._workspace_opening = False
+        self._research_updating = False
         self._project_operation_count = 0
         self._project_read_count = 0
         # Whether the current session's conversation has a saved prompt, so it
@@ -162,6 +164,7 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
             "session.turn": self._session_turn,
             "session.stop": self._session_stop,
             "workspace.select": self._workspace_select,
+            "research.status": self._research_status,
             "document.open": self._document_open,
             "document.save": self._document_save,
             "document.apply": self._document_apply,
@@ -200,7 +203,7 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
             )
         project_operation = (
             method.startswith(("document.", "bibliography."))
-            or method.startswith("session.")
+            or method.startswith("session.") or method == "research.status"
         )
         project_operation_admitted = False
         project_read = method in {"session.list", "session.transcript"}
@@ -208,6 +211,10 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
             if self._workspace_opening and method != "runtime.diagnostics":
                 raise DesktopServiceError(
                     "SESSION_NOT_READY", "Wait for the project open operation to finish.", retryable=True,
+                )
+            if self._research_updating and not project_read and method != "runtime.diagnostics":
+                raise DesktopServiceError(
+                    "SESSION_NOT_READY", "Wait for the research status update to finish.", retryable=True,
                 )
             if project_operation:
                 self._require_project()
@@ -259,6 +266,24 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
                 self._project_operation_count -= 1
                 self._project_read_count -= int(project_read)
 
+
+    async def _research_status(
+        self, params: dict[str, Any], event_sink: EventSink | None,
+    ) -> dict[str, Any]:
+        project = self._require_opened_project(params["projectId"])
+        if self._turn_or_approval_active:
+            raise DesktopServiceError("BUSY_TURN", "Wait for the active turn or approval.", retryable=True)
+        if self._session_creating or self._other_operation_active(ignore_reads=True):
+            raise DesktopServiceError("SESSION_NOT_READY", "Wait for the current operation.", retryable=True)
+        self._research_updating = params["refresh"]
+        try:
+            report = await research_status(
+                project, self._conversation_repository, self.config,
+                refresh=params["refresh"], progress=event_sink,
+            )
+            return panel_data(report)
+        finally:
+            self._research_updating = False
 
     async def _runtime_diagnostics(
         self, _params: dict[str, Any], _event_sink: EventSink | None
