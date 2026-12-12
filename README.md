@@ -81,9 +81,17 @@ python main.py
 
 每次重新開啟程式都要手動選專案、文件與對話；既有歷史仍保留，但不自動回到上次位置。取消原生選檔視窗會保留目前文件與未送出的草稿。選檔視窗會開在程式前面並取得焦點；萬一 Windows 不讓它到前面，工作列會有「Research Agent: choose project folder」或「Research Agent: open document」按鈕，點它即可回到選檔視窗。
 
-### 文件大綱側欄、可拖曳欄寬與編輯器輔助
+### 研究進度
 
-- **側欄圖示列與兩種檢視**：最左側有一條直立圖示列，可在 **Conversations**（對話管理）與 **Outline**（目前文件的大綱）之間切換；兩種檢視都保留上方的品牌區與下方的後端狀態及 **Start／Restart／Shut down**。啟動時顯示展開的對話管理；成功開啟文件後自動切到該文件大綱，改開另一份文件時立即換成新文件大綱，切換專案清空文件時回到對話管理。點目前已選中的圖示會收合側欄（僅保留圖示列，主區佔滿寬度，收合期間品牌與後端控制會一併隱藏），再點任一圖示即展開。
+開啟專案後，即可在最左側選 **Research Status** 查看專案根目錄的 `RESEARCH-STATUS.md`。不必先選對話。展開事項可查看對話標題、日期、回合、決議原話與被取代的決議。已放棄的事項收在清單末端。切換檢視、收合與展開都不會重新整理。
+
+目前桌面版在開啟專案和按 **Refresh** 時只讀取已儲存的進度檔。尚未接通自動或手動模型更新，這兩個動作不會把對話送給模型，也不會產生模型費用。沒有進度檔時清單會是空的。
+
+後端的整理功能使用設定的 OpenRouter 模型，執行時可能產生費用。首次涵蓋該專案所有年代的對話，後續只處理各對話新增的回合。送出的資料包括使用者輸入、助理最終回覆、對話與回合識別資訊、標題、日期和已有的進度事項。必要時會回看同一對話的較早回合。工具輸出、中途訊息、摘要和其他專案文件不會另行送出。沒有新回合時不呼叫模型。請保留進度檔中的更新紀錄與檔尾資料，手動改動過的進度檔會停止更新以免覆寫。
+
+### 側欄、可拖曳欄寬與編輯器輔助
+
+- **最左側的圖示列** 可切換 **Conversations**（對話管理）、**Outline**（目前文件的大綱）與 **Research Status**（研究進度）。三種檢視都保留上方的品牌區與下方的後端狀態及 **Start／Restart／Shut down**。啟動時顯示展開的對話管理；成功開啟文件後自動切到該文件大綱，改開另一份文件時立即換成新文件大綱，切換專案清空文件時回到對話管理。點目前已選中的圖示會收合側欄（僅保留圖示列，主區佔滿寬度，收合期間品牌與後端控制會一併隱藏），再點任一圖示即展開。
 - **大綱解析、跳轉與目前章節**：大綱從編輯器目前的原始碼即時算出（不寫回檔案、不進入 Agent context、不耗用 LLM token）：
   - **Markdown**（`.md`、`.markdown`）：辨識 ATX（`#`–`######`）與 Setext（`===`、`---`）標題並去除行內格式符號；排除 fenced／縮排程式碼區塊、HTML 註解、YAML front matter、引用區塊與清單項內的標題。
   - **LaTeX**（`.tex`）：辨識 `\part`、`\chapter`、`\section`、`\subsection`、`\subsubsection`、`\paragraph`、`\subparagraph`（含星號版與 `[短標題]{完整標題}`，顯示完整標題）；排除 `%` 註解、`verbatim`/`verbatim*`/`lstlisting`/`minted`/`comment` 環境、`\verb`/`\verb*` 與 `\newcommand`/`\renewcommand`/`\providecommand`/`\def` 巨集定義。
@@ -182,6 +190,7 @@ Delete 會先確認範圍：**只刪這則對話紀錄，不刪研究專案或�
 | 診斷 log | `$AGENT_LOG_DIR`；未設定時為 `$XDG_STATE_HOME/research-agent/logs`，預設 `~/.local/state/research-agent/logs`。CLI 寫 `cli.log`，桌面後端寫 `desktop-backend.log`，各自在 5 MiB 時輪替並保留 3 份 | agent、skills、rag 的 INFO 以上訊息，以及第三方套件的 WARNING 以上訊息；錯誤的 traceback 與 incident ID（畫面上的錯誤代碼可在這裡找到）；每回合的 `turn_trace`（見下節） | 訊息內容、工具參數、原始查詢。金鑰形式的字串在寫入前會換成 `[redacted]` |
 | 桌面後端 stderr | 同一目錄的 `desktop-backend.stderr.log`，5 MiB 時輪替一次 | 後端程序的 stderr，以及每次啟動的 generation 標頭 | — |
 | 對話 | 桌面：專案的 `historyDirectory`（寫在專案的 `RESEARCH.md`，預設 `app/store/projects/<專案 ID>/conversations/`）。CLI：`<persist_dir>/conversations/`（預設 `app/store/conversations/`，可用 `KMS_STORE_DIR` 改） | 每回合的輸入、送出時的專案規則與引用、思考模式、回答全文、狀態與失敗原因、時間，以及工具活動（呼叫 ID、工具名稱、成功或失敗） | 工具參數與工具回傳的內容 |
+| 研究進度 | 專案根目錄的 `RESEARCH-STATUS.md` | 概覽、事項、歷程、來源、決議引文、更新紀錄和各對話讀取位置 | 完整對話副本與工具輸出 |
 | MCP server log | `$XDG_CACHE_HOME/agent-mcp/<server>.stderr.log`，預設 `~/.cache/agent-mcp/`，5 MiB 時輪替並保留 3 份 | MCP server 的 stderr：每次載入一行標頭；web_search 每次搜尋解析到的結果數、`handleWebSearch` 的 limit 與 includeContent，以及錯誤訊息（可能含網址） | 查詢文字與頁面內容。server 的 stdout 只轉送 JSON-RPC，其餘印出的文字都被丟棄 |
 | 已儲存的文獻 | 只寫入專案書目庫（下一列）；CLI 沒有專案，不寫入任何檔案 | 只有在 Citation 中明確儲存（或在引用面板以 DOI／arXiv ID 加入）的來源 | 搜尋過但沒有儲存的候選。舊版留下的 `cite/` bundle 不再讀寫，可自行刪除 |
 | 專案書目庫 | 桌面專案的 `references.json`，或 `RESEARCH.md` metadata 的 `bibliography` 指定的檔案 | 已儲存文獻的 CSL-JSON 書目欄位（作者、年份、標題、期刊、卷期頁、DOI、URL 等）與 key；使用者手寫的條目原樣保留 | 摘要、參考文獻清單、授權、ORCID、機構等欄位 |
