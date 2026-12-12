@@ -277,3 +277,22 @@ def test_status_update_rejects_duplicate_and_active_turn(tmp_path, monkeypatch):
         assert model.ainvoke.await_count == 1
 
     asyncio.run(exercise())
+
+
+def test_panel_orders_by_status_then_latest_mention():
+    def history(state, date):
+        return [status.Entry(
+            status=state, note="記錄", nextStep="未討論", quote="",
+            source=status.Source(
+                conversationId=uuid4().hex, turnId=uuid4().hex, title="提問",
+                turnNumber=1, date=f"2026-{date}T10:00:00Z",
+            ),
+        )]
+
+    report = status.Report(projectId="one", items={
+        "一": history("受阻", "12-12"), "二": history("已定案", "11-01"),
+        "三": history("進行中", "12-01"), "四": history("進行中", "12-02"),
+        "五": history("未開始", "12-12"), "六": history("已完成", "12-01"),
+        "七": history("已放棄", "12-12"),
+    })
+    assert [item["name"] for item in status.panel_data(report)["items"]] == list("四三一五六二七")

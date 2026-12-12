@@ -1,4 +1,3 @@
-import type { ResearchReport } from "./lib/sidebar.ts";
 import contract from "../protocol/v1/contract.json" with { type: "json" };
 import type {
   BibliographyAddDto,
@@ -402,6 +401,28 @@ export interface BibliographySetStyleDto {
 export interface BibliographyRemoveDto {
   key: string;
   libraryFingerprint: string;
+}
+
+interface StatusEntry {
+  status: "進行中" | "受阻" | "未開始" | "已完成" | "已定案" | "已放棄";
+  nextStep: string;
+  note: string;
+  quote: string;
+  superseded: boolean;
+  source: { conversationId: string; turnId: string; title: string; date: string; turnNumber: number };
+}
+
+export interface StatusItem {
+  name: string;
+  history: StatusEntry[];
+}
+
+export interface ResearchReport {
+  projectId: string;
+  overview: string;
+  updatedAt: string | null;
+  skipped: string[];
+  items: StatusItem[];
 }
 
 export interface TurnAcceptedDto {

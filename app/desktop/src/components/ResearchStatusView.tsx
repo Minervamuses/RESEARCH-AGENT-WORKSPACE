@@ -1,4 +1,4 @@
-import type { ResearchReport, StatusItem } from "../lib/sidebar.ts";
+import type { ResearchReport, StatusItem } from "../protocol.ts";
 
 function Item({ item }: { item: StatusItem }) {
   const last = item.history.at(-1);
@@ -42,7 +42,7 @@ export function ResearchStatusView({ report, projectId, updating, progress, issu
     <div className="research-controls">
       <div role="status">
         {updating ? <>
-          <progress aria-label="Research status update" value={progress?.completed} max={progress?.total} />
+          <progress aria-label="Research status update" value={progress?.total === 1 ? undefined : progress?.completed} max={progress?.total} />
           <small>{progress ? `第 ${progress.completed + 1} / ${progress.total} 批` : "讀取中…"}</small>
         </> : current?.updatedAt ? <small>上次更新<br />
           <time dateTime={current.updatedAt}>{new Date(current.updatedAt).toLocaleString(undefined, {

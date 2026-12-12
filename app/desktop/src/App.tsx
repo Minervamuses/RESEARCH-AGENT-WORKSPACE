@@ -46,6 +46,7 @@ import type {
   DocumentResultDto,
   PermissionMode,
   ProjectWorkspaceDto,
+  ResearchReport,
   SessionListDto,
   SessionSummaryDto,
 } from "./protocol.ts";
@@ -152,8 +153,6 @@ import {
   INITIAL_SIDEBAR_VIEW_STATE,
   loadSelectedProjectHistory,
   mergeSessionItems,
-  parseResearchReport,
-  type ResearchReport,
   selectSidebarView,
   sidebarStateOnDocumentCleared,
   sidebarStateOnDocumentOpen,
@@ -210,6 +209,9 @@ export default function App() {
   const [discardDraft, setDiscardDraft] = useState(false);
   const [dirtyChoice, setDirtyChoice] = useState<"save" | "discard">("save");
   const documentBaselineRef = useRef<DocumentContextDto | null>(null);
+  const openedForResearch = useRef(new Set<string>());
+  const researchRequest = useRef<string | null>(null);
+  const [researchProgress, setResearchProgress] = useState<{ completed: number; total: number } | null>(null);
   const [researchReport, setResearchReport] = useState<ResearchReport | null>(null);
   const [researchIssue, setResearchIssue] = useState<string | null>(null);
   const [sessionList, setSessionList] = useState<SessionListDto | null>(null);
@@ -363,6 +365,8 @@ export default function App() {
   const invalidateOperations = useCallback(() => {
     workspaceOperation.current = null;
     documentOperationRef.current = null;
+    researchRequest.current = null;
+    setResearchProgress(null);
     historyLoading.current = null;
     commitApproval(forgetApprovalRequest(dropApprovalOwner(approvalRef.current), "document"));
     frameOwnerRef.current = null;
@@ -589,6 +593,14 @@ export default function App() {
               interruptExtensions();
             }
             if (message.messageType !== "event" || !("requestId" in message)) return;
+            if (message.requestId === researchRequest.current) {
+              const { stage, completed, total } = message.data;
+              if (message.event === "stage.changed" && stage === "research" &&
+                  typeof completed === "number" && typeof total === "number" && completed >= 0 && completed < total) {
+                setResearchProgress({ completed, total });
+              }
+              return;
+            }
             const active = conversationRef.current.activeTurn;
             const documentRequest = documentRequestRef.current;
             const citationRequest = approvalRef.current.citationRequestId;
@@ -777,24 +789,36 @@ export default function App() {
     }
   }, [beginWorkspaceOperation, finishWorkspaceOperation, ownsOperation, renameDialog, sessionList, state.activeAction, state.snapshot?.lifecycle]);
 
-  const readResearchStatus = useCallback(async () => {
-    const opened = projectRef.current;
-    if (!opened || bindingGenerationRef.current !== generationRef.current) return;
-    const operation = beginWorkspaceOperation("Reading research status");
+  const loadResearchStatus = useCallback(async (trigger: "open" | "refresh") => {
+    const projectId = projectRef.current?.projectId;
+    if (!projectId || bindingGenerationRef.current !== generationRef.current) return;
+    const operation = beginWorkspaceOperation("Updating research status");
     if (!operation) return;
+    const isCurrent = () => ownsOperation(operation, workspaceOperation.current);
     setResearchIssue(null);
+    setResearchProgress(null);
     try {
-      const document = await api.documentOpen({ path: "RESEARCH-STATUS.md" });
-      if (!ownsOperation(operation, workspaceOperation.current)) return;
-      if (document.rootPath !== opened.rootPath) throw protocolMismatch("Research status project mismatch.");
-      setResearchReport(parseResearchReport(document.sourceText, opened.projectId));
+      if (trigger === "open") {
+        // Count successful opens across backend restarts, even if the automatic update fails.
+        const firstOpen = !openedForResearch.current.has(projectId);
+        openedForResearch.current.add(projectId);
+        const saved = await api.researchStatusTracked({ projectId, refresh: false }).result;
+        if (!isCurrent()) return;
+        setResearchReport(saved);
+        if (!firstOpen) return;
+      }
+      const update = api.researchStatusTracked({ projectId, refresh: true });
+      researchRequest.current = update.requestId;
+      const report = await update.result;
+      if (isCurrent()) setResearchReport(report);
     } catch (error) {
-      if (!ownsOperation(operation, workspaceOperation.current)) return;
-      const { message } = workspaceError(error);
-      if (message.includes("[Errno 2]")) setResearchReport(null);
-      else setResearchIssue(message);
+      if (isCurrent()) setResearchIssue(workspaceError(error).message);
     } finally {
-      finishWorkspaceOperation(operation);
+      if (isCurrent()) {
+        researchRequest.current = null;
+        setResearchProgress(null);
+        finishWorkspaceOperation(operation);
+      }
     }
   }, [beginWorkspaceOperation, finishWorkspaceOperation, ownsOperation]);
 
@@ -886,14 +910,14 @@ export default function App() {
       setReferenceIssue(null);
       setDiscardDraft(false);
       setDirtyChoice("save");
-      void readResearchStatus();
+      void loadResearchStatus("open");
       await loadHistory(generation);
     } catch (error) {
       if (isCurrent()) {
         setChooserIssue(workspaceError(error).message);
       }
     } finally { finishWorkspaceOperation(operation); }
-  }, [applyConversation, beginWorkspaceOperation, candidate, candidateHistory, candidateRoot, dirtyChoice, discardDraft, documentConflict, finishWorkspaceOperation, loadHistory, ownsOperation, readResearchStatus, saveDocument, setHistoryGeneration, updateDocument]);
+  }, [applyConversation, beginWorkspaceOperation, candidate, candidateHistory, candidateRoot, dirtyChoice, discardDraft, documentConflict, finishWorkspaceOperation, loadHistory, ownsOperation, loadResearchStatus, saveDocument, setHistoryGeneration, updateDocument]);
 
   const showProjectChooser = useCallback(() => {
     if (conversationRef.current.activeTurn !== null || conversationRef.current.stopRequest !== null || approvalRef.current.pending !== null ||
@@ -960,7 +984,7 @@ export default function App() {
       projectRef.current = opened;
       bindingGenerationRef.current = generation;
       setProject(opened);
-      void readResearchStatus();
+      void loadResearchStatus("open");
       await loadHistory(generation);
     }).catch((error: unknown) => {
       if (!isCurrent()) return;
@@ -970,7 +994,7 @@ export default function App() {
       setCandidateRoot(project.rootPath);
       setChooserOpen(true);
     }).finally(() => finishWorkspaceOperation(operation));
-  }, [applyConversation, beginWorkspaceOperation, historyGeneration, finishWorkspaceOperation, loadHistory, ownsOperation, project, readResearchStatus, setHistoryGeneration, state.diagnostics, state.snapshot?.generation, state.snapshot?.lifecycle]);
+  }, [applyConversation, beginWorkspaceOperation, historyGeneration, finishWorkspaceOperation, loadHistory, ownsOperation, project, loadResearchStatus, setHistoryGeneration, state.diagnostics, state.snapshot?.generation, state.snapshot?.lifecycle]);
 
   const focusComposer = useCallback((owner: WorkspaceOperationOwner = captureOwner("composer focus")) => {
     scheduleOwnedFrame(owner, () => composerRef.current?.focus());
@@ -2056,8 +2080,8 @@ export default function App() {
             outlineContent={outlineViewNode}
             researchContent={<ResearchStatusView
               projectId={activeProjectId} report={researchReport} issue={researchIssue}
-              updating={workspaceBusy === "Reading research status"} progress={null}
-              disabled={!idle || !canManageConversations} onRefresh={() => void readResearchStatus()}
+              updating={workspaceBusy === "Updating research status"} progress={researchProgress}
+              disabled={!canManageConversations} onRefresh={() => void loadResearchStatus("refresh")}
             />}
           />
           <ColumnResizer
