@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "plan_id": "research-status-sidebar",
+  "goals": [
+    {"id": "G1", "text": "從全專案對話建立並增量更新研究進度"},
+    {"id": "G2", "text": "在第三個側欄檢視查看事項、下一步及來源"},
+    {"id": "G3", "text": "開啟專案時自動更新，提供隨面板顯隱的 Refresh 和進度條"}
+  ],
+  "phases": [
+    {"id": "P1", "file": "build/phase-1-status.md", "depends_on": [], "covers": ["G1"]},
+    {"id": "P2", "file": "build/phase-2-sidebar.md", "depends_on": ["P1"], "covers": ["G2", "G3"]}
+  ]
+}
