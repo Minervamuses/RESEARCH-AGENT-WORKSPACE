@@ -10,6 +10,7 @@ export interface ActivityBarProps {
 /** VS Code-style vertical icon rail to switch sidebar views and collapse/expand the sidebar. */
 export function ActivityBar({ view, collapsed, inert = false, onSelectView }: ActivityBarProps) {
   const conversationsOpen = view === "conversations" && !collapsed;
+  const researchOpen = view === "research" && !collapsed;
   const outlineOpen = view === "outline" && !collapsed;
 
   return (
@@ -50,6 +51,20 @@ export function ActivityBar({ view, collapsed, inert = false, onSelectView }: Ac
             strokeWidth="1.6"
             strokeLinecap="round"
           />
+        </svg>
+      </button>
+      <button
+        type="button"
+        className={`activity-bar-button${researchOpen ? " is-active" : view === "research" ? " is-selected-collapsed" : ""}`}
+        aria-label="Research Status"
+        title={researchOpen ? "Research Status (click to hide sidebar)" : "Research Status"}
+        aria-pressed={researchOpen}
+        aria-expanded={researchOpen}
+        onClick={() => onSelectView("research")}
+      >
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+          <path d="m2.5 5 1.6 1.6L7 3.5M10 5h7M10 10h7M10 15h7M3 10h3M3 15h3"
+            fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
     </nav>

@@ -6,7 +6,7 @@ export interface SidebarSessionRow extends SessionSummaryDto {
   transient: boolean;
 }
 
-export type SidebarView = "conversations" | "outline";
+export type SidebarView = "conversations" | "outline" | "research";
 
 export interface SidebarViewState {
   view: SidebarView;

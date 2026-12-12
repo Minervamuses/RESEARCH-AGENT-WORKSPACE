@@ -88,3 +88,58 @@
   color: #737b78;
   font-size: 0.64rem;
 }
+
+.research-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  font-size: 0.78rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.research-list {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.25rem;
+}
+
+.research-list p {
+  margin: 0.25rem 0 0.75rem;
+}
+
+.research-item, .research-history {
+  border-top: 1px solid #d7d8d6;
+}
+
+.research-list summary {
+  cursor: pointer;
+  padding: 0.55rem 0.2rem;
+}
+
+.research-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.15rem;
+  margin: 0.2rem 0;
+  color: #59645f;
+  font-size: 0.7rem;
+}
+
+.research-meta [data-status="進行中"] { color: #13644e; }
+.research-meta [data-status="受阻"] { color: #964315; }
+
+.research-item ol {
+  margin: 0 0 0.6rem;
+  padding: 0.5rem;
+  list-style: none;
+  background: #fafaf8;
+  border-radius: 0.45rem;
+  font-size: 0.73rem;
+}
+
+.research-item li + li { margin-top: 0.65rem; }
+.research-item small { display: block; color: #59645f; font-size: 0.68rem; }

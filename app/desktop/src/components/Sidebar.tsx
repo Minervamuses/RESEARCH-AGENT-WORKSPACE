@@ -7,12 +7,12 @@ import { phaseLabels } from "./phaseLabels.ts";
 
 export interface ConversationMenuRequest { projectId: string; session: SidebarSessionRow; left: number; top: number }
 
-/** Project browser, conversation list (or document outline) and backend controls. State and actions come from `App()`. */
+/** Selected sidebar view between the brand and backend controls. State and actions come from `App()`. */
 export function Sidebar({
   inert, phase, snapshot, hasError, project, list, selected, selectedSaved, historyLoaded,
   newConversationDisabled, chooserDisabled, selectionDisabled, canStart, canRestart, canShutdown,
   onCreateConversation, onShowChooser, onSelectConversation, onLoadMore, onOpenMenu, onLifecycle,
-  view = "conversations", outlineContent,
+  view = "conversations", outlineContent, researchContent,
 }: {
   inert: boolean;
   phase: keyof typeof phaseLabels;
@@ -40,11 +40,14 @@ export function Sidebar({
   onLifecycle: (action: "start" | "restart" | "shutdown") => void;
   view?: SidebarView;
   outlineContent?: ReactNode;
+  researchContent?: ReactNode;
 }) {
   return <aside className="sidebar" aria-label="Research Agent workspace" inert={inert}>
     <div className="brand-lockup"><span className="brand-mark" aria-hidden="true">R</span><div><p className="eyebrow">LOCAL WORKSPACE</p><h1>Research Agent</h1></div></div>
     {view === "outline" ? (
       outlineContent ?? null
+    ) : view === "research" ? (
+      researchContent ?? null
     ) : (
       <>
         <button className="new-session-button" type="button" title="Creating or selecting a conversation starts its enabled, configured MCP servers." onClick={onCreateConversation} disabled={newConversationDisabled}><span aria-hidden="true">＋</span> New conversation</button>

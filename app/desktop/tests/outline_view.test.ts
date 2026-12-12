@@ -258,3 +258,26 @@ test("OutlineView SSR enforces roving tabindex with exactly one tabIndex=0 and v
   assert.match(html, /role="treeitem"[^>]*aria-level="2"[^>]*aria-expanded="false"/);
   assert.match(html, /class="outline-toggle[^"]*"[^>]*tabindex="-1"|tabindex="-1"[^>]*class="outline-toggle/i);
 });
+
+test("Research Status uses the same toggle and shows only the open project's evidence", async () => {
+  const { ActivityBar } = await loadActivityBar();
+  const { ResearchStatusView } = await (await getServer()).ssrLoadModule("/src/components/ResearchStatusView.tsx") as
+    typeof import("../src/components/ResearchStatusView.tsx");
+  const active = selectSidebarView(INITIAL_SIDEBAR_VIEW_STATE, "research");
+  const hidden = selectSidebarView(active, "research");
+  assert.equal(hidden.collapsed, true);
+  assert.deepEqual(selectSidebarView(hidden, "research"), active);
+  assert.equal(sidebarStateOnDocumentOpen(active).view, "outline");
+  const rail = renderToStaticMarkup(createElement(ActivityBar, { ...active, onSelectView() {} }));
+  assert.match(rail, /aria-label="Outline".*aria-label="Research Status"[^>]*aria-pressed="true"/);
+  const report = {
+    projectId: "one", overview: "已確認方法章。", updatedAt: "2026-12-12T12:00:00Z", skipped: [],
+    items: [{ name: "修改方法章", history: [{
+      status: "已完成" as const, nextStep: "順序已確認", note: "完成", quote: "正確", superseded: false,
+      source: { title: "檢查<章節>", conversationId: "a", turnId: "b", date: "2026-12-12T12:00:00Z", turnNumber: 2 },
+    }] }],
+  };
+  const render = (projectId: string) => renderToStaticMarkup(createElement(ResearchStatusView, { report, projectId }));
+  assert.match(render("one"), /已確認方法章。.*<details.*修改方法章.*已完成.*順序已確認.*2026-12-12〈檢查&lt;章節&gt;〉第 2 回合.*「正確」/);
+  assert.doesNotMatch(render("two"), /方法章|檢查/);
+});
