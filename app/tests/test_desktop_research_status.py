@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 
-from agent.conversations import ToolActivitySummary
+from agent.conversations import FailureInfo, ToolActivitySummary
 from agent.desktop import research_status as status
 from agent.desktop.errors import DesktopServiceError
 from agent.desktop.protocol import encode_success_result, request_event
@@ -188,6 +188,44 @@ def test_skips_retry_and_failed_update_leave_file_and_cursors_intact(tmp_path, m
     with pytest.raises(ProjectConflictError, match="unrecognized"):
         refresh()
     assert file.read_text() == "# Existing notes"
+
+
+def test_refresh_reads_past_stop_and_failure_then_only_retries_the_gap(tmp_path, monkeypatch):
+    service, project, repo = _project(tmp_path)
+    cid = _turn(repo, project, "2026-12-01", "改方法章", "好")
+    for day, state, code in [("02", "interrupted", "cancelled"), ("03", "failed", "execution_failed")]:
+        _turn(repo, project, f"2026-12-{day}", "討論順序", None, cid)
+        snapshot = repo.load(cid)
+        turn = snapshot.document.turns[-1]
+        repo.fail_turn(
+            snapshot, turn_id=turn.turn_id, state=state,
+            failure=FailureInfo(code, "未完成", True), finished_at=turn.submitted_at,
+        )
+    _turn(repo, project, "2026-12-04", "順序已確認", "收到", cid)
+    done = status.BatchResult(overview="已確認", changes=[])
+    model = _model(monkeypatch, done, done)
+
+    def refresh():
+        return asyncio.run(status.research_status(project, repo, service.config, refresh=True))
+
+    first = refresh()
+    assert len(first.skipped) == 2
+    assert refresh() == first and model.ainvoke.await_count == 1
+
+    failed = repo.load(cid).document.turns[2]
+    pending = repo.retry_turn(
+        repo.load(cid), turn_id=failed.turn_id, kind=failed.kind, display_input=failed.display_input,
+        semantic_input=failed.semantic_input, context_eligible=True, thinking_mode=failed.thinking_mode,
+        retry_at="2026-12-05T10:00:00Z",
+    )
+    repo.complete_turn(
+        pending, turn_id=failed.turn_id, assistant_output="補回", finished_at="2026-12-05T10:01:00Z",
+    )
+    recovered = refresh()
+    assert len(recovered.skipped) == 1 and "第 2 回合" in recovered.skipped[0]
+    assert refresh() == recovered
+    batches = [json.loads(call.args[0][1].content)["turns"] for call in model.ainvoke.call_args_list]
+    assert [[t["source"]["turnNumber"] for t in batch] for batch in batches] == [[1, 4], [3]]
 
 
 def test_recovered_older_turn_cannot_replace_newer_decision(tmp_path, monkeypatch):
