@@ -143,3 +143,31 @@
 
 .research-item li + li { margin-top: 0.65rem; }
 .research-item small { display: block; color: #59645f; font-size: 0.68rem; }
+
+.research-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.2rem 0.2rem 0.55rem;
+}
+
+.research-controls [role="status"] {
+  flex: 1;
+  min-width: 0;
+  color: #525a56;
+  line-height: 1.25;
+}
+
+.research-controls progress {
+  display: block;
+  width: 100%;
+  accent-color: #1b6b53;
+}
+
+.research-controls button {
+  min-height: 1.9rem;
+  padding: 0.3rem 0.45rem;
+  font-size: 0.72rem;
+}
+
+.research-list [role="alert"] { color: #923e27; }

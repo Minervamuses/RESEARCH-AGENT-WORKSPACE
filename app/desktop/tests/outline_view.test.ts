@@ -277,7 +277,15 @@ test("Research Status uses the same toggle and shows only the open project's evi
       source: { title: "檢查<章節>", conversationId: "a", turnId: "b", date: "2026-12-12T12:00:00Z", turnNumber: 2 },
     }] }],
   };
-  const render = (projectId: string) => renderToStaticMarkup(createElement(ResearchStatusView, { report, projectId }));
+  const props = { report, projectId: "one", updating: false, progress: null, issue: null, disabled: false, onRefresh() {} };
+  const render = (projectId: string) => renderToStaticMarkup(createElement(ResearchStatusView, { ...props, projectId }));
+  const busy = renderToStaticMarkup(createElement(ResearchStatusView, {
+    ...props, updating: true, progress: { completed: 1, total: 3 },
+  }));
+  assert.match(busy, /<progress.*value="1" max="3".*disabled="".*Refresh.*已確認方法章/);
+  const failed = renderToStaticMarkup(createElement(ResearchStatusView, { ...props, issue: "更新失敗" }));
+  assert.match(failed, /上次更新.*Refresh.*更新失敗.*已確認方法章/);
+  assert.doesNotMatch(failed, /<progress|disabled/);
   assert.match(render("one"), /已確認方法章。.*<details.*修改方法章.*已完成.*順序已確認.*2026-12-12〈檢查&lt;章節&gt;〉第 2 回合.*「正確」/);
   assert.doesNotMatch(render("two"), /方法章|檢查/);
 });
