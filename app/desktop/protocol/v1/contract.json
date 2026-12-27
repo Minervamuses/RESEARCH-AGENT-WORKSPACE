@@ -357,6 +357,30 @@
       "rootPath": {"type": "string", "required": false, "maxBytes": 8192},
       "editorRevision": {"type": "integer", "required": false, "minimum": 0, "maximum": 9007199254740991}
     },
+    "document.get_writing": {
+      "path": {"type": "string", "required": true, "maxBytes": 8192},
+      "status": {"type": "string", "required": true, "enum": ["none", "saved", "changed", "damaged"]},
+      "text": {"type": "nullableString", "required": true, "maxBytes": 32768},
+      "enabled": {"type": "nullableBoolean", "required": true},
+      "version": {"type": "nullableString", "required": true, "maxBytes": 64, "pattern": "^[0-9a-f]{64}$"},
+      "issue": {"type": "string", "required": false, "maxBytes": 4096}
+    },
+    "document.save_writing": {
+      "path": {"type": "string", "required": true, "maxBytes": 8192},
+      "status": {"type": "string", "required": true, "enum": ["none", "saved", "changed", "damaged"]},
+      "text": {"type": "nullableString", "required": true, "maxBytes": 32768},
+      "enabled": {"type": "nullableBoolean", "required": true},
+      "version": {"type": "nullableString", "required": true, "maxBytes": 64, "pattern": "^[0-9a-f]{64}$"},
+      "issue": {"type": "string", "required": false, "maxBytes": 4096}
+    },
+    "document.clear_writing": {
+      "path": {"type": "string", "required": true, "maxBytes": 8192},
+      "status": {"type": "string", "required": true, "enum": ["none", "saved", "changed", "damaged"]},
+      "text": {"type": "nullableString", "required": true, "maxBytes": 32768},
+      "enabled": {"type": "nullableBoolean", "required": true},
+      "version": {"type": "nullableString", "required": true, "maxBytes": 64, "pattern": "^[0-9a-f]{64}$"},
+      "issue": {"type": "string", "required": false, "maxBytes": 4096}
+    },
     "document.save": {
       "path": {"type": "string", "required": true, "maxBytes": 8192},
       "status": {"type": "string", "required": true, "enum": ["saved", "conflict", "failed", "cancelled"]},
@@ -744,6 +768,28 @@
       "name": "document.open",
       "params": {
         "path": {"type": "string", "required": true, "maxBytes": 8192}
+      }
+    },
+    {
+      "name": "document.get_writing",
+      "params": {
+        "path": {"type": "string", "required": true, "maxBytes": 8192}
+      }
+    },
+    {
+      "name": "document.save_writing",
+      "params": {
+        "path": {"type": "string", "required": true, "maxBytes": 8192},
+        "text": {"type": "string", "required": true, "maxBytes": 32768},
+        "enabled": {"type": "boolean", "required": true},
+        "expectedVersion": {"type": "nullableString", "required": true, "maxBytes": 64, "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    {
+      "name": "document.clear_writing",
+      "params": {
+        "path": {"type": "string", "required": true, "maxBytes": 8192},
+        "expectedVersion": {"type": "nullableString", "required": true, "maxBytes": 64, "pattern": "^[0-9a-f]{64}$"}
       }
     },
     {

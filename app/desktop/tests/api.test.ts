@@ -162,3 +162,16 @@ test("research status tracks progress by request id and rejects a different proj
   await assert.rejects(update.result, rejectsAsProtocol("data.projectId must match params.projectId"));
   assert.deepEqual(sent, [{ method: "research.status", params }]);
 });
+
+test("writing requirements of another document are never accepted as this one's", async () => {
+  const path = "/project/a/notes.md";
+  const none = { path, status: "none", text: null, enabled: null, version: null };
+  const own = apiReturning(none);
+  assert.deepEqual(await own.api.documentGetWriting({ path }), none);
+  assert.deepEqual(own.sent, [{ method: "document.get_writing", params: { path } }]);
+  const { api } = apiReturning({ ...none, path: "/project/b/notes.md" });
+  const mismatch = rejectsAsProtocol("data.path must match params.path");
+  await assert.rejects(api.documentGetWriting({ path }), mismatch);
+  await assert.rejects(api.documentSaveWriting({ path, text: "x", enabled: true, expectedVersion: null }), mismatch);
+  await assert.rejects(api.documentClearWriting({ path, expectedVersion: null }), mismatch);
+});

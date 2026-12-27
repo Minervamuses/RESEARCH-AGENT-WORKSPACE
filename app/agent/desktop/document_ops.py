@@ -11,6 +11,7 @@ from typing import Annotated, Any
 from langchain_core.tools import InjectedToolCallId
 from agent.desktop.project import ProjectError, project_citation_settings
 from agent.desktop.documents import DocumentError, EditRefused
+from agent.desktop.writing_spec import WritingSpecStore
 from agent.ingest import await_sync_work, current_local_work, run_local_work
 from skills.citation.citekeys import format_for_path as citation_format_for_path
 from skills.citation.citekeys import keys_in as citation_keys_in
@@ -43,6 +44,34 @@ class _DocumentOps:
         self, params: dict[str, Any], _event_sink: EventSink | None
     ) -> dict[str, Any]:
         return await asyncio.to_thread(self._documents.save, params["documentContext"])
+
+    # Writing requirements change only through these author requests: no model
+    # tool reaches them, and Bypass does not call them for the author.
+    async def _document_get_writing(
+        self, params: dict[str, Any], _event_sink: EventSink | None
+    ) -> dict[str, Any]:
+        store = WritingSpecStore(self._require_project())
+        return await asyncio.to_thread(
+            lambda: store.read(self._documents.locate(params["path"], require_available=False)),
+        )
+
+    async def _document_save_writing(
+        self, params: dict[str, Any], _event_sink: EventSink | None
+    ) -> dict[str, Any]:
+        store = WritingSpecStore(self._require_project())
+        return await asyncio.to_thread(lambda: store.save(
+            self._documents.locate(params["path"]), params["text"],
+            enabled=params["enabled"], expected_version=params["expectedVersion"],
+        ))
+
+    async def _document_clear_writing(
+        self, params: dict[str, Any], _event_sink: EventSink | None
+    ) -> dict[str, Any]:
+        store = WritingSpecStore(self._require_project())
+        return await asyncio.to_thread(lambda: store.clear(
+            self._documents.locate(params["path"], require_available=False),
+            expected_version=params["expectedVersion"],
+        ))
 
     def _unknown_new_citation_keys(self, context: dict[str, Any], replacement_text: str) -> dict[str, Any] | None:
         """Refuse an edit whose resulting document adds uses of keys missing from the bibliography.

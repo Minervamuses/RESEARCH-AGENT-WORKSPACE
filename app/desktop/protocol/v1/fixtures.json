@@ -871,6 +871,109 @@
       }
     },
     {
+      "name": "document-get-writing",
+      "valid": true,
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-000000000061",
+        "method": "document.get_writing",
+        "params": {
+          "path": "/tmp/research/稿.md"
+        }
+      }
+    },
+    {
+      "name": "document-get-writing-requires-path",
+      "valid": false,
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-000000000061",
+        "method": "document.get_writing",
+        "params": {}
+      },
+      "errorCode": "PROTOCOL_INVALID"
+    },
+    {
+      "name": "document-save-writing-first",
+      "valid": true,
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-000000000061",
+        "method": "document.save_writing",
+        "params": {
+          "path": "/tmp/research/稿.md",
+          "text": "每節先講結論🙂\n",
+          "enabled": true,
+          "expectedVersion": null
+        }
+      }
+    },
+    {
+      "name": "document-save-writing-requires-the-seen-version",
+      "valid": false,
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-000000000061",
+        "method": "document.save_writing",
+        "params": {
+          "path": "/tmp/research/稿.md",
+          "text": "每節先講結論",
+          "enabled": true
+        }
+      },
+      "errorCode": "PROTOCOL_INVALID"
+    },
+    {
+      "name": "document-save-writing-rejects-empty-text",
+      "valid": false,
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-000000000061",
+        "method": "document.save_writing",
+        "params": {
+          "path": "/tmp/research/稿.md",
+          "text": "",
+          "enabled": true,
+          "expectedVersion": "1111111111111111111111111111111111111111111111111111111111111111"
+        }
+      },
+      "errorCode": "PROTOCOL_INVALID"
+    },
+    {
+      "name": "document-clear-writing",
+      "valid": true,
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-000000000061",
+        "method": "document.clear_writing",
+        "params": {
+          "path": "/tmp/research/稿.md",
+          "expectedVersion": "1111111111111111111111111111111111111111111111111111111111111111"
+        }
+      }
+    },
+    {
+      "name": "document-clear-writing-rejects-a-bad-version",
+      "valid": false,
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-000000000061",
+        "method": "document.clear_writing",
+        "params": {
+          "path": "/tmp/research/稿.md",
+          "expectedVersion": "latest"
+        }
+      },
+      "errorCode": "PROTOCOL_INVALID"
+    },
+    {
       "name": "document-save-empty-source",
       "valid": true,
       "message": {
@@ -3387,6 +3490,123 @@
           }
         }
       ]
+    },
+    {
+      "name": "document-writing-saved-result",
+      "valid": true,
+      "messages": [
+        {
+          "protocolVersion": 1,
+          "messageType": "request",
+          "requestId": "00000000-0000-4000-8000-000000000061",
+          "method": "document.save_writing",
+          "params": {
+            "path": "/tmp/research/稿.md",
+            "text": "每節先講結論🙂\n",
+            "enabled": true,
+            "expectedVersion": null
+          }
+        },
+        {
+          "protocolVersion": 1,
+          "messageType": "result",
+          "requestId": "00000000-0000-4000-8000-000000000061",
+          "ok": true,
+          "data": {
+            "path": "/tmp/research/稿.md",
+            "status": "saved",
+            "text": "每節先講結論🙂\n",
+            "enabled": true,
+            "version": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        }
+      ]
+    },
+    {
+      "name": "document-writing-none-result",
+      "valid": true,
+      "messages": [
+        {
+          "protocolVersion": 1,
+          "messageType": "request",
+          "requestId": "00000000-0000-4000-8000-000000000061",
+          "method": "document.get_writing",
+          "params": {
+            "path": "/tmp/research/稿.md"
+          }
+        },
+        {
+          "protocolVersion": 1,
+          "messageType": "result",
+          "requestId": "00000000-0000-4000-8000-000000000061",
+          "ok": true,
+          "data": {
+            "path": "/tmp/research/稿.md",
+            "status": "none",
+            "text": null,
+            "enabled": null,
+            "version": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "document-writing-changed-result",
+      "valid": true,
+      "messages": [
+        {
+          "protocolVersion": 1,
+          "messageType": "request",
+          "requestId": "00000000-0000-4000-8000-000000000061",
+          "method": "document.get_writing",
+          "params": {
+            "path": "/tmp/research/稿.md"
+          }
+        },
+        {
+          "protocolVersion": 1,
+          "messageType": "result",
+          "requestId": "00000000-0000-4000-8000-000000000061",
+          "ok": true,
+          "data": {
+            "path": "/tmp/research/稿.md",
+            "status": "changed",
+            "text": "外部寫入",
+            "enabled": true,
+            "version": "1111111111111111111111111111111111111111111111111111111111111111",
+            "issue": "Changed outside Writing."
+          }
+        }
+      ]
+    },
+    {
+      "name": "document-writing-rejects-an-unknown-status",
+      "valid": false,
+      "messages": [
+        {
+          "protocolVersion": 1,
+          "messageType": "request",
+          "requestId": "00000000-0000-4000-8000-000000000061",
+          "method": "document.get_writing",
+          "params": {
+            "path": "/tmp/research/稿.md"
+          }
+        },
+        {
+          "protocolVersion": 1,
+          "messageType": "result",
+          "requestId": "00000000-0000-4000-8000-000000000061",
+          "ok": true,
+          "data": {
+            "path": "/tmp/research/稿.md",
+            "status": "adopted",
+            "text": "外部寫入",
+            "enabled": true,
+            "version": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        }
+      ],
+      "errorCode": "PROTOCOL_INVALID"
     },
     {
       "name": "document-save-empty-result",

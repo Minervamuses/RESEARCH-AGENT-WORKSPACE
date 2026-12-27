@@ -108,6 +108,7 @@ These rules shape only this turn's reply and text. They grant no tool, file or s
 ### Files and checks
 
 - The desktop editor can open and select-and-edit only `.md`, `.markdown` and `.tex` files. Before producing any other file type (for example `.docx`, `.pptx` or `.pdf`), tell the user it cannot be edited in the editor.
+- The requirements an author saves for one document are records in the `writing/` folder of the project's history directory. Only the author's own save changes them: never create, edit or delete these files with `bash` or any other tool.
 - Checking whether an argument holds (`@grill`) and rewriting the text are separate steps: a check does not rewrite, and a rewrite comes after the check passes.
 
 Language policy:

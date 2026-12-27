@@ -39,6 +39,11 @@ function echoMismatch(message: string): BackendClientError {
   return new BackendClientError(normalizeUiError(new Error(message), "protocol"));
 }
 
+/** Writing requirements belong to one document; another document's answer is never shown. */
+function samePath(params: { path: string }, data: { path: string }): void {
+  if (data.path !== params.path) throw echoMismatch("data.path must match params.path");
+}
+
 /**
  * A result must echo the logical identifiers its request carried. This keeps a
  * late response from an ended operation from being applied to the current view.
@@ -108,6 +113,9 @@ export function createApi(backend: ApiBackend, nativeInvoke: NativeInvoke) {
     // Documents.
     documentOpen: (params: MethodParams["document.open"]) => call("document.open", params),
     documentSave: (params: MethodParams["document.save"]) => call("document.save", params),
+    documentGetWriting: (params: MethodParams["document.get_writing"]) => call("document.get_writing", params, samePath),
+    documentSaveWriting: (params: MethodParams["document.save_writing"]) => call("document.save_writing", params, samePath),
+    documentClearWriting: (params: MethodParams["document.clear_writing"]) => call("document.clear_writing", params, samePath),
     documentApplyTracked: (params: MethodParams["document.apply"]) => tracked("document.apply", params),
 
     // Sessions.

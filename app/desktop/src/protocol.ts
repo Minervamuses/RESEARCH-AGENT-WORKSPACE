@@ -389,6 +389,20 @@ export interface DocumentResultDto {
   callId?: string;
 }
 
+/**
+ * The writing requirements saved for one document. Only `saved` ones may be
+ * used: `changed` means the record was altered outside Writing, `damaged`
+ * that it cannot be read. `version` identifies the exact stored bytes.
+ */
+export interface WritingSpecDto {
+  path: string;
+  status: "none" | "saved" | "changed" | "damaged";
+  text: string | null;
+  enabled: boolean | null;
+  version: string | null;
+  issue?: string;
+}
+
 export interface RuntimeShutdownDto {
   status: "stopped" | "no_session";
 }
@@ -475,6 +489,9 @@ export interface MethodResults {
   "document.open": DocumentOpenDto;
   "document.save": DocumentResultDto;
   "document.apply": DocumentResultDto;
+  "document.get_writing": WritingSpecDto;
+  "document.save_writing": WritingSpecDto;
+  "document.clear_writing": WritingSpecDto;
   "session.create": SessionCreatedDto;
   "session.list": SessionListDto;
   "session.select": SessionSelectedDto;
@@ -521,6 +538,9 @@ export interface MethodParams {
     resolution?: "keep" | "use" | "cancel";
     expectedSnapshot?: DocumentContextDto;
   };
+  "document.get_writing": { path: string };
+  "document.save_writing": { path: string; text: string; enabled: boolean; expectedVersion: string | null };
+  "document.clear_writing": { path: string; expectedVersion: string | null };
   "session.create": { loadMcp?: boolean; graphRecursionLimit?: number; projectId?: string };
   "session.list": { projectId: string; offset?: number; limit?: number };
   "session.select": { projectId: string; sessionId: string };

@@ -145,6 +145,19 @@ class DocumentWorkspace:
             raise DocumentError("open an existing UTF-8 .md, .markdown, or .tex document")
         return path
 
+    def locate(self, value: object, *, require_available: bool = True) -> Path:
+        """The checked path of a document in this workspace, which may be missing if allowed."""
+        if require_available:
+            return self._path(value)
+        if not isinstance(value, str) or not value or len(value.encode("utf-8")) > MAX_PATH_BYTES:
+            raise DocumentError("path must contain 1-8192 UTF-8 bytes")
+        if self.root is None:
+            raise DocumentError("select a workspace root before opening a document")
+        path = (self.root / value).resolve(strict=False)
+        if not path.is_relative_to(self.root) or path.suffix.lower() not in _SUPPORTED_SUFFIXES:
+            raise DocumentError("document snapshot is outside the selected workspace or has an unsupported type")
+        return path
+
     @staticmethod
     def _disk(path: Path) -> tuple[str, str]:
         try:
@@ -179,15 +192,7 @@ class DocumentWorkspace:
             raise DocumentError("documentContext has missing or unexpected fields")
         if snapshot["rootPath"] != str(self.root):
             raise DocumentError("documentContext belongs to another workspace")
-        if require_available:
-            path = self._path(snapshot["path"])
-        else:
-            value = snapshot["path"]
-            if not isinstance(value, str) or not value or len(value.encode("utf-8")) > MAX_PATH_BYTES:
-                raise DocumentError("path must contain 1-8192 UTF-8 bytes")
-            path = Path(value).resolve(strict=False)
-            if self.root is None or not path.is_relative_to(self.root) or path.suffix.lower() not in _SUPPORTED_SUFFIXES:
-                raise DocumentError("document snapshot is outside the selected workspace or has an unsupported type")
+        path = self.locate(snapshot["path"], require_available=require_available)
         revision = snapshot["editorRevision"]
         if isinstance(revision, bool) or not isinstance(revision, int) or not 0 <= revision <= MAX_SAFE_INTEGER:
             raise DocumentError("editorRevision must be a non-negative safe integer")
