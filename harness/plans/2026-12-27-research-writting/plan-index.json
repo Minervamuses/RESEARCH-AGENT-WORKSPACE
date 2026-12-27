@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "plan_id": "research-writting-2026-12-27",
+  "goals": [
+    {
+      "id": "G1",
+      "text": "重整為單一 research-writting"
+    },
+    {
+      "id": "G2",
+      "text": "自動取用知識與局部寫作"
+    },
+    {
+      "id": "G3",
+      "text": "保存及管理文件規格"
+    },
+    {
+      "id": "G4",
+      "text": "提出、試寫與採用"
+    },
+    {
+      "id": "G5",
+      "text": "從既有文件分析規格"
+    },
+    {
+      "id": "G6",
+      "text": "建立並開啟新稿"
+    }
+  ],
+  "phases": [
+    {
+      "id": "P1",
+      "file": "build/phase-1-writing.md",
+      "depends_on": [],
+      "covers": [
+        "G1",
+        "G2"
+      ]
+    },
+    {
+      "id": "P2",
+      "file": "build/phase-2-document.md",
+      "depends_on": [],
+      "covers": [
+        "G3"
+      ]
+    },
+    {
+      "id": "P3",
+      "file": "build/phase-3-proposal.md",
+      "depends_on": [
+        "P1",
+        "P2"
+      ],
+      "covers": [
+        "G4",
+        "G5"
+      ]
+    },
+    {
+      "id": "P4",
+      "file": "build/phase-4-create.md",
+      "depends_on": [
+        "P3"
+      ],
+      "covers": [
+        "G6"
+      ]
+    }
+  ]
+}
