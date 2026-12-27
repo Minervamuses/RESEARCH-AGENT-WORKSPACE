@@ -50,6 +50,7 @@ export function WritingActions({ disabled, onStart }: { disabled: boolean; onSta
   return <div className="composer-writing-actions" role="group" aria-label="Writing requirements">
     <button type="button" disabled={disabled} title="Collect the requirements you stated in this conversation. Nothing is saved." onClick={() => onStart("propose")}>Propose requirements</button>
     <button type="button" disabled={disabled} title="Write one passage as a sample; say in the message which part. The document does not change." onClick={() => onStart("try")}>Try a passage</button>
+    <button type="button" disabled={disabled} title="Prepare the text of a new document from this conversation, without the open document. No file is created until you confirm it." onClick={() => onStart("draft")}>Draft new document</button>
   </div>;
 }
 

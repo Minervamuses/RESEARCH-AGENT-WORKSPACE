@@ -89,6 +89,7 @@
 .writing-items button { margin-left: .5rem; }
 .writing-draft { display: grid; gap: .3rem; font-weight: 600; }
 .writing-draft textarea { box-sizing: border-box; width: 100%; min-height: 6rem; padding: .45rem; resize: vertical; font: inherit; font-weight: 400; line-height: 1.6; }
+.writing-draft input { box-sizing: border-box; width: 100%; padding: .4rem .45rem; font: inherit; font-weight: 400; }
 .writing-stale { margin: .4rem 0; padding: .5rem .7rem; border-left: 3px solid #b38539; background: #fffaf0; }
 .writing-stale p { margin: 0 0 .3rem; }
 .writing-stale pre { max-height: 9rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }

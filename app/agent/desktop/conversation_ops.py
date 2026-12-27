@@ -302,6 +302,7 @@ class _ConversationOps:
             extra_tools=[
                 self._document_tool, self._bibliography_tool,
                 self._propose_requirements_tool, self._report_analysis_tool,
+                self._propose_document_tool,
             ],
             operation_approval_handler=self._desktop_operation_approval,
             citation_bibliography_path=lambda: self._project_bibliography_path(project_id),

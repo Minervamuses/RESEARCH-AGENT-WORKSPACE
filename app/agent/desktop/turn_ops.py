@@ -39,8 +39,7 @@ from agent.desktop.turn_context import (
     _model_reference_projection,
 )
 from agent.desktop.writing_actions import (
-    WRITING_ACTION_TOOLS, WRITING_COMPARISON_INSTRUCTIONS, WRITING_TRIAL_INSTRUCTIONS,
-    writing_action_instructions,
+    WRITING_COMPARISON_INSTRUCTIONS, WRITING_TRIAL_INSTRUCTIONS, writing_action_options,
 )
 
 
@@ -87,6 +86,7 @@ class _TurnWork:
     # An analysis with saved requirements to hold the text against, and its result.
     compares_requirements: bool = False
     writing_analysis: dict[str, Any] | None = None
+    writing_document: dict[str, str] | None = None
     finished: bool = False
     document_tasks: set[asyncio.Task] = field(default_factory=set)
     stopping: bool = False
@@ -179,7 +179,10 @@ class _TurnOps:
     @staticmethod
     def _writing_results(owner: _TurnWork) -> dict[str, Any]:
         """What the writing tools handed over, as fields of the turn's result."""
-        results = {"writingProposal": owner.writing_proposal, "writingAnalysis": owner.writing_analysis}
+        results = {
+            "writingProposal": owner.writing_proposal, "writingAnalysis": owner.writing_analysis,
+            "writingDocument": owner.writing_document,
+        }
         return {key: value for key, value in results.items() if value is not None}
 
     async def _session_turn(
@@ -518,10 +521,7 @@ class _TurnOps:
                 document_turn=document_turn,
                 thinking_mode="normal" if document_turn or action is not None else None,
                 permission_mode=owner.permission_mode,
-                **({} if action is None else {
-                    "read_only": True, "turn_tools": WRITING_ACTION_TOOLS[action["kind"]],
-                    "instructions": writing_action_instructions(action["kind"], compares=owner.compares_requirements),
-                }),
+                **({} if action is None else writing_action_options(action, compares=owner.compares_requirements)),
             )
             if turn_skill_name is None:
                 outcome = await session.turn_outcome(

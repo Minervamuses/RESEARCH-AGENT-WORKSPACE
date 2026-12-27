@@ -194,7 +194,7 @@
       "type": "object",
       "required": false,
       "items": {
-        "kind": {"type": "string", "required": true, "enum": ["propose", "try", "analyze"]},
+        "kind": {"type": "string", "required": true, "enum": ["propose", "try", "analyze", "draft"]},
         "requirements": {"type": "string", "required": false, "maxBytes": 32768}
       }
     },
@@ -544,6 +544,14 @@
         "items": {
           "stated": {"type": "stringArray", "required": true, "maxItems": 40, "itemMaxBytes": 2048},
           "inferred": {"type": "stringArray", "required": true, "maxItems": 40, "itemMaxBytes": 2048}
+        }
+      },
+      "writingDocument": {
+        "type": "object",
+        "required": false,
+        "items": {
+          "fileName": {"type": "string", "required": true, "maxBytes": 255},
+          "text": {"type": "string", "required": true, "maxBytes": 1048576}
         }
       },
       "writingAnalysis": {

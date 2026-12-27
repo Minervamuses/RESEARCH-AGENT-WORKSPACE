@@ -22,7 +22,7 @@ MAX_CONVERSATION_FILES = 4_096
 MAX_INPUT_BYTES = 1024 * 1024
 MAX_WRITING_SPEC_BYTES = 32 * 1024
 # Turns the author starts with a writing button instead of a plain message.
-WRITING_ACTIONS = ("propose", "try", "analyze")
+WRITING_ACTIONS = ("propose", "try", "analyze", "draft")
 MAX_TOOL_ACTIVITIES = 128
 MAX_IDENTIFIER_BYTES = 256
 MAX_TOOL_SUMMARY_BYTES = 64 * 1024
@@ -263,15 +263,17 @@ def _context_writing(value: object, document_path: str | None) -> None:
 
 
 def _context_writing_action(value: object, *, has_document: bool) -> None:
-    """The writing button that started the turn; only a trial brings its own requirements."""
+    """The writing button that started the turn; a trial or a new draft may bring its own requirements."""
     action = _context_object(value, {"kind"}, {"requirements"})
     if action["kind"] not in WRITING_ACTIONS:
         _invalid("writingAction.kind is unknown")
     if action["kind"] == "analyze" and not has_document:
         _invalid("an analysis needs the open document")
+    if action["kind"] == "draft" and has_document:
+        _invalid("a new document is drafted without the open one")
     if "requirements" in action:
-        if action["kind"] != "try":
-            _invalid("only a trial brings requirements to try")
+        if action["kind"] not in {"try", "draft"}:
+            _invalid("only a trial or a new draft brings requirements")
         _validate_text(action["requirements"], "writingAction.requirements", MAX_WRITING_SPEC_BYTES, nonblank=True)
 
 

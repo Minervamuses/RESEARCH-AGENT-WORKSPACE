@@ -178,7 +178,8 @@ import {
 import { canAddToWriting, writingForSubmission } from "./lib/writing.ts";
 import { createWritingStore } from "./lib/writingStore.ts";
 import {
-  WRITING_ACTION_TEXT, linesToAdd, proposalFromTurn, proposalHasEdits, proposalUnusable, trialAction, type ProposalTarget,
+  WRITING_ACTION_TEXT, afterCreation, creationAttempt, draftAction, linesToAdd, proposalFromTurn, proposalUnusable, replacesWork,
+  trialAction, type ProposalTarget,
   type WritingActionKind, type WritingProposal,
 } from "./lib/writingProposal.ts";
 
@@ -264,7 +265,7 @@ export default function App() {
   const [documentNotice, setDocumentNotice] = useState<string | null>(null);
   const [documentConflict, setDocumentConflict] = useState<DocumentConflict | null>(null);
   const [lastDocumentAction, setLastDocumentAction] = useState<DocumentAction | null>(null);
-  const documentRequestRef = useRef<{ requestId: string; turnId: string; context: DocumentContextDto } | null>(null);
+  const documentRequestRef = useRef<{ requestId: string; turnId: string | null; context?: DocumentContextDto } | null>(null);
   const documentApplyPromiseRef = useRef<Promise<void> | null>(null);
   const workingDocumentSourcesRef = useRef<WorkingDocumentSources | null>(null);
   const submittedDocumentRef = useRef<DocumentContextDto | null>(null);
@@ -473,38 +474,97 @@ export default function App() {
     }
   }, [commitApproval]);
 
-  const openDocument = useCallback(async () => {
+  /** Whether the author lets go of unsaved text before the editor shows another file. */
+  const mayLeaveDocument = useCallback((path: string | null): boolean => {
+    if (documentRef.current !== null && documentRef.current.sourceText !== documentBaselineRef.current?.sourceText &&
+        !window.confirm("Discard unsaved document changes and open another file?")) return false;
+    return writingStore.getState().draft === null || path === documentRef.current?.path ||
+      window.confirm("Discard unsaved writing requirements and open another file?");
+  }, [writingStore]);
+
+  /** Make a file read from disk the open document. */
+  const showDocument = useCallback((snapshot: DocumentContextDto) => {
+    documentBaselineRef.current = { ...snapshot };
+    updateDocument(snapshot);
+    // A passage chosen while another document was open is not meant for this one.
+    setChatSelection(null);
+    document.getSelection()?.removeAllRanges();
+    setSidebarViewState((prev) => sidebarStateOnDocumentOpen(prev));
+    setCitationRefresh((value) => value + 1);
+    setDocumentConflict(null);
+    setLastDocumentAction(null);
+    setDocumentNotice(null);
+  }, [updateDocument]);
+
+  /** Open the given file, or the one the author picks. */
+  const openDocument = useCallback(async (known?: string): Promise<boolean> => {
     if (projectRef.current === null || bindingGenerationRef.current !== generationRef.current || workspaceOperation.current !== null ||
-        conversationRef.current.activeTurn !== null || conversationRef.current.stopRequest !== null || documentBusyRef.current || approvalRef.current.pending !== null) return;
+        conversationRef.current.activeTurn !== null || conversationRef.current.stopRequest !== null || documentBusyRef.current || approvalRef.current.pending !== null) return false;
     const owner = beginDocumentOperation("document.open");
     try {
-      const path = await api.pickDocument(projectRef.current.rootPath);
-      if (path === null || !ownsOperation(owner, documentOperationRef.current)) return;
-      if (documentRef.current !== null && documentRef.current.sourceText !== documentBaselineRef.current?.sourceText &&
-          !window.confirm("Discard unsaved document changes and open another file?")) return;
-      if (writingStore.getState().draft !== null && path !== documentRef.current?.path &&
-          !window.confirm("Discard unsaved writing requirements and open another file?")) return;
+      const path = known ?? await api.pickDocument(projectRef.current.rootPath);
+      if (path === null || !ownsOperation(owner, documentOperationRef.current) || !mayLeaveDocument(path)) return false;
       const opened = await api.documentOpen({ path });
-      if (!ownsOperation(owner, documentOperationRef.current)) return;
+      if (!ownsOperation(owner, documentOperationRef.current)) return false;
       const openedRoot = opened.rootPath;
       if (openedRoot === undefined || openedRoot !== projectRef.current?.rootPath) throw protocolMismatch("The backend opened a document from a different project.");
-      const snapshot: DocumentContextDto = { ...opened, rootPath: openedRoot, editorRevision: opened.editorRevision ?? 0 };
-      documentBaselineRef.current = { ...snapshot };
-      updateDocument(snapshot);
-      // A passage chosen while another document was open is not meant for this one.
-      setChatSelection(null);
-      document.getSelection()?.removeAllRanges();
-      setSidebarViewState((prev) => sidebarStateOnDocumentOpen(prev));
-      setCitationRefresh((value) => value + 1);
-      setDocumentConflict(null);
-      setLastDocumentAction(null);
-      setDocumentNotice(null);
+      showDocument({ ...opened, rootPath: openedRoot, editorRevision: opened.editorRevision ?? 0 });
+      return true;
     } catch (error) {
       if (ownsOperation(owner, documentOperationRef.current)) setDocumentNotice(workspaceError(error).message);
+      return false;
     } finally {
       endDocumentOperation(owner);
     }
-  }, [beginDocumentOperation, endDocumentOperation, ownsOperation, updateDocument]);
+  }, [beginDocumentOperation, endDocumentOperation, mayLeaveDocument, ownsOperation, showDocument]);
+
+  /**
+   * Create the new document the author sees in the proposal, with its requirements, and open it.
+   * Once the file exists this only saves requirements that are still missing, as confirmed then.
+   */
+  const createDocument = useCallback(async () => {
+    const proposal = writingProposal, draft = proposal?.document ?? null;
+    if (proposal === null || draft === null || projectRef.current === null || bindingGenerationRef.current !== generationRef.current ||
+        workspaceOperation.current !== null || conversationRef.current.activeTurn !== null || conversationRef.current.stopRequest !== null ||
+        documentBusyRef.current || approvalRef.current.pending !== null) return;
+    const attempt = draft.createdPath !== null ? draft.attempt : creationAttempt(proposal, newLogicalTurnId);
+    if (attempt === null || (draft.createdPath === null && !mayLeaveDocument(null))) return;
+    const before = documentRef.current, requirementsBefore = writingStore.getState().draft;
+    const owner = beginDocumentOperation("document.create");
+    const attempted: WritingProposal = { ...proposal, document: { ...draft, attempt, issue: null } };
+    setWritingProposal(attempted);
+    const tracked = api.documentCreateTracked(attempt);
+    documentRequestRef.current = { requestId: tracked.requestId, turnId: null };
+    commitApproval(registerApprovalRequest(approvalRef.current, "document", tracked.requestId));
+    try {
+      const result = await tracked.result;
+      if (!ownsOperation(owner, documentOperationRef.current)) return;
+      if (result.document.rootPath !== projectRef.current?.rootPath) throw protocolMismatch("The backend created a document in a different project.");
+      // The author agreed to leave the document as it was then, not text typed while the approval was open.
+      if (draft.createdPath === null && documentRef.current === before && writingStore.getState().draft === requirementsBefore) {
+        showDocument(result.document);
+      }
+      const opened = documentRef.current?.path === result.document.path;
+      if (draft.createdPath !== null && opened) void writingStore.refresh();
+      setWritingProposal(afterCreation(attempted, result.document.path, opened, result.issue ?? null));
+    } catch (error) {
+      if (ownsOperation(owner, documentOperationRef.current)) {
+        setWritingProposal({ ...attempted, document: { ...draft, attempt, issue: workspaceError(error).message } });
+      }
+    } finally {
+      if (endDocumentOperation(owner)) {
+        documentRequestRef.current = null;
+        commitApproval(finishApprovalRequest(approvalRef.current, "document", tracked.requestId));
+      }
+    }
+  }, [beginDocumentOperation, commitApproval, endDocumentOperation, mayLeaveDocument, ownsOperation, showDocument, writingProposal, writingStore]);
+
+  /** Open a created document that could not be shown at once. */
+  const openCreatedDocument = useCallback(async () => {
+    const path = writingProposal?.document?.createdPath ?? null;
+    if (writingProposal === null || path === null || !await openDocument(path)) return;
+    setWritingProposal(afterCreation(writingProposal, path, true, writingProposal.document?.issue ?? null));
+  }, [openDocument, writingProposal]);
 
   const saveDocument = useCallback(async (parentOperation: WorkspaceOperationOwner | null = null) => {
     const captured = documentRef.current;
@@ -1248,7 +1308,7 @@ export default function App() {
       parentRequestId: resolving.parentRequestId,
       turnId: resolving.turnId,
       approved,
-      ...(resolving.operation?.startsWith("document.") && documentRef.current !== null ? { documentContext: documentContextPayload(
+      ...((resolving.operation === "document.apply" || resolving.operation === "document.undo") && documentRef.current !== null ? { documentContext: documentContextPayload(
         documentOperationContext(documentRef.current, documentRequestRef.current?.turnId === resolving.turnId ? documentRequestRef.current.context : undefined),
       ) } : {}),
     }).catch((error: unknown) => {
@@ -1466,7 +1526,8 @@ export default function App() {
     const isCurrent = () => ownsOperation(owner, turnOwnerRef.current) && sameSelection(conversationRef.current.selected, selected);
     const turnId = submission.turnId;
     const references = structuredClone(conversationRef.current.draftReferences);
-    const background = backgroundDocumentContext(documentRef.current);
+    // A new document is drafted without the open one, whose text and requirements are not meant for it.
+    const background = writingAction?.kind === "draft" ? undefined : backgroundDocumentContext(documentRef.current);
     let submittedContext = submission.retry ? structuredClone(conversationRef.current.submittedContext) : null;
     let tracked;
     try {
@@ -1653,10 +1714,11 @@ export default function App() {
   /** Start a writing turn; only these buttons do, never the words of a message. */
   const startWritingAction = useCallback((kind: WritingActionKind) => {
     const { selected } = conversationRef.current;
-    if (selected === null || (kind === "propose" && proposalHasEdits(writingProposal) &&
-        !window.confirm("A new proposal replaces the requirements you edited in the current one. Continue?"))) return;
+    if (selected === null || (replacesWork(writingProposal, kind, selected.sessionId, proposalTarget().path) &&
+        !window.confirm("This replaces the current proposal, including text that is not saved anywhere else. Continue?"))) return;
     applyConversation({ type: "new-turn-requested", generation: generationRef.current, projectEpoch: projectEpochRef.current });
-    void sendTurn(kind === "try" ? trialAction(writingProposal, selected.sessionId, proposalTarget()) : { kind });
+    void sendTurn(kind === "try" ? trialAction(writingProposal, selected.sessionId, proposalTarget())
+      : kind === "draft" ? draftAction(writingProposal, selected.sessionId) : { kind });
   }, [applyConversation, proposalTarget, sendTurn, writingProposal]);
 
   const previewExtensions = useCallback(() => {
@@ -2276,7 +2338,8 @@ export default function App() {
                   path: documentValue?.path ?? null, sourceText: documentValue?.sourceText ?? null, specVersion: writing.view?.version ?? null,
                 })}
                 canAdd={canAddToWriting(writing, documentValue?.path ?? null)}
-                onChange={setWritingProposal} onAdd={addProposalToWriting} onDiscard={() => setWritingProposal(null)} />}
+                onChange={setWritingProposal} onAdd={addProposalToWriting}
+                onCreate={() => void createDocument()} onOpenCreated={() => void openCreatedDocument()} onDiscard={() => setWritingProposal(null)} />}
             </Transcript>
             <ComposerNotices
               savedTurn={savedTurnFailed ? conversation.submittedContext : null} controlsMatch={retryControlsMatch}

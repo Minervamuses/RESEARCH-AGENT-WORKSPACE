@@ -126,7 +126,12 @@ class _DocumentOps:
                 f"Requirements saved earlier for {path} are still there, although the document is not. "
                 "They were kept and nothing was created. Choose another name."
             )
-        added = self._added_citation_keys(str(path), "", text)
+        self._check_new_document_keys(str(path), text)
+        return path
+
+    def _check_new_document_keys(self, path: str, text: str) -> None:
+        """Every key of a new document must be known, as if it were added to an empty one."""
+        added = self._added_citation_keys(path, "", text)
         if added:
             try:
                 library, known = self._bibliography_keys()
@@ -138,9 +143,9 @@ class _DocumentOps:
             if unknown:
                 raise DocumentError(
                     f"The new document cites keys that are not in the project bibliography ({library}): "
-                    f"{', '.join(unknown)[:1000]}. Nothing was created."
+                    f"{', '.join(unknown)[:1000]}. Nothing was created. Use a key that is there, or keep the "
+                    "gap visible as [CITE: …]."
                 )
-        return path
 
     def _finish_document_creation(self, creation: _DocumentCreation) -> dict[str, Any]:
         """Save requirements that are still missing, if the file is still the one this operation wrote."""

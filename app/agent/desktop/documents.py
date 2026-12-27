@@ -59,7 +59,16 @@ def _with_newlines_of(text: str, value: str) -> str:
     return value if newline is None else re.sub(r"\r\n|\r|\n", lambda _: newline[0], value)
 
 
-def _text(value: object, name: str) -> str:
+def checked_document_name(value: str) -> str:
+    """A bare file name the editor could open."""
+    if not value or value != Path(value).name or "\0" in value or len(value.encode("utf-8")) > 255 or (
+        Path(value).suffix.lower() not in _SUPPORTED_SUFFIXES
+    ):
+        raise DocumentError("file_name must be a plain file name ending in .md, .markdown, or .tex")
+    return value
+
+
+def checked_text(value: object, name: str) -> str:
     if not isinstance(value, str):
         raise DocumentError(f"{name} must be a string")
     try:
@@ -164,7 +173,7 @@ class DocumentWorkspace:
             raise DocumentError("select a workspace root before creating a document")
         if not isinstance(value, str) or not value or "\0" in value or len(value.encode("utf-8")) > MAX_PATH_BYTES:
             raise DocumentError("path must contain 1-8192 UTF-8 bytes")
-        text = _text(text, "text")
+        text = checked_text(text, "text")
         if not text.strip():
             raise DocumentError("The new document has no text; nothing was created.")
         given = self.root / value
@@ -247,7 +256,7 @@ class DocumentWorkspace:
         revision = snapshot["editorRevision"]
         if isinstance(revision, bool) or not isinstance(revision, int) or not 0 <= revision <= MAX_SAFE_INTEGER:
             raise DocumentError("editorRevision must be a non-negative safe integer")
-        source = _text(snapshot["sourceText"], "sourceText")
+        source = checked_text(snapshot["sourceText"], "sourceText")
         fingerprint = snapshot["diskFingerprint"]
         if not isinstance(fingerprint, str) or _FINGERPRINT.fullmatch(fingerprint) is None:
             raise DocumentError("diskFingerprint must be a SHA-256 fingerprint")
@@ -303,7 +312,7 @@ class DocumentWorkspace:
         """
         base = self.resolve_range(snapshot)
         source = base["sourceText"]
-        original = _text(original_text or "", "originalText")
+        original = checked_text(original_text or "", "originalText")
         if author_range:
             if not original.strip():
                 return base, replacement_text
@@ -370,7 +379,7 @@ class DocumentWorkspace:
     def candidate_text(self, snapshot: dict[str, Any], replacement_text: str) -> tuple[dict[str, Any], str]:
         """The resolved base and the exact full text ``prepare`` would bind, without registering it."""
         base = self.resolve_range(snapshot)
-        _replacement, candidate = self._apply_replacement(base, _text(replacement_text, "replacementText"))
+        _replacement, candidate = self._apply_replacement(base, checked_text(replacement_text, "replacementText"))
         return base, candidate
 
     def prepare(
@@ -378,7 +387,7 @@ class DocumentWorkspace:
     ) -> dict[str, Any]:
         """Bind a candidate to the captured source and its original exact range."""
         base = self.resolve_range(snapshot)
-        replacement = _text(replacement_text, "replacementText")
+        replacement = checked_text(replacement_text, "replacementText")
         if not turn_id or not call_id:
             raise DocumentError("turnId and callId are required")
         key = (turn_id, call_id)
@@ -395,7 +404,7 @@ class DocumentWorkspace:
                 "replacementText": replacement, "candidateText": candidate_text,
                 "path": base["path"], "rangeStartUtf16": start, "rangeEndUtf16": end,
             }
-            _text(candidate["candidateText"], "candidateText")
+            checked_text(candidate["candidateText"], "candidateText")
             self._candidates[key] = candidate
             return copy.deepcopy(candidate)
 

@@ -174,6 +174,8 @@ export interface TurnCompletedDto {
   writingProposal?: { stated: string[]; inferred: string[] };
   /** The same for "analyze". */
   writingAnalysis?: WritingAnalysisDto;
+  /** The same for "draft": a suggested name and the complete text. No file was created. */
+  writingDocument?: { fileName: string; text: string };
 }
 
 export type PermissionMode = "ask" | "bypass";
@@ -378,7 +380,7 @@ export interface SubmittedContext {
   /** The saved, enabled writing requirements of `documentContext`'s document; absent when none were sent. */
   writingSpec?: { path: string; version: string; text: string };
   /** The writing button that started the turn; `requirements` is the author's text for a trial. */
-  writingAction?: { kind: "propose" | "try" | "analyze"; requirements?: string };
+  writingAction?: { kind: "propose" | "try" | "analyze" | "draft"; requirements?: string };
   references: Reference[];
 }
 
@@ -983,8 +985,11 @@ export function validateSubmittedContext(value: unknown): asserts value is Submi
     invalid("writingSpec must belong to the submitted document");
   }
   if (submitted.writingAction?.requirements !== undefined &&
-      (submitted.writingAction.kind !== "try" || !submitted.writingAction.requirements.trim())) {
-    invalid("only a trial brings requirements to try");
+      (!["try", "draft"].includes(submitted.writingAction.kind) || !submitted.writingAction.requirements.trim())) {
+    invalid("only a trial or a new draft brings requirements");
+  }
+  if (submitted.writingAction?.kind === "draft" && submitted.documentContext !== undefined) {
+    invalid("a new document is drafted without the open one");
   }
   if (submitted.writingAction?.kind === "analyze" && submitted.documentContext === undefined) {
     invalid("an analysis needs the open document");
