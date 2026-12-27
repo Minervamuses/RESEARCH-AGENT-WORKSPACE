@@ -50,9 +50,11 @@ import type {
   ResearchReport,
   SessionListDto,
   SessionSummaryDto,
+  SubmittedContext,
 } from "./protocol.ts";
 import type { AnnotationControls } from "./components/Annotation.tsx";
 import { Transcript } from "./components/Transcript.tsx";
+import { WritingProposalCard } from "./components/WritingProposalCard.tsx";
 import type { BibliographyAddDto, BibliographyEntryDto } from "./citations.ts";
 import { ApprovalDialog } from "./components/ApprovalDialog.tsx";
 import { ActivityBar } from "./components/ActivityBar.tsx";
@@ -175,6 +177,9 @@ import {
 } from "./lib/transcript.ts";
 import { canAddToWriting, writingForSubmission } from "./lib/writing.ts";
 import { createWritingStore } from "./lib/writingStore.ts";
+import {
+  WRITING_ACTION_TEXT, linesToAdd, proposalFromTurn, proposalHasEdits, trialAction, type WritingActionKind, type WritingProposal,
+} from "./lib/writingProposal.ts";
 
 
 function shutdownSummary(snapshot: BackendSnapshot | null): string | null {
@@ -276,6 +281,8 @@ export default function App() {
     bindingGenerationRef.current === state.snapshot.generation && !conversationInteractionState(conversation).turnActive;
   useEffect(() => { writingStore.follow(writingPath, writingReady); }, [writingStore, writingPath, writingReady]);
   const [writingOpen, setWritingOpen] = useState(false);
+  // One proposal at a time, shown only in the conversation it came from.
+  const [writingProposal, setWritingProposal] = useState<WritingProposal | null>(null);
   // Bumped after open, save, and applied operations so the citation panel re-checks.
   const [citationRefresh, setCitationRefresh] = useState(0);
   const [citationEntries, setCitationEntries] = useState<readonly BibliographyEntryDto[]>([]);
@@ -1093,6 +1100,17 @@ export default function App() {
     document.getSelection()?.removeAllRanges();
   }, [chatSelection, writingStore]);
 
+  /** Put the author's version of a proposal into the requirement draft of its document; the author saves it there. */
+  const addProposalToWriting = useCallback(() => {
+    const path = documentRef.current?.path;
+    if (writingProposal === null || path === undefined || writingProposal.path !== path) return;
+    const { draft, view } = writingStore.getState();
+    const lines = linesToAdd(draft?.text ?? view?.text ?? "", writingProposal.text);
+    if (lines !== "" && !writingStore.add(path, lines)) return;
+    setWritingProposal({ ...writingProposal, keptText: writingProposal.text, open: false });
+    setWritingOpen(true);
+  }, [writingProposal, writingStore]);
+
   const stopTurn = useCallback(() => {
     const current = conversationRef.current;
     if (inFlight.current || (current.stopRequest !== null && current.stopRequest.status !== "failed")) return;
@@ -1420,9 +1438,10 @@ export default function App() {
     })();
   }, [ownsOperation, scheduleOwnedFrame, beginWorkspaceOperation, finishWorkspaceOperation, transcript]);
 
-  const sendTurn = useCallback(async () => {
+  const sendTurn = useCallback(async (writingAction?: SubmittedContext["writingAction"]) => {
     const selected = conversationRef.current.selected;
-    const draft = turnSubmissionText(conversationRef.current);
+    const typed = turnSubmissionText(conversationRef.current);
+    const draft = writingAction !== undefined && typed.trim().length === 0 ? WRITING_ACTION_TEXT[writingAction.kind] : typed;
     const selectedProject = projectRef.current;
     const session = state.session;
     if (selected === null || selectedProject === null || session === null || draft.trim().length === 0 ||
@@ -1463,6 +1482,7 @@ export default function App() {
           projectRules: { text: inspected.rulesText, fingerprint: inspected.rulesFingerprint },
           ...(background === undefined ? {} : { documentContext: background }),
           ...(writingSpec === undefined ? {} : { writingSpec }),
+          ...(writingAction === undefined ? {} : { writingAction }),
           references,
         };
       }
@@ -1490,6 +1510,7 @@ export default function App() {
     frameOwnerRef.current = null;
     setPendingUserText(draft);
     setWorkspaceIssue(null);
+    setWritingProposal((current) => current === null ? null : { ...current, open: false });
     applyConversation({ type: "turn-started", generation, projectEpoch: owner.projectEpoch, text: draft, submittedContext, requestId: tracked.requestId, turnId, projectId: selected.projectId, sessionId: selected.sessionId });
     const settlement = tracked.result.then(async (result) => {
       if (!isCurrent()) return;
@@ -1518,6 +1539,8 @@ export default function App() {
         responseKind: answer.responseKind,
       }));
       setPendingUserText(null);
+      const proposal = proposalFromTurn(submittedContext, result);
+      if (proposal !== null) setWritingProposal(proposal);
       commitApproval(clearApproval(approvalRef.current));
       if (result.extensionAction === "preview") {
         startExtensions(result.turnId);
@@ -1619,6 +1642,15 @@ export default function App() {
     applyConversation({ type: "new-turn-requested", generation: generationRef.current, projectEpoch: projectEpochRef.current });
     void sendTurn();
   }, [applyConversation, sendTurn]);
+
+  /** Start a writing turn; only these buttons do, never the words of a message. */
+  const startWritingAction = useCallback((kind: WritingActionKind) => {
+    const { selected } = conversationRef.current;
+    if (selected === null || (kind === "propose" && proposalHasEdits(writingProposal) &&
+        !window.confirm("A new proposal replaces the requirements you edited in the current one. Continue?"))) return;
+    applyConversation({ type: "new-turn-requested", generation: generationRef.current, projectEpoch: projectEpochRef.current });
+    void sendTurn(kind === "try" ? trialAction(writingProposal, selected.sessionId, documentRef.current?.path ?? null) : { kind });
+  }, [applyConversation, sendTurn, writingProposal]);
 
   const previewExtensions = useCallback(() => {
     const flow = extensionFlow;
@@ -2228,7 +2260,12 @@ export default function App() {
             <Transcript turns={visibleTurns} projectId={visibleTranscript?.projectId ?? activeProjectId ?? undefined} annotationControls={annotationControls}
               transcriptRef={transcriptRef} endRef={transcriptEndRef} empty
               hasOlder={transcript?.hasOlder ?? false} issue={transcript?.issue ?? null}
-              loadOlderDisabled={workspaceBusy !== null || interaction.turnActive} onLoadOlder={loadOlder} />
+              loadOlderDisabled={workspaceBusy !== null || interaction.turnActive} onLoadOlder={loadOlder}>
+              {writingProposal !== null && writingProposal.sessionId === conversation.selected?.sessionId && <WritingProposalCard
+                proposal={writingProposal} path={documentValue?.path ?? null} disabled={!idle}
+                canAdd={canAddToWriting(writing, documentValue?.path ?? null)}
+                onChange={setWritingProposal} onAdd={addProposalToWriting} onDiscard={() => setWritingProposal(null)} />}
+            </Transcript>
             <ComposerNotices
               savedTurn={savedTurnFailed ? conversation.submittedContext : null} controlsMatch={retryControlsMatch}
               canSendNew={retryDraftReady} sendNewDisabled={!idle} onSendNew={sendNewTurn} referenceIssue={referenceIssue} />
@@ -2242,8 +2279,11 @@ export default function App() {
               controlsDisabled={lifecycleBlocked}
               onThinkingChange={(mode) => void updateThinkingMode(mode)}
               onPermissionChange={(mode) => void updatePermissionMode(mode)}
-              turnHint={conversation.activeTurn !== null && conversation.submittedContext?.documentContext !== undefined &&
-                conversation.submittedContext.requestedThinkingMode === "extended" ? "Normal for this document turn; Extended resumes afterward." : undefined}
+              turnHint={conversation.activeTurn === null || conversation.submittedContext?.requestedThinkingMode !== "extended" ? undefined
+                : conversation.submittedContext.writingAction !== undefined ? "Normal for this writing turn; Extended resumes afterward."
+                  : conversation.submittedContext.documentContext !== undefined ? "Normal for this document turn; Extended resumes afterward." : undefined}
+              writingDisabled={conversation.selected === null || !lifecycleReady || !idle || writing.saving}
+              onWritingAction={startWritingAction}
               onRemoveReference={(referenceId) => applyConversation({ type: "reference-removed", generation: conversation.backendGeneration, projectEpoch: conversation.projectEpoch, referenceId })}
               skills={state.session?.loadedSkills ?? []}
               onSkillPicked={(name) => selectedSkillNamesRef.current.add(name)}
@@ -2252,7 +2292,7 @@ export default function App() {
               disabled={conversation.selected === null || interaction.turnActive || workspaceBusy !== null}
               sendDisabled={interaction.sendDisabled || documentBusy || writing.saving || pendingApproval !== null || workspaceBusy !== null || (conversation.failure !== null && !conversation.failure.cancelled && !retryControlsMatch)}
               onChange={(draft) => applyConversation({ type: "draft-changed", draft })}
-              onSubmit={sendTurn}
+              onSubmit={() => void sendTurn()}
             />
             <details className="session-meta"><summary>Session details · {activeSession.turnCount} turns</summary><p>Session {activeSession.sessionId}</p></details>
           </section>}

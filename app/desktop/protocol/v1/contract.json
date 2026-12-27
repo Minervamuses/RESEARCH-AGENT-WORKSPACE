@@ -190,6 +190,14 @@
         "text": {"type": "string", "required": true, "maxBytes": 32768}
       }
     },
+    "writingAction": {
+      "type": "object",
+      "required": false,
+      "items": {
+        "kind": {"type": "string", "required": true, "enum": ["propose", "try"]},
+        "requirements": {"type": "string", "required": false, "maxBytes": 32768}
+      }
+    },
     "references": {
       "type": "objectArray",
       "required": true,
@@ -504,7 +512,15 @@
         }
       },
       "responseKind": {"type": "string", "required": false, "enum": ["answer", "command"]},
-      "extensionAction": {"type": "string", "required": false, "enum": ["status", "preview"]}
+      "extensionAction": {"type": "string", "required": false, "enum": ["status", "preview"]},
+      "writingProposal": {
+        "type": "object",
+        "required": false,
+        "items": {
+          "stated": {"type": "stringArray", "required": true, "maxItems": 40, "itemMaxBytes": 2048},
+          "inferred": {"type": "stringArray", "required": true, "maxItems": 40, "itemMaxBytes": 2048}
+        }
+      }
     },
     "session.stop": {
       "sessionId": {"type": "string", "required": true, "maxBytes": 32},

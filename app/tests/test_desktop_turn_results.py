@@ -11,6 +11,7 @@ import pytest
 from agent.config import AgentConfig
 from agent.desktop.service import DesktopService, DesktopServiceError
 from agent.turns.results import TurnOutcome
+from writing_support import _desk
 
 
 class _AnswerSession:
@@ -362,3 +363,21 @@ def test_self_explanatory_failures_carry_no_incident(tmp_path: Path) -> None:
 
     assert raised.value.code == "OPENROUTER_NOT_CONFIGURED"
     assert str(raised.value) == "OpenRouter is not configured."
+
+
+def test_a_finished_writing_turn_is_returned_again_without_running_or_proposing(tmp_path, monkeypatch) -> None:
+    async def run() -> None:
+        desk = await _desk(tmp_path, monkeypatch)
+        desk.model.script = [[("propose_requirements", {"stated": ["讀者是大學部學生"], "inferred": []})], "整理好了。"]
+        context = await desk.context("整理", desk.a, action={"kind": "propose"})
+        turn_id = uuid.uuid4().hex
+        await desk.send("整理", context=context, turn_id=turn_id)
+        first = desk.result
+        assert first["writingProposal"] == {"stated": ["讀者是大學部學生"], "inferred": []}
+        calls = len(desk.model.calls)
+        await desk.send("整理", context=context, turn_id=turn_id, retry=True)
+        assert len(desk.model.calls) == calls and len(desk.turns()) == 1
+        # The answer is history now; the proposal belonged to the run that made it.
+        assert desk.result["text"] == first["text"] and "writingProposal" not in desk.result
+
+    asyncio.run(run())

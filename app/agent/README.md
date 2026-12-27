@@ -69,6 +69,7 @@ ChatSession.turn_outcome()  [session-wide async lock]
 - 模型context固定只取canonical JSON中最新10個completed、eligible conversational turns。
 - 重播進模型時，`document_context.replay_history_inputs` 縮減歷史中的文件全文：當前回合帶快照時，舊快照與凍結引用都換成佔位；不帶時只保留最後提交的快照（標明可能早於之後的存檔）。`graph._agent_requests` 另以 `compact_edit_results` 讓同回合只有最新一次 saved `document_edit` 結果帶全文。兩者都只改模型輸入副本，canonical JSON、graph state 與前端收據不變。
 - 啟用 `READ_ONLY_DOCUMENT_SKILLS`（目前是 `grill`）的回合，`tool_access_resolution` 會移除 `document_edit`；文件快照照常送進模型。
+- `TurnOptions.read_only` 更嚴格：該回合只剩 `tools/access.py::READ_ONLY_TOOLS`、`bibliography_lookup` 與 `turn_tools` 指名的工具，skill 與 Permission 都不能放寬，也不會啟動或接續 skill 安裝。桌面的「Propose requirements」「Try a passage」（`desktop/writing_actions.py`）使用它；`instructions` 是只給該回合的 system message，不存入對話。帶 `metadata={"turn_only": True}` 的工具只在 `turn_tools` 指名時才存在。
 
 ## Tests and related docs
 

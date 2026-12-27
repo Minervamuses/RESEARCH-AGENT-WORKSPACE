@@ -64,7 +64,7 @@ from agent.skills.citation.session_policy import CitationSessionPolicy
 from agent.skills.runtime import combine_skill_runtimes, render_tool_availability_block, resolve_skill_references
 from agent.skills.writing_guidance import shared_writing_guidance, without_repeated_guidance
 from agent.state import skill_runtime_to_agent_state
-from agent.tools.access import ToolAccessResolution, resolve_tool_access
+from agent.tools.access import READ_ONLY_TOOLS, ToolAccessResolution, resolve_tool_access
 from agent.tools import inventory as tool_inventory
 from agent.thinking import FusionCandidateTrace
 from agent.turns.journal import TurnJournal
@@ -115,6 +115,7 @@ Saved requirements reach you only as a `[Writing requirements …]` block in the
 
 - The desktop editor can open and select-and-edit only `.md`, `.markdown` and `.tex` files. Before producing any other file type (for example `.docx`, `.pptx` or `.pdf`), tell the user it cannot be edited in the editor.
 - The requirements an author saves for one document are records in the `writing/` folder of the project's history directory. Only the author's own save changes them: never create, edit or delete these files with `bash` or any other tool.
+- The app has its own buttons for proposing writing requirements and for trying a passage. Only the author starts them: do not offer them, and when the author asks for the same thing in words, answer in the conversation as usual.
 - Checking whether an argument holds (`@grill`) and rewriting the text are separate steps: a check does not rewrite, and a rewrite comes after the check passes.
 
 Language policy:
@@ -133,12 +134,18 @@ class TurnOptions:
     ``document_turn`` adds the document tools for this turn; ``thinking_mode``
     overrides the session's mode for this turn without changing the user's
     choice; ``permission_mode`` decides whether the skill installer may skip
-    its approval step.
+    its approval step. ``read_only`` limits the turn to tools that cannot change
+    anything, in every Permission mode and whatever a skill asks for;
+    ``turn_tools`` offers host tools marked ``turn_only`` for this turn;
+    ``instructions`` is a system message that no later turn sees.
     """
 
     document_turn: bool = False
     thinking_mode: str | None = None
     permission_mode: str = "ask"
+    read_only: bool = False
+    turn_tools: tuple[str, ...] = ()
+    instructions: str | None = None
 
 
 async def _await_persistence(work: Awaitable[_T]) -> tuple[_T, bool]:
@@ -284,6 +291,7 @@ class ChatSession:
         self._final_text_validator: Callable[[str, list[str]], None] | None = None
         self._prompt_persisted_callback: Callable[[], None] | None = None
         self._document_turn_active = False
+        self._turn_options = TurnOptions()
 
     @staticmethod
     def _now_timestamp() -> str:
@@ -611,6 +619,13 @@ class ChatSession:
         return messages
 
     def _build_conversation_archive_hint(self) -> SystemMessage:
+        if self._turn_options.read_only:
+            return SystemMessage(content=(
+                "[Conversation archive]\n"
+                "Only the latest ten completed context-eligible turns are supplied, and this "
+                "read-only turn cannot search older ones. If something older is needed, say so "
+                "instead of guessing what it said."
+            ))
         rendered_root = json.dumps(self._conversation_root, ensure_ascii=False)
         if self.thinking_mode == "extended":
             return SystemMessage(content=(
@@ -655,6 +670,7 @@ class ChatSession:
         hints = [
             hint
             for hint in (
+                SystemMessage(content=self._turn_options.instructions) if self._turn_options.instructions else None,
                 self._build_active_skill_hint(),
                 self._build_tool_availability_hint(),
                 self._build_sources_hint(),
@@ -681,8 +697,18 @@ class ChatSession:
         """The shared tool access resolution for the current mode.
 
         The active skill's resolution when one is active; otherwise the
-        normal-mode resolution over the session tool universe.
+        normal-mode resolution over the session tool universe. A read-only
+        turn starts from the tools that cannot change anything instead, so a
+        skill cannot add one that can.
         """
+        turn_tools = self._turn_options.turn_tools
+        if self._turn_options.read_only:
+            allowed = {*READ_ONLY_TOOLS, "bibliography_lookup", *turn_tools}
+            names = tuple(name for name in self._tool_universe_refs() if name in allowed)
+            return ToolAccessResolution(
+                global_tools=tuple(name for name in names if name in READ_ONLY_TOOLS),
+                skill_tools=(), effective_tools=names, missing_required=(), missing_optional=(),
+            )
         runtime = self.active_skill_runtime
         if runtime is not None:
             resolution = runtime.tool_access
@@ -692,7 +718,7 @@ class ChatSession:
                 global_mcp_families=self.global_mcp_families,
             )
         universe = self._tool_universe_refs()
-        forced = []
+        forced = [name for name in turn_tools if name in universe]
         if self._document_turn_active and "document_edit" in universe:
             forced.append("document_edit")
         if (
@@ -728,9 +754,18 @@ class ChatSession:
         )
 
     def _build_tool_availability_hint(self) -> SystemMessage | None:
-        if self.active_skill_runtime is None and not self._document_turn_active:
+        if not self._turn_changes_tools:
             return None
         return SystemMessage(content=self.tool_availability_block())
+
+    @property
+    def _turn_changes_tools(self) -> bool:
+        """Whether this turn's tools differ from what the graph binds by default."""
+        options = self._turn_options
+        return (
+            self.active_skill_runtime is not None or self._document_turn_active
+            or options.read_only or bool(options.turn_tools)
+        )
 
     def _build_sources_hint(self) -> SystemMessage | None:
         """Inject the visible/recently-activated sources (at most 20).
@@ -1090,9 +1125,17 @@ class ChatSession:
         surface.
         """
         return [
-            *tool_inventory.base_tool_names(extra_tools=self.extra_tools),
+            *tool_inventory.base_tool_names(extra_tools=self.offered_extra_tools()),
             self.citation_workflow_tool.name,
             self.skill_install_tool.name,
+        ]
+
+    def offered_extra_tools(self) -> list:
+        """The extra tools without host tools that only some turns offer."""
+        return [
+            tool for tool in self.extra_tools
+            if not (getattr(tool, "metadata", None) or {}).get("turn_only")
+            or tool_inventory.tool_name(tool) in self._turn_options.turn_tools
         ]
 
     def visible_context_text(self) -> str:
@@ -1153,7 +1196,7 @@ class ChatSession:
     ) -> GraphTurnResult:
         """Run the session graph once with session policy (no candidate scope)."""
         skill_state = skill_runtime_to_agent_state(self.active_skill_runtime)
-        if self.active_skill_runtime is not None or self._document_turn_active:
+        if self._turn_changes_tools:
             skill_state["effective_tools"] = list(self.tool_access_resolution().effective_tools)
         return await self.execute_graph(
             graph=self.graph,
@@ -1299,6 +1342,7 @@ class ChatSession:
             if options.thinking_mode is not None:
                 self.thinking_mode = options.thinking_mode
             self._document_turn_active = options.document_turn
+            self._turn_options = options
             self._skill_installer.bypass_approval = options.permission_mode == "bypass"
             try:
                 return await self._locked_turn_outcome(
@@ -1312,6 +1356,7 @@ class ChatSession:
                 )
             finally:
                 self._document_turn_active = False
+                self._turn_options = TurnOptions()
                 self._skill_installer.bypass_approval = False
                 if options.thinking_mode is not None:
                     self.thinking_mode = previous_mode
@@ -1336,7 +1381,10 @@ class ChatSession:
         ]))
         installer_request = ("skill-installer" in skill_names
                              or (not skill_names and self._requests_skill_installer(original_input)))
-        installer_turn = installer_request or (not skill_names and self._skill_installer.pending)
+        # A read-only turn never starts or continues an installation.
+        installer_turn = not self._turn_options.read_only and (
+            installer_request or (not skill_names and self._skill_installer.pending)
+        )
         citation_turn = any(name.casefold() == CITATION_SKILL_NAME for name in skill_names)
         effective_mode = self.thinking_mode
         if installer_turn or citation_turn:

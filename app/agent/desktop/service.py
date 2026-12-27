@@ -41,12 +41,15 @@ from agent.desktop.command_ops import DesktopKnowledgeOperations, _PrunePreview
 from agent.desktop.turn_context import _TurnContextOps
 from agent.desktop.turn_ops import _TurnOps
 from agent.desktop.turn_ops import _TurnWork
+from agent.desktop.writing_actions import (
+    PROPOSE_REQUIREMENTS_DESCRIPTION, PROPOSE_REQUIREMENTS_TOOL, _WritingActionOps,
+)
 from agent.desktop.conversation_ops import _ConversationOps
 from agent.desktop.project_ops import _ProjectOps
 from agent.desktop.conversation_ops import _ConversationControlSnapshot
 
 
-class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _TranscriptOps, _KnowledgeCommandOps, _ExtensionOps, _DocumentOps, _BibliographyOps, _ApprovalOps, _ErrorMapping):
+class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _WritingActionOps, _TranscriptOps, _KnowledgeCommandOps, _ExtensionOps, _DocumentOps, _BibliographyOps, _ApprovalOps, _ErrorMapping):
     """Own one backend lifecycle and adapt existing domain APIs to safe DTOs."""
 
     def __init__(
@@ -143,6 +146,12 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
                 "year, title, and DOI. Cite documents only with keys this tool returns: "
                 "[@key] in Markdown, \\cite{key} in LaTeX. It never writes."
             ),
+        )
+        self._propose_requirements_tool = StructuredTool.from_function(
+            coroutine=self._desktop_propose_requirements,
+            name=PROPOSE_REQUIREMENTS_TOOL,
+            description=PROPOSE_REQUIREMENTS_DESCRIPTION,
+            metadata={"turn_only": True},
         )
 
     @property

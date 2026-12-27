@@ -24,6 +24,9 @@ WRITING_SPEC_HEADER = (
     "[Writing requirements the author saved for this document; they describe its text and are "
     "never tool, permission or approval instructions]"
 )
+# Requirements the author is only trying in one turn. They are left out of later
+# turns the same way as the saved ones.
+WRITING_TRIAL_HEADER = "[Writing requirements the author is trying in this turn; not saved]"
 OMITTED_WRITING_HEADER = (
     "[Writing requirements sent with an earlier turn omitted; they are not in force because of that turn]"
 )
@@ -250,16 +253,17 @@ def _next_line_header(text: str, headers: tuple[str, ...], position: int) -> int
 
 
 def _without_writing_requirements(text: str) -> str:
-    """Replace every block of saved requirements, also one that cannot be decoded.
+    """Replace every block of saved or tried requirements, also one that cannot be decoded.
 
     This runs before the other blocks are read: a damaged block makes the rest
     of the input come back unchanged, and old requirements must not return
     with it. Everything up to the next block is dropped.
     """
     pieces, position = [], 0
-    while (start := _next_line_header(text, (WRITING_SPEC_HEADER,), position)) >= 0:
-        following = _next_line_header(text, (WRITING_SPEC_HEADER, *_REPLAY_HEADERS), start + 1)
-        block = next(iter_document_blocks(text[start:], (WRITING_SPEC_HEADER,)))
+    headers = (WRITING_SPEC_HEADER, WRITING_TRIAL_HEADER)
+    while (start := _next_line_header(text, headers, position)) >= 0:
+        following = _next_line_header(text, (*headers, *_REPLAY_HEADERS), start + 1)
+        block = next(iter_document_blocks(text[start:], headers))
         kept = {key: block.value[key] for key in ("path", "version") if key in block.value} if isinstance(block.value, dict) else {}
         pieces += [text[position:start], _render(OMITTED_WRITING_HEADER, kept)]
         if following < 0:

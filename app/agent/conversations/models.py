@@ -21,6 +21,8 @@ MAX_TURNS = 4_096
 MAX_CONVERSATION_FILES = 4_096
 MAX_INPUT_BYTES = 1024 * 1024
 MAX_WRITING_SPEC_BYTES = 32 * 1024
+# Turns the author starts with a writing button instead of a plain message.
+WRITING_ACTIONS = ("propose", "try")
 MAX_TOOL_ACTIVITIES = 128
 MAX_IDENTIFIER_BYTES = 256
 MAX_TOOL_SUMMARY_BYTES = 64 * 1024
@@ -260,6 +262,17 @@ def _context_writing(value: object, document_path: str | None) -> None:
     _validate_text(spec["text"], "writingSpec.text", MAX_WRITING_SPEC_BYTES, nonblank=True)
 
 
+def _context_writing_action(value: object) -> None:
+    """The writing button that started the turn; only a trial brings its own requirements."""
+    action = _context_object(value, {"kind"}, {"requirements"})
+    if action["kind"] not in WRITING_ACTIONS:
+        _invalid("writingAction.kind is unknown")
+    if "requirements" in action:
+        if action["kind"] != "try":
+            _invalid("only a trial brings requirements to try")
+        _validate_text(action["requirements"], "writingAction.requirements", MAX_WRITING_SPEC_BYTES, nonblank=True)
+
+
 def validate_submitted_context(value: object) -> dict[str, Any] | None:
     """Validate frozen submission data without reading files; return detached JSON."""
     if value is None:
@@ -273,7 +286,7 @@ def validate_submitted_context(value: object) -> dict[str, Any] | None:
     context = _context_object(value, {
         "projectId", "rootPath", "permissionMode", "requestedThinkingMode",
         "skillReferences", "projectRules", "references",
-    }, {"documentContext", "writingSpec"})
+    }, {"documentContext", "writingSpec", "writingAction"})
     project_id = validate_project_id(context["projectId"])
     if project_id is None:
         _invalid("submittedContext.projectId must not be null")
@@ -301,6 +314,8 @@ def validate_submitted_context(value: object) -> dict[str, Any] | None:
         _context_document(context["documentContext"], root, selected=False)
     if "writingSpec" in context:
         _context_writing(context["writingSpec"], context.get("documentContext", {}).get("path"))
+    if "writingAction" in context:
+        _context_writing_action(context["writingAction"])
     references = context["references"]
     if type(references) is not list:
         _invalid("references must be an array")

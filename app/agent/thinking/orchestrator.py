@@ -53,7 +53,7 @@ from agent.thinking.trace import (
     trim_head,
     trim_tail,
 )
-from agent.tools.access import ToolAccessResolution
+from agent.tools.access import READ_ONLY_TOOLS, ToolAccessResolution
 from agent.tools import inventory as tool_inventory
 
 if TYPE_CHECKING:
@@ -81,6 +81,7 @@ class TurnHost(Protocol):
     def base_prompt_history(self) -> list: ...
 
     def visible_context_text(self) -> str: ...
+    def offered_extra_tools(self) -> list: ...
 
     def prompt_master_skill_text(self) -> str: ...
 
@@ -107,12 +108,7 @@ class TurnHost(Protocol):
 # Read-only tool allowlist for fusion proposers. Only these local base tools
 # may be bound; bash, extra tools, and MCP tools are excluded regardless of
 # the active skill.
-FUSION_READ_ONLY_ALLOWLIST = (
-    "rag_explore",
-    "rag_search",
-    "rag_get_context",
-    "read_file",
-)
+FUSION_READ_ONLY_ALLOWLIST = READ_ONLY_TOOLS
 
 _REVISER_INSTRUCTION = """你可以對每一個 reviewer finding 做以下其中之一：
 (a) 修改 draft 以處理該 finding；
@@ -196,7 +192,7 @@ class FusionOrchestrator:
             resolution=self._proposer_resolution(),
             active_skill=getattr(runtime, "name", None) if runtime else None,
             all_tool_names=tool_inventory.base_tool_names(
-                extra_tools=self._session.extra_tools
+                extra_tools=self._session.offered_extra_tools()
             ),
             mcp_families=None,
         )

@@ -10,6 +10,7 @@ import {
   slashPrefix,
   type SlashCommands,
 } from "../lib/composer.ts";
+import type { WritingActionKind } from "../lib/writingProposal.ts";
 import type { AnnotationControls } from "./Annotation.tsx";
 import { PermissionControl, ThinkingControl } from "./ComposerControls.tsx";
 import { ReferenceCards } from "./messageParts.tsx";
@@ -44,7 +45,17 @@ export function ComposerFooter({ thinkingMode, permissionMode, controlsDisabled,
   </div>;
 }
 
-export function Composer({ draft, references, annotationControls, onRemoveReference, commands, skills, onSkillPicked, textareaRef, disabled, sendDisabled, controlsDisabled, turnActive, stopping, onStop, thinkingMode, permissionMode, onThinkingChange, onPermissionChange, turnHint, onChange, onSubmit }: {
+/** Turns the author starts with a button. They only read and answer; nothing is saved. */
+export function WritingActions({ disabled, onStart }: { disabled: boolean; onStart: (kind: WritingActionKind) => void }) {
+  return <div className="composer-writing-actions" role="group" aria-label="Writing requirements">
+    <button type="button" disabled={disabled} title="Collect the requirements you stated in this conversation. Nothing is saved." onClick={() => onStart("propose")}>Propose requirements</button>
+    <button type="button" disabled={disabled} title="Write one passage as a sample; say in the message which part. The document does not change." onClick={() => onStart("try")}>Try a passage</button>
+  </div>;
+}
+
+export function Composer({ draft, references, annotationControls, onRemoveReference, commands, skills, onSkillPicked, textareaRef, disabled, sendDisabled, controlsDisabled, turnActive, stopping, onStop, thinkingMode, permissionMode, onThinkingChange, onPermissionChange, turnHint, onChange, onSubmit, writingDisabled, onWritingAction }: {
+  /** The writing buttons work without a typed message, so they have their own state. */
+  writingDisabled: boolean; onWritingAction: (kind: WritingActionKind) => void;
   references: readonly Reference[]; onRemoveReference: (id: string) => void;
   annotationControls: AnnotationControls;
   turnActive: boolean; stopping: boolean; onStop: () => void;
@@ -150,6 +161,7 @@ export function Composer({ draft, references, annotationControls, onRemoveRefere
       rows={3} title="Enter to send · Shift+Enter for a new line · @ to add a Skill" placeholder="Ask about your research…" disabled={disabled}
     />
     {turnHint !== undefined && <p className="composer-turn-hint" role="status">{turnHint}</p>}
+    <WritingActions disabled={writingDisabled || draft.trimStart().startsWith("/")} onStart={onWritingAction} />
     <ComposerFooter thinkingMode={thinkingMode} permissionMode={permissionMode} controlsDisabled={controlsDisabled}
       sendDisabled={sendDisabled} turnActive={turnActive} stopping={stopping} onStop={onStop}
       onThinkingChange={onThinkingChange} onPermissionChange={onPermissionChange} />

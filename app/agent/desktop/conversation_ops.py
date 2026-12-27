@@ -299,7 +299,7 @@ class _ConversationOps:
             conversation_repository=self._conversation_repository,
             project_id=project_id,
             system_prompt=self._project_system_prompt(self._require_project()),
-            extra_tools=[self._document_tool, self._bibliography_tool],
+            extra_tools=[self._document_tool, self._bibliography_tool, self._propose_requirements_tool],
             operation_approval_handler=self._desktop_operation_approval,
             citation_bibliography_path=lambda: self._project_bibliography_path(project_id),
             session_id=session_id,

@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 
 import type { SubmittedContext } from "../protocol.ts";
 import type { WritingStore } from "../lib/writingStore.ts";
+import { writingResultNote } from "../lib/writingProposal.ts";
 import { canSaveDraft, draftIsStale, withoutWritingItem, writingItems, writingSentWith, writingStatusText, writingTextIssue, type WritingState } from "../lib/writing.ts";
 
 export const WRITING_PANEL_ID = "writing-panel";
@@ -92,6 +93,16 @@ export function WritingPanel({ state, writing, disabled, onClose }: {
 /** Whether a turn carried requirements, with the exact text it sent. */
 export function WritingSent({ submittedContext, localCommand }: { submittedContext?: SubmittedContext | null; localCommand: boolean }) {
   const text = writingSentWith({ submittedContext, localCommand });
-  return text === null ? <p className="writing-sent">Writing requirements: not sent</p>
-    : <details className="writing-sent"><summary>Writing requirements: sent</summary><pre>{text}</pre></details>;
+  const tried = localCommand ? undefined : submittedContext?.writingAction?.requirements;
+  return <>
+    {text === null ? <p className="writing-sent">Writing requirements: not sent</p>
+      : <details className="writing-sent"><summary>Writing requirements: sent</summary><pre>{text}</pre></details>}
+    {tried !== undefined && <details className="writing-sent"><summary>Requirements tried in this turn, not saved</summary><pre>{tried}</pre></details>}
+  </>;
+}
+
+/** Says that an answer is a proposal or a sample, also after the conversation is reopened. */
+export function WritingResultNote({ submittedContext }: { submittedContext?: SubmittedContext | null }) {
+  const note = writingResultNote(submittedContext);
+  return note === null ? null : <p className="writing-result-note">{note}</p>;
 }

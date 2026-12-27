@@ -1022,6 +1022,210 @@
       "errorCode": "PROTOCOL_INVALID"
     },
     {
+      "name": "session-turn-proposes-requirements",
+      "valid": true,
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-000000000061",
+        "method": "session.turn",
+        "params": {
+          "text": "Propose writing requirements from this conversation.",
+          "turnId": "123e4567e89b42d3a456426614174000",
+          "retry": false,
+          "submittedContext": {
+            "projectId": "p1",
+            "rootPath": "/tmp/research",
+            "permissionMode": "ask",
+            "requestedThinkingMode": "normal",
+            "skillReferences": [],
+            "projectRules": {
+              "text": "",
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "documentContext": {
+              "rootPath": "/tmp/research",
+              "path": "/tmp/research/稿.md",
+              "editorRevision": 0,
+              "sourceText": "正文😀\n",
+              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+            },
+            "writingSpec": {
+              "path": "/tmp/research/稿.md",
+              "version": "1111111111111111111111111111111111111111111111111111111111111111",
+              "text": "每節先講結論🙂"
+            },
+            "writingAction": {
+              "kind": "propose"
+            },
+            "references": []
+          }
+        }
+      }
+    },
+    {
+      "name": "session-turn-tries-edited-requirements-without-a-document",
+      "valid": true,
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-000000000061",
+        "method": "session.turn",
+        "params": {
+          "text": "試寫研究動機",
+          "turnId": "123e4567e89b42d3a456426614174000",
+          "retry": false,
+          "submittedContext": {
+            "projectId": "p1",
+            "rootPath": "/tmp/research",
+            "permissionMode": "ask",
+            "requestedThinkingMode": "normal",
+            "skillReferences": [],
+            "projectRules": {
+              "text": "",
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "writingAction": {
+              "kind": "try",
+              "requirements": "讀者是大學部學生🙂"
+            },
+            "references": []
+          }
+        }
+      }
+    },
+    {
+      "name": "session-turn-writing-action-unknown-kind",
+      "valid": false,
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-000000000061",
+        "method": "session.turn",
+        "params": {
+          "text": "Propose writing requirements from this conversation.",
+          "turnId": "123e4567e89b42d3a456426614174000",
+          "retry": false,
+          "submittedContext": {
+            "projectId": "p1",
+            "rootPath": "/tmp/research",
+            "permissionMode": "ask",
+            "requestedThinkingMode": "normal",
+            "skillReferences": [],
+            "projectRules": {
+              "text": "",
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "documentContext": {
+              "rootPath": "/tmp/research",
+              "path": "/tmp/research/稿.md",
+              "editorRevision": 0,
+              "sourceText": "正文😀\n",
+              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+            },
+            "writingSpec": {
+              "path": "/tmp/research/稿.md",
+              "version": "1111111111111111111111111111111111111111111111111111111111111111",
+              "text": "每節先講結論🙂"
+            },
+            "writingAction": {
+              "kind": "save"
+            },
+            "references": []
+          }
+        }
+      },
+      "errorCode": "PROTOCOL_INVALID"
+    },
+    {
+      "name": "session-turn-proposal-cannot-bring-requirements",
+      "valid": false,
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-000000000061",
+        "method": "session.turn",
+        "params": {
+          "text": "Propose writing requirements from this conversation.",
+          "turnId": "123e4567e89b42d3a456426614174000",
+          "retry": false,
+          "submittedContext": {
+            "projectId": "p1",
+            "rootPath": "/tmp/research",
+            "permissionMode": "ask",
+            "requestedThinkingMode": "normal",
+            "skillReferences": [],
+            "projectRules": {
+              "text": "",
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "documentContext": {
+              "rootPath": "/tmp/research",
+              "path": "/tmp/research/稿.md",
+              "editorRevision": 0,
+              "sourceText": "正文😀\n",
+              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+            },
+            "writingSpec": {
+              "path": "/tmp/research/稿.md",
+              "version": "1111111111111111111111111111111111111111111111111111111111111111",
+              "text": "每節先講結論🙂"
+            },
+            "writingAction": {
+              "kind": "propose",
+              "requirements": "讀者是大學部學生"
+            },
+            "references": []
+          }
+        }
+      },
+      "errorCode": "PROTOCOL_INVALID"
+    },
+    {
+      "name": "session-turn-trial-requirements-cannot-be-blank",
+      "valid": false,
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-000000000061",
+        "method": "session.turn",
+        "params": {
+          "text": "試寫研究動機",
+          "turnId": "123e4567e89b42d3a456426614174000",
+          "retry": false,
+          "submittedContext": {
+            "projectId": "p1",
+            "rootPath": "/tmp/research",
+            "permissionMode": "ask",
+            "requestedThinkingMode": "normal",
+            "skillReferences": [],
+            "projectRules": {
+              "text": "",
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "documentContext": {
+              "rootPath": "/tmp/research",
+              "path": "/tmp/research/稿.md",
+              "editorRevision": 0,
+              "sourceText": "正文😀\n",
+              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+            },
+            "writingSpec": {
+              "path": "/tmp/research/稿.md",
+              "version": "1111111111111111111111111111111111111111111111111111111111111111",
+              "text": "每節先講結論🙂"
+            },
+            "writingAction": {
+              "kind": "try",
+              "requirements": " \n"
+            },
+            "references": []
+          }
+        }
+      },
+      "errorCode": "PROTOCOL_INVALID"
+    },
+    {
       "name": "document-get-writing",
       "valid": true,
       "message": {
@@ -3173,6 +3377,88 @@
           }
         }
       ]
+    },
+    {
+      "name": "turn-completed-with-a-proposal",
+      "valid": true,
+      "messages": [
+        {
+          "protocolVersion": 1,
+          "messageType": "request",
+          "requestId": "00000000-0000-4000-8000-000000000062",
+          "method": "session.turn",
+          "params": {
+            "text": "/extensions",
+            "turnId": "00000000000040008000000000000062",
+            "retry": false
+          }
+        },
+        {
+          "protocolVersion": 1,
+          "messageType": "result",
+          "requestId": "00000000-0000-4000-8000-000000000062",
+          "ok": true,
+          "data": {
+            "sessionId": "session-1",
+            "turnId": "00000000000040008000000000000062",
+            "turnNumber": 1,
+            "state": "completed",
+            "accepted": true,
+            "persisted": true,
+            "text": "整理如下。",
+            "validationErrors": [],
+            "toolSummaries": [],
+            "responseKind": "answer",
+            "writingProposal": {
+              "stated": [
+                "讀者是大學部學生🙂"
+              ],
+              "inferred": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "turn-completed-proposal-needs-both-lists",
+      "valid": false,
+      "messages": [
+        {
+          "protocolVersion": 1,
+          "messageType": "request",
+          "requestId": "00000000-0000-4000-8000-000000000062",
+          "method": "session.turn",
+          "params": {
+            "text": "/extensions",
+            "turnId": "00000000000040008000000000000062",
+            "retry": false
+          }
+        },
+        {
+          "protocolVersion": 1,
+          "messageType": "result",
+          "requestId": "00000000-0000-4000-8000-000000000062",
+          "ok": true,
+          "data": {
+            "sessionId": "session-1",
+            "turnId": "00000000000040008000000000000062",
+            "turnNumber": 1,
+            "state": "completed",
+            "accepted": true,
+            "persisted": true,
+            "text": "整理如下。",
+            "validationErrors": [],
+            "toolSummaries": [],
+            "responseKind": "answer",
+            "writingProposal": {
+              "stated": [
+                "讀者是大學部學生"
+              ]
+            }
+          }
+        }
+      ],
+      "errorCode": "PROTOCOL_INVALID"
     },
     {
       "name": "turn-completed-rejects-unlisted-result-data",

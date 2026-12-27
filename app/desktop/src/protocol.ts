@@ -159,6 +159,8 @@ export interface TurnCompletedDto {
   toolSummaries: ToolSummaryDto[];
   responseKind?: "answer" | "command";
   extensionAction?: "status" | "preview";
+  /** What `writingAction.kind` "propose" handed over; absent when the model returned nothing usable. */
+  writingProposal?: { stated: string[]; inferred: string[] };
 }
 
 export type PermissionMode = "ask" | "bypass";
@@ -362,6 +364,8 @@ export interface SubmittedContext {
   documentContext?: DocumentContextDto;
   /** The saved, enabled writing requirements of `documentContext`'s document; absent when none were sent. */
   writingSpec?: { path: string; version: string; text: string };
+  /** The writing button that started the turn; `requirements` is the author's text for a trial. */
+  writingAction?: { kind: "propose" | "try"; requirements?: string };
   references: Reference[];
 }
 
@@ -954,6 +958,10 @@ export function validateSubmittedContext(value: unknown): asserts value is Submi
   if (submitted.documentContext) validateContextDocument(submitted.documentContext, submitted.rootPath);
   if (submitted.writingSpec && submitted.writingSpec.path !== submitted.documentContext?.path) {
     invalid("writingSpec must belong to the submitted document");
+  }
+  if (submitted.writingAction?.requirements !== undefined &&
+      (submitted.writingAction.kind !== "try" || !submitted.writingAction.requirements.trim())) {
+    invalid("only a trial brings requirements to try");
   }
   const seen = new Set<string>();
   for (const reference of submitted.references) {

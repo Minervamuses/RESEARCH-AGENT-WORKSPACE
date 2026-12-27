@@ -25,6 +25,11 @@ from agent.tools.inventory import base_tool_names, dedupe, tool_name
 # The only MCP family granted globally. Every other family is skill-scoped.
 GLOBAL_MCP_FAMILY = "web_search"
 
+# Local base tools that cannot change anything. Bash is left out because a
+# command cannot be told apart from a write; MCP tools because the app does not
+# know what an external server does.
+READ_ONLY_TOOLS = ("rag_explore", "rag_search", "rag_get_context", "read_file")
+
 
 @dataclass(frozen=True)
 class ToolAccessResolution:

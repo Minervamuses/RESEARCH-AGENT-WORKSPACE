@@ -18,7 +18,9 @@ from agent.cli.slash_commands import (
 )
 from agent.desktop.protocol import ProtocolError, success_result
 from agent.desktop.documents import DocumentError, names_author_range
-from agent.document_context import FROZEN_REFERENCES_HEADER, SNAPSHOT_HEADER, WRITING_SPEC_HEADER
+from agent.document_context import (
+    FROZEN_REFERENCES_HEADER, SNAPSHOT_HEADER, WRITING_SPEC_HEADER, WRITING_TRIAL_HEADER,
+)
 from agent.ingest import LocalWorkScope, run_local_work
 from agent.session import ChatSession, READ_ONLY_DOCUMENT_SKILLS, TurnOptions
 from agent.skills.runtime import resolve_skill_references
@@ -29,10 +31,15 @@ from agent.desktop.turn_context import (
     _EDITABLE_REFERENCE_INSTRUCTIONS,
     _EDITABLE_SNAPSHOT_INSTRUCTIONS,
     _EDITABLE_SNAPSHOT_WITHOUT_RANGE_INSTRUCTIONS,
+    _MATERIAL_REFERENCE_INSTRUCTIONS,
+    _MATERIAL_SNAPSHOT_INSTRUCTIONS,
     _READ_ONLY_REFERENCE_INSTRUCTIONS,
     _READ_ONLY_SNAPSHOT_INSTRUCTIONS,
     _WRITING_SPEC_INSTRUCTIONS,
     _model_reference_projection,
+)
+from agent.desktop.writing_actions import (
+    WRITING_ACTION_INSTRUCTIONS, WRITING_ACTION_TOOLS, WRITING_TRIAL_INSTRUCTIONS,
 )
 
 
@@ -73,6 +80,9 @@ class _TurnWork:
     tool_names: dict[str, str] = field(default_factory=dict)
     tool_summaries: dict[str, dict[str, str]] = field(default_factory=dict)
     display_input: object = None
+    # The writing button that started this turn, and what its tool handed over.
+    writing_action: str | None = None
+    writing_proposal: dict[str, list[str]] | None = None
     finished: bool = False
     document_tasks: set[asyncio.Task] = field(default_factory=set)
     stopping: bool = False
@@ -119,6 +129,7 @@ class _TurnOps:
         text: str,
         validation_errors: list[str],
         tool_summaries: list[dict[str, str]],
+        writing_proposal: dict[str, list[str]] | None = None,
     ) -> None:
         """Validate the complete terminal result shape before persistence."""
         candidate = {
@@ -132,6 +143,7 @@ class _TurnOps:
             "validationErrors": validation_errors,
             "toolSummaries": tool_summaries,
             "responseKind": "answer",
+            **({"writingProposal": writing_proposal} if writing_proposal is not None else {}),
         }
         try:
             success_result(
@@ -151,11 +163,13 @@ class _TurnOps:
         text: str,
         errors: list[str],
     ) -> None:
+        owner = self._running_turn
         self._validate_turn_result_shape(
             session_id=session_id,
             text=text,
             validation_errors=self._validation_error_dtos(errors),
             tool_summaries=self._running_turn_summaries(),
+            writing_proposal=owner.writing_proposal if owner is not None else None,
         )
 
     async def _session_turn(
@@ -253,6 +267,8 @@ class _TurnOps:
                 owner.references = copy.deepcopy(submitted_context["references"])
             context_options = {"submitted_context": submitted_context} if submitted_context is not None else {}
             original_text = params["text"]
+            action = self._checked_writing_action(submitted_context, original_text)
+            owner.writing_action = action["kind"] if action is not None else None
             try:
                 references = resolve_skill_references(original_text, session.loaded_skills, params.get("skillReferences"))
                 for name in dict.fromkeys(reference["name"] for reference in references):
@@ -430,6 +446,12 @@ class _TurnOps:
                     + json.dumps(submitted_context["writingSpec"], ensure_ascii=False, sort_keys=True)
                     + _WRITING_SPEC_INSTRUCTIONS
                 )
+            if action is not None and "requirements" in action:
+                turn_text += (
+                    f"\n\n{WRITING_TRIAL_HEADER}\n"
+                    + json.dumps({"text": action["requirements"]}, ensure_ascii=False, sort_keys=True)
+                    + WRITING_TRIAL_INSTRUCTIONS
+                )
             if "documentContext" in params:
                 document_context = self._documents.resolve_range(
                     params["documentContext"], original_text, require_available=submitted_context is None,
@@ -438,15 +460,18 @@ class _TurnOps:
                 owner.author_range = names_author_range(params["documentContext"], original_text)
                 owner.editor_path = document_context["path"]
                 shown_context, instructions = document_context, _EDITABLE_SNAPSHOT_INSTRUCTIONS
-                if read_only_turn:
+                if action is not None:
+                    instructions = _MATERIAL_SNAPSHOT_INSTRUCTIONS
+                elif read_only_turn:
                     instructions = _READ_ONLY_SNAPSHOT_INSTRUCTIONS
-                elif not owner.author_range:
+                if not owner.author_range and (action is not None or not read_only_turn):
                     # The whole-document fallback is not a range the author allowed.
                     shown_context = {
                         key: value for key, value in document_context.items()
                         if key not in {"rangeStartUtf16", "rangeEndUtf16"}
                     }
-                    instructions = _EDITABLE_SNAPSHOT_WITHOUT_RANGE_INSTRUCTIONS
+                    if action is None:
+                        instructions = _EDITABLE_SNAPSHOT_WITHOUT_RANGE_INSTRUCTIONS
                 turn_text += (
                     f"\n\n{SNAPSHOT_HEADER}\n"
                     + json.dumps(shown_context, ensure_ascii=False, sort_keys=True)
@@ -461,7 +486,8 @@ class _TurnOps:
                         _model_reference_projection(owner.references, owner.document_context),
                         ensure_ascii=False, sort_keys=True,
                     )
-                    + (_READ_ONLY_REFERENCE_INSTRUCTIONS if read_only_turn else _EDITABLE_REFERENCE_INSTRUCTIONS)
+                    + (_MATERIAL_REFERENCE_INSTRUCTIONS if action is not None
+                       else _READ_ONLY_REFERENCE_INSTRUCTIONS if read_only_turn else _EDITABLE_REFERENCE_INSTRUCTIONS)
                 )
             if original_turn is not None and original_turn.semantic_input is not None and (
                 submitted_context is not None or (params["retry"] and "documentContext" not in params)
@@ -472,11 +498,15 @@ class _TurnOps:
             skill_options = {"skill_references": params["skillReferences"]} if "skillReferences" in params else {}
             skill_options.update(context_options)
             document_turn = owner.document_context is not None
-            # A document turn runs in normal thinking without changing the user's selection.
+            # Document and writing-button turns run in normal thinking without changing the user's selection.
             skill_options["options"] = TurnOptions(
                 document_turn=document_turn,
-                thinking_mode="normal" if document_turn else None,
+                thinking_mode="normal" if document_turn or action is not None else None,
                 permission_mode=owner.permission_mode,
+                **({} if action is None else {
+                    "read_only": True, "turn_tools": WRITING_ACTION_TOOLS[action["kind"]],
+                    "instructions": WRITING_ACTION_INSTRUCTIONS[action["kind"]],
+                }),
             )
             if turn_skill_name is None:
                 outcome = await session.turn_outcome(
@@ -519,6 +549,7 @@ class _TurnOps:
                 text=outcome.text,
                 validation_errors=validation_errors,
                 tool_summaries=tool_summaries,
+                writing_proposal=owner.writing_proposal,
             )
             return {
                 "sessionId": session.session_id,
@@ -531,6 +562,7 @@ class _TurnOps:
                 "validationErrors": validation_errors,
                 "toolSummaries": tool_summaries,
                 "responseKind": "answer",
+                **({"writingProposal": owner.writing_proposal} if owner.writing_proposal is not None else {}),
             }
 
     def _request_turn_stop(self, owner: _TurnWork) -> None:

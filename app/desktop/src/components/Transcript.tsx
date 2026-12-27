@@ -1,10 +1,10 @@
-import { memo, useState, type RefObject } from "react";
+import { memo, useState, type ReactNode, type RefObject } from "react";
 
 import type { TranscriptTurnDto } from "../protocol.ts";
 import type { LiveTurn, PendingConversationTurn, VisibleConversationTurn } from "../conversations.ts";
 import type { AnnotationControls } from "./Annotation.tsx";
 import { MessageBody, MessageCard, ReferenceCards, SafeContent } from "./messageParts.tsx";
-import { WritingSent } from "./WritingPanel.tsx";
+import { WritingResultNote, WritingSent } from "./WritingPanel.tsx";
 
 /**
  * A turn reaches the transcript in one of three ways, each with its own data and lifecycle:
@@ -66,6 +66,7 @@ export const RestoredTurn = memo(function RestoredTurn({ turn, projectId, sessio
       {turn.state === "completed" && turn.assistantText !== null ? (
         <MessageCard kind={displayOnly ? "system" : "assistant"}
           label={displayOnly ? "Local command output · restored · display-only" : "Assistant · restored"}>
+          <WritingResultNote submittedContext={displayOnly ? null : turn.submittedContext} />
           <MessageBody text={turn.assistantText} source={displayOnly ? undefined : chatSource(source, "assistant")} annotationControls={annotationControls} />
         </MessageCard>
       ) : turn.state === "pending" ? (
@@ -90,6 +91,7 @@ function CompletedTurn({ turn, source, annotationControls }: { turn: LiveTurn; s
       <WritingSent submittedContext={turn.submittedContext} localCommand={command} />
     </MessageCard>
     <MessageCard kind={command ? "system" : "assistant"} label={`${command ? "Local command output" : "Assistant"} · complete`}>
+      <WritingResultNote submittedContext={command ? null : turn.submittedContext} />
       <MessageBody text={turn.assistantText} source={command ? undefined : chatSource(source, "assistant")} annotationControls={annotationControls} />
     </MessageCard>
   </article>;
@@ -119,19 +121,22 @@ export const ConversationTurns = memo(function ConversationTurns({ turns, projec
   });
 });
 
-export function Transcript({ turns, projectId, annotationControls, transcriptRef, endRef, hasOlder = false, issue = null, empty = false, loadOlderDisabled = false, onLoadOlder }: {
+export function Transcript({ turns, projectId, annotationControls, transcriptRef, endRef, hasOlder = false, issue = null, empty = false, loadOlderDisabled = false, onLoadOlder, children }: {
   turns: readonly VisibleConversationTurn[]; projectId?: string; annotationControls?: AnnotationControls;
   transcriptRef: RefObject<HTMLDivElement | null>; endRef: RefObject<HTMLDivElement | null>;
   hasOlder?: boolean; issue?: string | null;
   /** Show the empty-conversation prompt when there are no turns. */
   empty?: boolean;
   loadOlderDisabled?: boolean; onLoadOlder?: () => void;
+  /** Shown after the last turn. */
+  children?: ReactNode;
 }) {
   return <div className="transcript" ref={transcriptRef} aria-label="Conversation transcript" aria-live="polite">
     {hasOlder && <button className="load-older" type="button" onClick={onLoadOlder} disabled={loadOlderDisabled}>Load older turns</button>}
     {issue !== null && <p className="transcript-issue">{issue}</p>}
     {empty && turns.length === 0 && <div className="conversation-empty"><div className="hero-mark" aria-hidden="true">R</div><h3>What would you like to research?</h3><p>Enter sends. Shift+Enter adds a new line.</p></div>}
     <ConversationTurns turns={turns} projectId={projectId} annotationControls={annotationControls} />
+    {children}
     <div ref={endRef} />
   </div>;
 }

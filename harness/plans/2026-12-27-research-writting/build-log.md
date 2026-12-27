@@ -9,8 +9,8 @@
 | 階段 | 狀態 | 證據 | 阻塞 | 下一步 |
 |---|---|---|---|---|
 | P1 | Complete | P1-S1、P1-S2 見下方事件 | — | 已完成 |
-| P2 | Complete | P2-S1 至 P2-S4 完成，見下方事件 | — | [P3-S1](build/phase-3-dialogue.md) 提出規格與試寫 |
-| P3 | Not started | — | — | P1、P2 完成後進入 [P3-S1](build/phase-3-proposal.md) |
+| P2 | Complete | P2-S1 至 P2-S4 完成，見下方事件 | — | 已完成 |
+| P3 | In progress | P3-S1 完成，見下方事件 | — | [P3-S2](build/phase-3-proposal.md) 分析既有稿件 |
 | P4 | Not started | — | — | P3 完成後進入 [P4-S1](build/phase-4-create.md) |
 | P5 | Not started | — | — | P3 完成後進入 [P5-S1](build/phase-5-suggestion.md) |
 | P6 | Not started | — | — | P4、P5 完成後進入 [P6-S1](build/phase-6-validation.md) |
@@ -47,5 +47,6 @@
 | 2026-12-27 P2-S2 | `submittedContext` 增加選填的 `writingSpec`（路徑、版本、文字），只能屬於送出的那份文件。第一次送出時核對保存指紋、啟用狀態、版本與文字，不符就拒絕並保留草稿。規格放在作者要求之後、文件快照之前，有自己的標頭與 JSON。`SYSTEM_PROMPT` 寫明三層順序、不適用的範圍，以及歷史內容不具現行效力。重播一律換成佔位，在判讀其他區塊之前先移除，損壞的區塊也不會漏出。前端送出前重讀規格，讀不到時照常送出但不帶規格。檢查：完整 pytest、`npm test`、`npm run build`、`cargo test --locked` | 完整 pytest 1929 過，`npm test` 314 過，建置成功，cargo 35 過。驗收表各列在 `test_writing_spec_turns.py`，重播與損壞區塊在 `test_document_history_replay.py`，舊紀錄在 `test_conversation_repository.py` 與 `test_a_retryable_turn_saved_without_the_field_stays_as_it_was` | 測試發現規格文字若引用快照標頭，會讓該回合被誤判為沒有快照。已改為先移除規格再判讀。舊文件回合缺少可寫快照時拒絕重試沿用既有測試。模型是否照三層順序寫，由 P6-S2 判斷 | P2-S3 在編輯區加入 `Writing` |
 | 2026-12-27 P2-S3 | 編輯區標題列加入 `Writing`，展開後可看、改、刪單項、取消、停用、恢復、清除本稿要求。狀態集中在 `writingStore.ts`，一次一個請求，只收目前文件的回覆。版本衝突時並列已存內容與草稿，由作者決定。每回合依送出紀錄標示 `Writing requirements: sent` 或 `not sent`，展開可看送出的文字。換檔與換專案前會先問未存的草稿。README、`for_agents/` 已更新。檢查：`npm test`、`npm run build`、步驟指定的 pytest，另以無頭 Chromium 跑真前端、真後端、替身模型 | `npm test` 324 過，建置成功，pytest 55 過。瀏覽器操作 21 項全過，含 Escape 與焦點、中文與 emoji、未存正文、停用、本機指令、外部改寫與刪除、版本衝突、換檔、窄畫面、關閉後重開 | 首版在版本衝突時訊息重複，已收成一則。瀏覽器用的是 Chromium，不是桌面的 WebKitGTK，原生視窗的寬窄畫面、焦點、Escape、中文輸入法貼入仍列入 P6-S1 | P2-S4 加入 Add to Writing |
 | 2026-12-27 P2-S4 | 對話選取旁加入 `Add to Writing`，與 `Comment on selection` 並列。按下後開啟 `Writing`，文字附加到這份文件的草稿並取得焦點，由作者先改再存。沒有開檔、有工作進行中、規格讀不到或損壞時不出現。開啟其他文件會清掉舊選取。保存沿用 P2-S3 的路徑與版本核對。檢查：`npm test`、`npm run build`、步驟指定的 pytest，另以無頭 Chromium 實際拖曳選取 | `npm test` 326 過，建置成功，pytest 54 過。瀏覽器操作 18 項全過，含模型請求零次、沒有新增留言、原留言功能不變、回合進行中與讀不到時隱藏、換檔前詢問、窄畫面不出界 | 無。桌面 WebKitGTK 的實際拖曳與按鈕位置列入 P6-S1 | P3-S1 提出規格與試寫 |
+| 2026-12-27 P3-S1 | 輸入框下方加入 `Propose requirements` 與 `Try a passage`。操作種類放在 `submittedContext.writingAction`，隨回合保存，重試沿用。宿主以 `TurnOptions.read_only` 把該回合的工具換成允許清單：讀檔、知識庫、書目查詢，加上無副作用的 `propose_requirements`。操作說明是只給該回合的 system message，不存入對話。提案隨回合結果的 `writingProposal` 送到畫面，只有「作者說過的」預填，推測另按才加入。試寫帶作者改過的文字，用自己的標頭，歷史重播時移除。採用走 `Writing` 草稿與 P2 的保存。README、`app/agent/README.md`、`for_agents/` 已更新。檢查：完整 pytest、`npm test`、`npm run build`、`cargo test --locked`，另以無頭 Chromium 跑真前端、真後端、替身模型 | 完整 pytest 1956 過，加上之後補的一項重送測試，步驟指定的 pytest 全過，`npm test` 337 過，建置成功，cargo 35 過。替身在 Ask 與 Bypass、兩種操作、有無 skill 共 12 種組合嘗試 `document_edit`、bash、`citation_workflow` 存檔、`skill_install`，全被擋下，沒有檔案變動。瀏覽器操作全過：兩區分開、只預填說過的、改後試寫送出新版本、未開檔可用、不套到之後開啟的文件、Markdown 不預填、Stop 與模型錯誤不改動現有文字、700 px 寬不溢出、頁面無錯誤 | 測試抓到重開對話後少了「範例」標示，已補。測試共用的替身模型原本在工具綁定快取時記錯工具，已修正並移到 `tests/writing_support.py`。測試日誌偶發的時鐘倒退錯誤另有一種樣貌（`updatedAt must not precede createdAt`），重跑通過，屬既有問題。唯讀回合不含 bash 與 MCP，因此不能上網查證，也不能搜尋十回合以前的對話，README 與提示已寫明。原先 P2 狀態列的連結寫錯，已更正。替身只證明資料與限制的路徑，模型挑選「說過的」是否準確由作者在 P6-S2 判斷。WebKitGTK 原生視窗未測，列入 P6-S1 | [P3-S2](build/phase-3-proposal.md) |
 
 沒有執行事件時表格保持空白。實際事件不得預填「通過」，亦不得貼入使用者正文、完整對話、金鑰或真實專案內容。遇到無法提交的情況，記明保留位置，續作先核對再提交。
