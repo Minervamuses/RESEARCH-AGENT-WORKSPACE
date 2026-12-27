@@ -301,7 +301,8 @@ def test_no_model_tool_writes_requirements_and_the_prompt_forbids_it(tmp_path, m
         service, _root = await _open(tmp_path, monkeypatch, model=model)
         await service.dispatch("session.create", {"loadMcp": False, "projectId": service._project["projectId"]})
         names = {tool.name for tool in service.session.extra_tools}
-        assert not any("writing" in name for name in names)
+        # The one tool that names them stores nothing (test_writing_suggestion.py).
+        assert {name for name in names if "writing" in name} == {"suggest_writing_requirement"}
         prompt = str(service.session.system_prompt_message.content)
         assert "Only the author's own save changes them" in prompt and "`writing/` folder" in prompt
 

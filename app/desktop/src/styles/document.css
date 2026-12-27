@@ -145,3 +145,7 @@
 .writing-proposal .action-row button { min-height: 2rem; padding: .3rem .65rem; }
 .writing-proposal h5 { margin: .5rem 0 .15rem; font-size: .8rem; }
 .writing-proposal blockquote { max-height: 6rem; overflow: auto; margin: .15rem 0 .35rem; padding-left: .6rem; border-left: 2px solid #d4d6d8; color: #4a4f55; font-size: .85rem; white-space: pre-wrap; }
+.writing-suggestion { margin: .6rem 0; padding: .5rem .8rem; border: 1px solid #d4d6d8; border-radius: .55rem; background: #fff; font-size: .9rem; }
+.writing-suggestion p { margin: .2rem 0; overflow-wrap: anywhere; }
+.writing-suggestion blockquote { margin: .3rem 0; padding-left: .6rem; border-left: 2px solid #d4d6d8; overflow-wrap: anywhere; }
+.writing-suggestion button { min-height: 2rem; padding: .3rem .65rem; }

@@ -3875,6 +3875,85 @@
       "errorCode": "PROTOCOL_INVALID"
     },
     {
+      "name": "turn-completed-with-a-suggested-requirement",
+      "valid": true,
+      "messages": [
+        {
+          "protocolVersion": 1,
+          "messageType": "request",
+          "requestId": "00000000-0000-4000-8000-000000000062",
+          "method": "session.turn",
+          "params": {
+            "text": "/extensions",
+            "turnId": "00000000000040008000000000000062",
+            "retry": false
+          }
+        },
+        {
+          "protocolVersion": 1,
+          "messageType": "result",
+          "requestId": "00000000-0000-4000-8000-000000000062",
+          "ok": true,
+          "data": {
+            "sessionId": "session-1",
+            "turnId": "00000000000040008000000000000062",
+            "turnNumber": 1,
+            "state": "completed",
+            "accepted": true,
+            "persisted": true,
+            "text": "整理如下。",
+            "validationErrors": [],
+            "toolSummaries": [],
+            "responseKind": "answer",
+            "writingSuggestion": {
+              "path": "/home/u/thesis/chapter.md",
+              "text": "例子都放附錄🙂",
+              "conflictsWith": "例子放在各節正文"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "turn-completed-suggestion-needs-its-document",
+      "valid": false,
+      "messages": [
+        {
+          "protocolVersion": 1,
+          "messageType": "request",
+          "requestId": "00000000-0000-4000-8000-000000000062",
+          "method": "session.turn",
+          "params": {
+            "text": "/extensions",
+            "turnId": "00000000000040008000000000000062",
+            "retry": false
+          }
+        },
+        {
+          "protocolVersion": 1,
+          "messageType": "result",
+          "requestId": "00000000-0000-4000-8000-000000000062",
+          "ok": true,
+          "data": {
+            "sessionId": "session-1",
+            "turnId": "00000000000040008000000000000062",
+            "turnNumber": 1,
+            "state": "completed",
+            "accepted": true,
+            "persisted": true,
+            "text": "整理如下。",
+            "validationErrors": [],
+            "toolSummaries": [],
+            "responseKind": "answer",
+            "writingSuggestion": {
+              "text": "例子都放附錄"
+            }
+          }
+        }
+      ],
+      "errorCode": "PROTOCOL_INVALID"
+    },
+    {
       "name": "turn-completed-rejects-unlisted-result-data",
       "valid": false,
       "errorCode": "PROTOCOL_INVALID",

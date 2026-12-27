@@ -176,6 +176,8 @@ export interface TurnCompletedDto {
   writingAnalysis?: WritingAnalysisDto;
   /** The same for "draft": a suggested name and the complete text. No file was created. */
   writingDocument?: { fileName: string; text: string };
+  /** One requirement the author stated for the open document in an ordinary turn. Nothing was saved. */
+  writingSuggestion?: { path: string; text: string; conflictsWith?: string };
 }
 
 export type PermissionMode = "ask" | "bypass";

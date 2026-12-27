@@ -11,6 +11,7 @@ import {
   writingItems, writingSentWith, writingStatusText, type WritingState,
 } from "../src/lib/writing.ts";
 import { createWritingStore, type WritingApi } from "../src/lib/writingStore.ts";
+import { acceptWritingSuggestion, suggestionFromTurn, type WritingSuggestion } from "../src/lib/writingSuggestion.ts";
 
 const A = "/project/a/notes.md", B = "/project/a/other.md";
 const version = "1".repeat(64);
@@ -331,4 +332,72 @@ test("the panel names its document and offers only what the saved state allows",
   assert.match(stale, /changed after you started editing/);
   assert.match(stale, /class="primary-button" disabled/);
   assert.match(stale, /Continue with my draft/);
+});
+
+const suggested = (change: Partial<WritingSuggestion> = {}): WritingSuggestion => ({ path: A, text: "例子都放附錄", conflictsWith: null, outcome: null, ...change });
+
+test("a suggestion appears once, for the open document of its own turn", () => {
+  const offered = new Set<string>(), turn = { sessionId: "s1", writingSuggestion: { path: A, text: "例子都放附錄" } };
+  assert.equal(suggestionFromTurn({ sessionId: "s1" }, A, offered), null);
+  assert.equal(suggestionFromTurn(turn, B, offered), null, "another document is open now");
+  assert.equal(suggestionFromTurn(turn, null, offered), null);
+  assert.deepEqual(suggestionFromTurn(turn, A, offered), suggested());
+  assert.equal(suggestionFromTurn(turn, A, offered), null, "ignored once, not offered again here");
+  assert.deepEqual(suggestionFromTurn({ sessionId: "s1", writingSuggestion: { path: A, text: "不用條列", conflictsWith: "用條列" } }, A, offered)?.conflictsWith, "用條列");
+});
+
+test("accepting a suggestion adds one last line to the version shown", async () => {
+  const { backend, store } = await opened(A, [saved]);
+  assert.equal(await acceptWritingSuggestion(suggested(), store), "saved");
+  assert.deepEqual(backend.writes, ["每節先講結論🙂\n不要用條列\n例子都放附錄"]);
+  assert.equal(await acceptWritingSuggestion(suggested(), store), "saved", "already there");
+  assert.equal(backend.writes.length, 1);
+
+  const empty = await opened();
+  assert.equal(await acceptWritingSuggestion(suggested(), empty.store), "saved");
+  assert.deepEqual([empty.backend.records.get(A)?.text, empty.backend.records.get(A)?.enabled], ["例子都放附錄", true]);
+  const paused = await opened(A, [{ ...saved, enabled: false }]);
+  assert.equal(await acceptWritingSuggestion(suggested(), paused.store), "saved");
+  assert.equal(paused.backend.records.get(A)?.enabled, false, "adding does not resume");
+
+  // Saved elsewhere after it was read: reported, not overwritten.
+  const stale = await opened(A, [saved]);
+  stale.backend.put({ ...saved, text: "別處的新版本", version: "5".repeat(64) });
+  assert.equal(await acceptWritingSuggestion(suggested(), stale.store), "failed");
+  assert.equal(stale.backend.records.get(A)?.text, "別處的新版本");
+  assert.match(stale.store.getState().issue ?? "", /changed after they were opened/);
+  // For a document that is no longer open nothing happens.
+  assert.equal(await acceptWritingSuggestion(suggested({ path: B }), stale.store), "failed");
+});
+
+test("a conflict, an open draft or text changed outside leaves the saving to the author", async () => {
+  const { backend, store } = await opened(A, [saved]);
+  const against = suggested({ text: "可以用條列", conflictsWith: "不要用條列" });
+  assert.equal(await acceptWritingSuggestion(against, store), "conflict");
+  assert.deepEqual([backend.writes, store.getState().draft], [[], null]);
+  // The author removed the old line, so nothing stands against it any more.
+  store.edit("每節先講結論🙂");
+  assert.equal(await acceptWritingSuggestion(against, store), "drafted");
+  assert.equal(await acceptWritingSuggestion(against, store), "drafted", "a second click repeats nothing");
+  assert.equal(store.getState().draft?.text, "每節先講結論🙂\n可以用條列");
+  assert.deepEqual(backend.writes, []);
+  const changed = await opened(A, [{ ...saved, status: "changed" }]);
+  assert.equal(await acceptWritingSuggestion(suggested(), changed.store), "drafted");
+  assert.deepEqual(changed.backend.writes, []);
+});
+
+test("the suggestion card names its sentence, document and what a click does", async () => {
+  const { WritingSuggestionCard } = await load<typeof import("../src/components/WritingSuggestionCard.tsx")>("/src/components/WritingSuggestionCard.tsx");
+  const render = (suggestion: WritingSuggestion, change: Partial<WritingState> = {}) => renderToStaticMarkup(createElement(WritingSuggestionCard, {
+    suggestion, writing: { ...INITIAL_WRITING_STATE, path: A, view: saved, ...change }, disabled: false, onAccept: () => {},
+  }));
+  const offer = render(suggested());
+  assert.match(offer, /notes\.md.*It is not saved.*<blockquote>例子都放附錄<\/blockquote>.*>Add to requirements<\/button>/s);
+  const conflict = render(suggested({ conflictsWith: "不要用條列" }));
+  assert.match(conflict, /stays until you change it: 不要用條列.*>Open Writing<\/button>/s);
+  assert.match(render(suggested(), { view: { ...saved, enabled: false } }), /are paused/);
+  const issue = { issue: "The writing requirements changed after they were opened." };
+  assert.match(render(suggested({ outcome: "failed" }), issue), /changed after they were opened/);
+  assert.doesNotMatch(render(suggested(), issue), /changed after they were opened/, "a problem of another save is not its own");
+  assert.doesNotMatch(render(suggested({ outcome: "saved" })), /<button/);
 });

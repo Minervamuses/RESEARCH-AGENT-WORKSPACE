@@ -546,6 +546,15 @@
           "inferred": {"type": "stringArray", "required": true, "maxItems": 40, "itemMaxBytes": 2048}
         }
       },
+      "writingSuggestion": {
+        "type": "object",
+        "required": false,
+        "items": {
+          "path": {"type": "string", "required": true, "maxBytes": 8192},
+          "text": {"type": "string", "required": true, "maxBytes": 2048},
+          "conflictsWith": {"type": "string", "required": false, "maxBytes": 32768}
+        }
+      },
       "writingDocument": {
         "type": "object",
         "required": false,

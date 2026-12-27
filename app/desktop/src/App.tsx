@@ -56,6 +56,7 @@ import type { AnnotationControls } from "./components/Annotation.tsx";
 import { Transcript } from "./components/Transcript.tsx";
 import { WritingProposalCard } from "./components/WritingProposalCard.tsx";
 import type { BibliographyAddDto, BibliographyEntryDto } from "./citations.ts";
+import { WritingSuggestionCard } from "./components/WritingSuggestionCard.tsx";
 import { ApprovalDialog } from "./components/ApprovalDialog.tsx";
 import { ActivityBar } from "./components/ActivityBar.tsx";
 import { Composer, ComposerNotices } from "./components/Composer.tsx";
@@ -182,6 +183,7 @@ import {
   trialAction, type ProposalTarget,
   type WritingActionKind, type WritingProposal,
 } from "./lib/writingProposal.ts";
+import { acceptWritingSuggestion, suggestionFromTurn, type WritingSuggestion } from "./lib/writingSuggestion.ts";
 
 
 function shutdownSummary(snapshot: BackendSnapshot | null): string | null {
@@ -282,9 +284,14 @@ export default function App() {
   const writingReady = project !== null && state.snapshot?.lifecycle === "ready" &&
     bindingGenerationRef.current === state.snapshot.generation && !conversationInteractionState(conversation).turnActive;
   useEffect(() => { writingStore.follow(writingPath, writingReady); }, [writingStore, writingPath, writingReady]);
+  const selectedSessionId = conversation.selected?.sessionId ?? null;
+  useEffect(() => { setWritingSuggestion(null); }, [writingPath, selectedSessionId]);
   const [writingOpen, setWritingOpen] = useState(false);
   // One proposal at a time, shown only in the conversation it came from.
   const [writingProposal, setWritingProposal] = useState<WritingProposal | null>(null);
+  // One suggested requirement of the last turn; gone with the next message, document or conversation.
+  const [writingSuggestion, setWritingSuggestion] = useState<WritingSuggestion | null>(null);
+  const suggestedRef = useRef(new Set<string>());
   // Bumped after open, save, and applied operations so the citation panel re-checks.
   const [citationRefresh, setCitationRefresh] = useState(0);
   const [citationEntries, setCitationEntries] = useState<readonly BibliographyEntryDto[]>([]);
@@ -1178,6 +1185,15 @@ export default function App() {
     setWritingOpen(true);
   }, [proposalTarget, writingProposal, writingStore]);
 
+  /** Save the suggested requirement as the last line, or show Writing where the author has to decide. */
+  const acceptSuggestion = useCallback(async () => {
+    if (writingSuggestion === null) return;
+    const outcome = await acceptWritingSuggestion(writingSuggestion, writingStore);
+    if (outcome === "conflict" || outcome === "drafted") setWritingOpen(true);
+    setWritingSuggestion((current) => current !== writingSuggestion ? current
+      : outcome === "drafted" ? null : outcome === "conflict" ? current : { ...current, outcome });
+  }, [writingStore, writingSuggestion]);
+
   const stopTurn = useCallback(() => {
     const current = conversationRef.current;
     if (inFlight.current || (current.stopRequest !== null && current.stopRequest.status !== "failed")) return;
@@ -1580,6 +1596,7 @@ export default function App() {
     setPendingUserText(draft);
     setWorkspaceIssue(null);
     setWritingProposal((current) => current === null ? null : { ...current, open: false });
+    setWritingSuggestion(null);
     applyConversation({ type: "turn-started", generation, projectEpoch: owner.projectEpoch, text: draft, submittedContext, requestId: tracked.requestId, turnId, projectId: selected.projectId, sessionId: selected.sessionId });
     const settlement = tracked.result.then(async (result) => {
       if (!isCurrent()) return;
@@ -1609,6 +1626,7 @@ export default function App() {
       }));
       setPendingUserText(null);
       setWritingProposal((current) => proposalFromTurn(submittedContext, result, specVersion, current) ?? current);
+      setWritingSuggestion(suggestionFromTurn(result, documentRef.current?.path ?? null, suggestedRef.current));
       commitApproval(clearApproval(approvalRef.current));
       if (result.extensionAction === "preview") {
         startExtensions(result.turnId);
@@ -2332,6 +2350,8 @@ export default function App() {
               transcriptRef={transcriptRef} endRef={transcriptEndRef} empty
               hasOlder={transcript?.hasOlder ?? false} issue={transcript?.issue ?? null}
               loadOlderDisabled={workspaceBusy !== null || interaction.turnActive} onLoadOlder={loadOlder}>
+              {writingSuggestion !== null && canAddToWriting(writing, writingSuggestion.path) && <WritingSuggestionCard
+                suggestion={writingSuggestion} writing={writing} disabled={!idle || !lifecycleReady} onAccept={() => void acceptSuggestion()} />}
               {writingProposal !== null && writingProposal.sessionId === conversation.selected?.sessionId && <WritingProposalCard
                 proposal={writingProposal} disabled={!idle}
                 unusable={proposalUnusable(writingProposal, {

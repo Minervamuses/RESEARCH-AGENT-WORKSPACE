@@ -38,6 +38,7 @@ from agent.desktop.turn_context import (
     _WRITING_SPEC_INSTRUCTIONS,
     _model_reference_projection,
 )
+from agent.desktop.writing_suggestion import SUGGEST_REQUIREMENT_TOOL
 from agent.desktop.writing_actions import (
     WRITING_COMPARISON_INSTRUCTIONS, WRITING_TRIAL_INSTRUCTIONS, writing_action_options,
 )
@@ -87,6 +88,9 @@ class _TurnWork:
     compares_requirements: bool = False
     writing_analysis: dict[str, Any] | None = None
     writing_document: dict[str, str] | None = None
+    # The requirements sent with this turn, and the one the model suggests adding.
+    saved_requirements: str = ""
+    writing_suggestion: dict[str, str] | None = None
     finished: bool = False
     document_tasks: set[asyncio.Task] = field(default_factory=set)
     stopping: bool = False
@@ -181,7 +185,7 @@ class _TurnOps:
         """What the writing tools handed over, as fields of the turn's result."""
         results = {
             "writingProposal": owner.writing_proposal, "writingAnalysis": owner.writing_analysis,
-            "writingDocument": owner.writing_document,
+            "writingDocument": owner.writing_document, "writingSuggestion": owner.writing_suggestion,
         }
         return {key: value for key, value in results.items() if value is not None}
 
@@ -454,6 +458,7 @@ class _TurnOps:
                 for name in (*(reference["name"] for reference in references), turn_skill_name)
             )
             if submitted_context is not None and "writingSpec" in submitted_context:
+                owner.saved_requirements = submitted_context["writingSpec"]["text"]
                 owner.compares_requirements = owner.writing_action == "analyze"
                 header, instructions = (
                     (WRITING_COMPARISON_HEADER, WRITING_COMPARISON_INSTRUCTIONS) if owner.compares_requirements
@@ -516,12 +521,14 @@ class _TurnOps:
             skill_options = {"skill_references": params["skillReferences"]} if "skillReferences" in params else {}
             skill_options.update(context_options)
             document_turn = owner.document_context is not None
+            suggests = document_turn and submitted_context is not None and not read_only_turn
             # Document and writing-button turns run in normal thinking without changing the user's selection.
             skill_options["options"] = TurnOptions(
                 document_turn=document_turn,
                 thinking_mode="normal" if document_turn or action is not None else None,
                 permission_mode=owner.permission_mode,
-                **({} if action is None else writing_action_options(action, compares=owner.compares_requirements)),
+                **(writing_action_options(action, compares=owner.compares_requirements) if action is not None
+                   else {"turn_tools": (SUGGEST_REQUIREMENT_TOOL,)} if suggests else {}),
             )
             if turn_skill_name is None:
                 outcome = await session.turn_outcome(

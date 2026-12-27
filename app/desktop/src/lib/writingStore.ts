@@ -2,7 +2,7 @@
 import type { Api } from "../api.ts";
 import type { WritingSpecDto } from "../protocol.ts";
 import { workspaceError } from "./errors.ts";
-import { INITIAL_WRITING_STATE, canSaveDraft, writingReducer, type WritingAction, type WritingState } from "./writing.ts";
+import { INITIAL_WRITING_STATE, canAddToWriting, canSaveDraft, writingReducer, type WritingAction, type WritingState } from "./writing.ts";
 
 export type WritingApi = Pick<Api, "documentGetWriting" | "documentSaveWriting" | "documentClearWriting">;
 
@@ -16,6 +16,8 @@ export interface WritingStore {
   edit: (text: string) => void;
   /** Append text to the draft for this document; nothing is saved. Returns whether it was added. */
   add: (path: string, text: string) => boolean;
+  /** Save one more line after the saved ones, against the version shown now. Returns whether it was saved. */
+  append: (line: string) => Promise<boolean>;
   cancel: () => void;
   /** Keep the draft and let it replace the version shown now. */
   rebase: () => void;
@@ -80,6 +82,18 @@ export function createWritingStore(api: WritingApi): WritingStore {
       const before = state.added;
       dispatch({ type: "added", path, text });
       return state.added !== before;
+    },
+    append: async (line) => {
+      const { path, view, draft } = state;
+      if (!canAddToWriting(state, path) || view === null || view.status === "changed" || draft !== null) return false;
+      const text = `${view.text ?? ""}`.trimEnd(), { version } = view, enabled = view.enabled ?? true;
+      let saved = false;
+      await write("other", async (target) => {
+        const next = await api.documentSaveWriting({ path: target, text: `${text}${text === "" ? "" : "\n"}${line}`, enabled, expectedVersion: version });
+        saved = true;
+        return next;
+      });
+      return saved;
     },
     cancel: () => dispatch({ type: "cancelled" }),
     rebase: () => dispatch({ type: "rebased" }),
