@@ -44,6 +44,6 @@
 | E5 | 作者過往對話的事件整理：能判定結果的案例裡，沒問就直接做大多沒猜錯，部分提問的問題出在問法 | 多半在討論工具設計，沒有直接寫論文正文的對話，也沒遇到事先填問卷的情形。同一回合有多筆事件，不能當成各自獨立的判斷。少問的規則仍待 P6 驗證 |
 | E6 | 程式現況：App 載入的是 `RESEARCH.md`，見 `app/agent/desktop/project_ops.py` 的 `_project_system_prompt()`。`AGENTS.md`、`CLAUDE.md` 給開發用 | `201050a` 的程式碼 |
 | E7 | 程式現況：`@grill` 的唯讀只移除 `document_edit`，Undo 只記最近一次操作 | 同上，細節見 [PLANS.md](../PLANS.md) 的查核基線 |
-| E8 | 程式現況：帶文件的回合固定用 Normal，Extended 才會用到其他模型，見 `app/agent/desktop/turn_ops.py` 和 `app/agent/config.py` | 同上。沒有開文件的回合會照作者選的模式，所以 P6 另外限定全程 Normal |
+| E8 | 程式現況：`app/agent/desktop/turn_ops.py` 的 `_run_session_turn()` 在有目前文件快照時指定 Normal，只有文件引用時不一定指定。`app/agent/session.py` 的 `_locked_turn_outcome()` 在切換手動 Skill 時可能恢復安裝器先前的模式 | 同上。P6 使用隔離設定，核對全程 Normal 和每次實際請求的模型 ID，包含未開檔操作 |
 
 相關提交：[90567eb](https://github.com/Minervamuses/RESEARCH-AGENT-WORKSPACE/commit/90567ebfff7f4b3a21a48b549d5fbf9374ca45e4) 是原計劃的查核基線，`201050a` 是原計劃的提交，也是這次修訂的起點。

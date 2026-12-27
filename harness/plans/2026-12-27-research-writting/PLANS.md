@@ -37,7 +37,7 @@ P4 完成前，作者明確要求建檔時，仍可使用現有工具。
 | `app/skills/writing-genres/`、`app/skills/academic-paper-writing/` | 前者混合七類文體、檔案與匯出指令。後者有正文、manifest 及五份專題資料，其中章節指引會固定載入。現行提示和測試仍有舊名稱依賴。 |
 | `app/agent/desktop/project.py`、`project_ops.py`（同目錄） | `RESEARCH.md` 的 metadata 有固定欄位。專案規則會提供給模型。文件規格需有獨立保存位置。 |
 | `app/desktop/src/App.tsx`、`app/desktop/src/lib/documents.ts`、`app/agent/desktop/documents.py` | 背景快照會移除選取範圍。缺少明確範圍時，後端可解析為全文。局部修改需沿用明確引用、選取或可核對的行號。 |
-| `app/agent/desktop/turn_context.py`、`turn_ops.py`、`app/agent/conversations/models.py` | 送出內容有固定結構及重試檢查。文件回合使用 Normal。新規格需支援舊紀錄，避免重試偷換版本。 |
+| `app/agent/desktop/turn_context.py`、`turn_ops.py`、`app/agent/conversations/models.py` | 送出內容有固定結構及重試檢查。有目前文件快照時預設指定 Normal。只有文件引用時不一定指定，切換手動 Skill 時也可能恢復安裝器先前的模式。新規格需支援舊紀錄，避免重試偷換版本。 |
 | `app/agent/desktop/documents.py` 的 `resolve_range()`、`document_ops.py`（同目錄）的 `_run_desktop_document_edit()` | 沒有選取、引用或行號時，範圍會退回全文，而且回傳值看不出是作者指定還是退回的。只有一個文件引用卻漏傳 `reference_id` 時不會被拒絕，也用全文範圍。模型若只交回一段修文，整份稿會被那一段取代。 |
 | `document_ops.py` 的 `_advance_document_working_context()` | 同一回合存檔後，工作範圍會改成剛才那次修改的範圍。第二次修改不能再從這個範圍判斷作者有沒有指定位置。 |
 | `app/agent/document_context.py` 的 `_REPLAY_HEADERS`、`_replay_one()` | 舊文件快照重播時換成佔位，但這回合沒有開文件時會保留最近一份全文。任何一個區塊解析失敗，整則舊訊息會原樣重播。沒有登記的標頭會被當成普通文字保留。 |
@@ -95,5 +95,7 @@ conda activate app
 P6-S1 收尾時跑上列四組完整檢查，並核對 P2 至 P5 的原生桌面情境。任何必要檢查無法執行都保留缺口。替身模型只驗證路徑、範圍與權限，不能推論真實模型的寫作品質或判斷能力。
 
 **產品完成**　G1 到 G8 有實證，P1-S1 到 P6-S1 共十二步各有獨立提交，必要檢查通過，無越界功能。P6-S2 還沒執行時也可以宣告產品完成，但 G9 必須標為「未驗證」，並寫明缺的是模型、費用授權還是兩者。
+
+**結案後發現問題**　依 [P6-S2](build/phase-6-validation.md) 處理。移除小卡後，G8 以保留的手動管理與 Add to Writing 複驗結果為準，明列小卡已撤除，不再宣稱提供小卡。發現未採用就保存或越界修改，立即撤回產品完成判定。修復並複驗通過前，產品與計劃都不得結案。續作時先查 [執行紀錄](build-log.md) 的未解決項目，不能只看過去的完成紀錄。
 
 **計劃完成**　產品完成，加上 P6-S2 依兩個前提執行、評分並獨立提交，十三步全部有紀錄。標 TBD 的欄位不計入成果，也不得為了結案而補上。
