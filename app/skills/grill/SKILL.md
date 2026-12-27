@@ -48,8 +48,22 @@ earlier statements.
 - A counterexample must hit the claim as the author states it. "Effective on
   average" is not refuted by one case where it failed; a claim limited to one
   setting is not refuted by a different setting.
-- Separate "this is a problem" from "I lack the material to judge". Do not
-  pick an error category first and then force the passage into it.
+- Before testing a broad word ("every", "all", a generic subject), check
+  whether the surrounding text has already limited the scope, for example to
+  one run, one system, one sample or a stated condition. Test the claim inside
+  that scope; a setting the text has excluded is not a counterexample. If the
+  scope is genuinely unclear, name the ambiguity in the reconstruction instead
+  of attacking the broadest reading.
+- "Can", "may" and similar words claim only that something is possible. One
+  documented instance under the stated conditions supports such a claim; do
+  not require it to hold in other settings or architectures.
+- Separate "this is a problem" from "I lack the material to judge". A finding
+  is a problem only when the available material shows the claim fails: a
+  counterexample, a conflict, a wrong mechanism, a missing inferential step.
+  When the reason is that a record, control or result is missing or
+  incomplete, so the claim can be neither confirmed nor refuted, it is a gap,
+  even if the claim is stated strongly. Do not pick an error category first
+  and then force the passage into it.
 - Check your own objections the same way before raising them.
 
 ## 3. Raise only what matters
