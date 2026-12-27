@@ -11,6 +11,7 @@ import pytest
 
 import agent.conversations.repository as repository_module
 from agent.conversations import (
+    validate_submitted_context,
     LATEST_CONTEXT_TURNS,
     MAX_FAILURE_MESSAGE_BYTES,
     MAX_INPUT_BYTES,
@@ -491,6 +492,40 @@ def test_rename_updates_only_target_preserving_turns_and_context(tmp_path):
     later = _append_completed(repository, reopened, 2)
     assert later.document.custom_title == "自訂研究名稱"
     assert repository.path_for(other_id).read_bytes() == other_bytes
+
+
+def test_submitted_writing_requirements_are_optional_and_bound_to_the_document(tmp_path):
+    path = "/research/稿.md"
+    context = {
+        "projectId": "local", "rootPath": "/research", "permissionMode": "ask",
+        "requestedThinkingMode": "normal", "skillReferences": [], "references": [],
+        "projectRules": {"text": "", "fingerprint": hashlib.sha256(b"").hexdigest()},
+        "documentContext": {
+            "rootPath": "/research", "path": path, "editorRevision": 0, "sourceText": "正文😀", "diskFingerprint": "0" * 64,
+        },
+    }
+    spec = {"path": path, "version": "1" * 64, "text": "每節先講結論🙂"}
+    repository = ConversationRepository(tmp_path)
+    # A record without the field loads as it was; one with it round-trips.
+    for number, submitted in enumerate((context, {**context, "writingSpec": spec}), start=1):
+        conversation_id = _uuid4_hex(50 + number)
+        repository.create(
+            conversation_id=conversation_id, project_id="local", turn_id=_uuid4_hex(number),
+            kind="conversational", display_input="改短", semantic_input="改短", context_eligible=True,
+            thinking_mode="normal", submitted_at=_timestamp(1), submitted_context=submitted,
+        )
+        assert ConversationRepository(tmp_path).load(conversation_id).document.turns[0].submitted_context == submitted
+    without_document = {key: value for key, value in context.items() if key != "documentContext"}
+    for bad in (
+        {**context, "writingSpec": None},
+        {**context, "writingSpec": {**spec, "path": "/research/other.md"}},
+        {**context, "writingSpec": {**spec, "text": " \n"}},
+        {**context, "writingSpec": {**spec, "text": "字" * 11_000}},
+        {**context, "writingSpec": {**spec, "enabled": True}},
+        {**without_document, "writingSpec": spec},
+    ):
+        with pytest.raises(ConversationValidationError):
+            validate_submitted_context(bad)
 
 
 @pytest.mark.parametrize("schema_version", [1, 2])

@@ -12,9 +12,10 @@ from pathlib import Path
 import pytest
 from langchain_core.messages import AIMessage, ToolMessage
 
+from agent.conversations.models import MAX_WRITING_SPEC_BYTES
 from agent.desktop.protocol import success_result
 from agent.desktop.service import DesktopServiceError
-from agent.desktop.writing_spec import MAX_SPEC_BYTES, WritingSpecStore
+from agent.desktop.writing_spec import WritingSpecStore
 from agent.session import ChatSession
 from desktop_support import _service
 
@@ -132,7 +133,7 @@ def test_paths_outside_the_project_and_unusable_text_are_refused(tmp_path, monke
             with pytest.raises(DesktopServiceError):
                 await _call(service, "get", bad)
         path = root / "a" / "notes.md"
-        for text in ("  \n", "長" * MAX_SPEC_BYTES):
+        for text in ("  \n", "長" * MAX_WRITING_SPEC_BYTES):
             with pytest.raises(DesktopServiceError):
                 await service.dispatch("document.save_writing", {
                     "path": str(path), "text": text, "enabled": True, "expectedVersion": None,

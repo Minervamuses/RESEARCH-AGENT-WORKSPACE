@@ -360,6 +360,8 @@ export interface SubmittedContext {
   skillReferences: SkillReferenceDto[];
   projectRules: { text: string; fingerprint: string };
   documentContext?: DocumentContextDto;
+  /** The saved, enabled writing requirements of `documentContext`'s document; absent when none were sent. */
+  writingSpec?: { path: string; version: string; text: string };
   references: Reference[];
 }
 
@@ -950,6 +952,9 @@ export function validateSubmittedContext(value: unknown): asserts value is Submi
     if (!skill.name.trim() || skill.endUtf16 <= skill.startUtf16) invalid("invalid submitted Skill reference");
   }
   if (submitted.documentContext) validateContextDocument(submitted.documentContext, submitted.rootPath);
+  if (submitted.writingSpec && submitted.writingSpec.path !== submitted.documentContext?.path) {
+    invalid("writingSpec must belong to the submitted document");
+  }
   const seen = new Set<string>();
   for (const reference of submitted.references) {
     if (!reference.referenceId.trim() || seen.has(reference.referenceId)) invalid("referenceId must be nonblank and unique");

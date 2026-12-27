@@ -20,6 +20,7 @@ LATEST_CONTEXT_TURNS = 10
 MAX_TURNS = 4_096
 MAX_CONVERSATION_FILES = 4_096
 MAX_INPUT_BYTES = 1024 * 1024
+MAX_WRITING_SPEC_BYTES = 32 * 1024
 MAX_TOOL_ACTIVITIES = 128
 MAX_IDENTIFIER_BYTES = 256
 MAX_TOOL_SUMMARY_BYTES = 64 * 1024
@@ -251,6 +252,14 @@ def _context_document(value: object, root: str, *, selected: bool) -> dict[str, 
     return snapshot
 
 
+def _context_writing(value: object, document_path: str | None) -> None:
+    spec = _context_object(value, {"path", "version", "text"})
+    if document_path is None or spec["path"] != document_path:
+        _invalid("writingSpec must belong to the submitted document")
+    _context_fingerprint(spec["version"], "writingSpec.version")
+    _validate_text(spec["text"], "writingSpec.text", MAX_WRITING_SPEC_BYTES, nonblank=True)
+
+
 def validate_submitted_context(value: object) -> dict[str, Any] | None:
     """Validate frozen submission data without reading files; return detached JSON."""
     if value is None:
@@ -264,7 +273,7 @@ def validate_submitted_context(value: object) -> dict[str, Any] | None:
     context = _context_object(value, {
         "projectId", "rootPath", "permissionMode", "requestedThinkingMode",
         "skillReferences", "projectRules", "references",
-    }, {"documentContext"})
+    }, {"documentContext", "writingSpec"})
     project_id = validate_project_id(context["projectId"])
     if project_id is None:
         _invalid("submittedContext.projectId must not be null")
@@ -290,6 +299,8 @@ def validate_submitted_context(value: object) -> dict[str, Any] | None:
         _invalid("projectRules fingerprint does not match its text")
     if "documentContext" in context:
         _context_document(context["documentContext"], root, selected=False)
+    if "writingSpec" in context:
+        _context_writing(context["writingSpec"], context.get("documentContext", {}).get("path"))
     references = context["references"]
     if type(references) is not list:
         _invalid("references must be an array")

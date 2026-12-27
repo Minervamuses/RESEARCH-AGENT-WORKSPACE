@@ -181,6 +181,15 @@
         }
       }
     },
+    "writingSpec": {
+      "type": "object",
+      "required": false,
+      "items": {
+        "path": {"type": "string", "required": true, "maxBytes": 8192},
+        "version": {"type": "string", "required": true, "maxBytes": 64, "pattern": "^[0-9a-f]{64}$"},
+        "text": {"type": "string", "required": true, "maxBytes": 32768}
+      }
+    },
     "references": {
       "type": "objectArray",
       "required": true,

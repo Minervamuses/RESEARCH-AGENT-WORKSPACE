@@ -172,6 +172,7 @@ import {
   visibleMessageRange,
   type TranscriptView,
 } from "./lib/transcript.ts";
+import { writingForSubmission } from "./lib/writing.ts";
 
 
 function shutdownSummary(snapshot: BackendSnapshot | null): string | null {
@@ -1422,12 +1423,18 @@ export default function App() {
             inspected.rootPath !== selectedProject.rootPath || inspected.historyDirectory !== selectedProject.historyDirectory) {
           throw new Error("The project history configuration changed. Reopen the project before sending; your draft is retained.");
         }
+        // Read at send time, so an outside change to the requirements is seen
+        // here. Unreadable requirements never block writing.
+        const writingSpec = background === undefined ? undefined
+          : writingForSubmission(await api.documentGetWriting({ path: background.path }).catch(() => null));
+        if (!ownsOperation(owner, workspaceOperation.current)) return;
         submittedContext = {
           projectId: selected.projectId, rootPath: selectedProject.rootPath,
           permissionMode: session.permissionMode, requestedThinkingMode: session.thinkingMode,
           skillReferences: inlineSkillReferences(draft, session.loadedSkills, selectedSkillNamesRef.current),
           projectRules: { text: inspected.rulesText, fingerprint: inspected.rulesFingerprint },
           ...(background === undefined ? {} : { documentContext: background }),
+          ...(writingSpec === undefined ? {} : { writingSpec }),
           references,
         };
       }

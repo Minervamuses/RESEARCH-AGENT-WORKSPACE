@@ -22,10 +22,10 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from agent.conversations.models import MAX_WRITING_SPEC_BYTES
 from agent.desktop.documents import DocumentError
 
 RECORD_VERSION = 1
-MAX_SPEC_BYTES = 32_768
 _MAX_RECORD_BYTES = 131_072
 _RECORD_KEYS = {"version", "projectId", "path", "text", "enabled", "revision", "savedFingerprint"}
 _NONE = {"status": "none", "text": None, "enabled": None, "version": None}
@@ -48,8 +48,8 @@ def _spec_text(value: object) -> str:
         size = len(value.encode("utf-8"))
     except UnicodeError as exc:
         raise WritingSpecError("Writing requirements must be valid UTF-8 text.") from exc
-    if size > MAX_SPEC_BYTES:
-        raise WritingSpecError(f"Writing requirements exceed {MAX_SPEC_BYTES} UTF-8 bytes; nothing was saved.")
+    if size > MAX_WRITING_SPEC_BYTES:
+        raise WritingSpecError(f"Writing requirements exceed {MAX_WRITING_SPEC_BYTES} UTF-8 bytes; nothing was saved.")
     return value
 
 
@@ -115,6 +115,11 @@ class WritingSpecStore:
     def read(self, path: Path) -> dict[str, Any]:
         """What is saved for this path; the document itself may no longer exist."""
         return self._load(path)[0]
+
+    def in_force(self, path: Path, version: str, text: str) -> bool:
+        """Whether exactly these requirements are the author's saved and enabled ones."""
+        view = self.read(path)
+        return (view["status"], view["enabled"], view["version"], view["text"]) == ("saved", True, version, text)
 
     def _checked(self, path: Path, expected_version: str | None) -> tuple[dict[str, Any], dict[str, Any] | None]:
         view, record = self._load(path)

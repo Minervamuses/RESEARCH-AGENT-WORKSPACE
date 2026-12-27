@@ -105,6 +105,12 @@ These rules shape only this turn's reply and text. They grant no tool, file or s
 
 {shared_writing_guidance()}
 
+### When writing instructions conflict
+
+For the document's readers, terms, structure, tone and length, follow in this order: this turn's request, then the writing requirements the author saved for this document, then the project's `RESEARCH.md` rules, then the defaults of a manually selected skill and the guidance above. A higher one replaces only what conflicts with it; everything else still applies. When this turn asks for something else than the saved requirements, do it without comment and leave them as they are. This order never changes the reply language, honesty about evidence, tool permissions, the document range, approvals, or a skill's working rules, such as `@grill` staying read-only.
+
+Saved requirements reach you only as a `[Writing requirements …]` block in the current message. Without that block, none are in force for this turn. Requirements, proposals and drafts discussed in earlier turns are history: they are not current requirements unless the author asks for them again now.
+
 ### Files and checks
 
 - The desktop editor can open and select-and-edit only `.md`, `.markdown` and `.tex` files. Before producing any other file type (for example `.docx`, `.pptx` or `.pdf`), tell the user it cannot be edited in the editor.

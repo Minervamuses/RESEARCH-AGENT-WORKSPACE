@@ -18,7 +18,7 @@ from agent.cli.slash_commands import (
 )
 from agent.desktop.protocol import ProtocolError, success_result
 from agent.desktop.documents import DocumentError, names_author_range
-from agent.document_context import FROZEN_REFERENCES_HEADER, SNAPSHOT_HEADER
+from agent.document_context import FROZEN_REFERENCES_HEADER, SNAPSHOT_HEADER, WRITING_SPEC_HEADER
 from agent.ingest import LocalWorkScope, run_local_work
 from agent.session import ChatSession, READ_ONLY_DOCUMENT_SKILLS, TurnOptions
 from agent.skills.runtime import resolve_skill_references
@@ -31,6 +31,7 @@ from agent.desktop.turn_context import (
     _EDITABLE_SNAPSHOT_WITHOUT_RANGE_INSTRUCTIONS,
     _READ_ONLY_REFERENCE_INSTRUCTIONS,
     _READ_ONLY_SNAPSHOT_INSTRUCTIONS,
+    _WRITING_SPEC_INSTRUCTIONS,
     _model_reference_projection,
 )
 
@@ -423,6 +424,12 @@ class _TurnOps:
                 name in READ_ONLY_DOCUMENT_SKILLS
                 for name in (*(reference["name"] for reference in references), turn_skill_name)
             )
+            if submitted_context is not None and "writingSpec" in submitted_context:
+                turn_text += (
+                    f"\n\n{WRITING_SPEC_HEADER}\n"
+                    + json.dumps(submitted_context["writingSpec"], ensure_ascii=False, sort_keys=True)
+                    + _WRITING_SPEC_INSTRUCTIONS
+                )
             if "documentContext" in params:
                 document_context = self._documents.resolve_range(
                     params["documentContext"], original_text, require_available=submitted_context is None,
