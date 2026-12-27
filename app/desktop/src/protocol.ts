@@ -390,6 +390,13 @@ export interface DocumentOpenDto {
   editorRevision?: number;
 }
 
+/** A document that was created. `writing` is there once its requirements were saved; `issue` says why they were not. */
+export interface DocumentCreateDto {
+  document: Required<Pick<DocumentContextDto, "rootPath" | "path" | "editorRevision" | "sourceText" | "diskFingerprint">>;
+  writing?: { path: string; status: "saved"; text: string; enabled: boolean; version: string };
+  issue?: string;
+}
+
 /** Result of `document.save` and `document.apply`. */
 export interface DocumentResultDto {
   path: string;
@@ -474,7 +481,7 @@ export interface ApprovalRequiredDto {
   parentRequestId: string;
   turnId: string;
   command?: string;
-  operation?: "document.apply" | "document.undo" | "citation.save" | "knowledge.init_workspace" | "knowledge.ingest_file" | "knowledge.ingest_folder" | "knowledge.prune_apply" | "mcp.call" | "extension.install";
+  operation?: "document.apply" | "document.undo" | "document.create" | "citation.save" | "knowledge.init_workspace" | "knowledge.ingest_file" | "knowledge.ingest_folder" | "knowledge.prune_apply" | "mcp.call" | "extension.install";
   targetPath?: string;
   rangeStartUtf16?: number;
   rangeEndUtf16?: number;
@@ -508,6 +515,7 @@ export interface MethodResults {
   "document.open": DocumentOpenDto;
   "document.save": DocumentResultDto;
   "document.apply": DocumentResultDto;
+  "document.create": DocumentCreateDto;
   "document.get_writing": WritingSpecDto;
   "document.save_writing": WritingSpecDto;
   "document.clear_writing": WritingSpecDto;
@@ -548,6 +556,8 @@ export interface MethodParams {
   "research.status": { projectId: string; refresh: boolean };
   "document.open": { path: string };
   "document.save": { documentContext: DocumentContextDto };
+  /** Repeating an operationId with the same values never writes the document twice. */
+  "document.create": { operationId: string; path: string; text: string; requirements?: string };
   "document.apply": {
     documentContext: DocumentContextDto;
     turnId: string;

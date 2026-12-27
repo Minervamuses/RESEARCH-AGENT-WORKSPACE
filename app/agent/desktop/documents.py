@@ -158,6 +158,57 @@ class DocumentWorkspace:
             raise DocumentError("document snapshot is outside the selected workspace or has an unsupported type")
         return path
 
+    def check_new(self, value: object, text: object) -> tuple[Path, bytes]:
+        """(path, bytes) for a document that does not exist yet; its folder must exist."""
+        if self.root is None:
+            raise DocumentError("select a workspace root before creating a document")
+        if not isinstance(value, str) or not value or "\0" in value or len(value.encode("utf-8")) > MAX_PATH_BYTES:
+            raise DocumentError("path must contain 1-8192 UTF-8 bytes")
+        text = _text(text, "text")
+        if not text.strip():
+            raise DocumentError("The new document has no text; nothing was created.")
+        given = self.root / value
+        if given.suffix.lower() not in _SUPPORTED_SUFFIXES:
+            raise DocumentError("A new document needs a name ending in .md, .markdown, or .tex. Nothing was created.")
+        try:
+            folder = given.parent.resolve(strict=True)
+        except (OSError, RuntimeError) as exc:
+            raise DocumentError(f"The folder for the new document is unavailable; nothing was created: {exc}") from exc
+        if not folder.is_dir() or not folder.is_relative_to(self.root):
+            raise DocumentError("The new document must be in a folder of the opened project. Nothing was created.")
+        path = folder / given.name
+        # Also true for a link that points nowhere, which must not be written through.
+        if os.path.lexists(path):
+            raise DocumentError(f"{path} already exists. It was not changed and nothing was created.")
+        return path, text.encode("utf-8")
+
+    def create(self, value: object, text: str) -> dict[str, Any]:
+        """Write a new document and return its snapshot; a file that exists is never replaced."""
+        with self._lock:
+            path, raw = self.check_new(value, text)
+            try:
+                # Exclusive: also refuses a file or link that appeared after the check.
+                stream = path.open("xb")
+            except FileExistsError as exc:
+                raise DocumentError(f"{path} already exists. It was not changed and nothing was created.") from exc
+            except OSError as exc:
+                raise DocumentError(f"The document could not be created: {exc}") from exc
+            try:
+                with stream:
+                    stream.write(raw)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+            except OSError as exc:
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    raise DocumentError(f"The document could not be written completely; check {path}: {exc}") from exc
+                raise DocumentError(f"The document could not be written; no file was kept: {exc}") from exc
+            return {
+                "rootPath": str(self.root), "path": str(path), "editorRevision": 0,
+                "sourceText": text, "diskFingerprint": hashlib.sha256(raw).hexdigest(),
+            }
+
     @staticmethod
     def _disk(path: Path) -> tuple[str, str]:
         try:

@@ -34,7 +34,7 @@ from agent.desktop.bibliography_ops import _BibliographyOps
 from agent.desktop.approvals import _PendingApproval
 from agent.desktop.document_ops import _DocumentOps
 from agent.desktop.extension_ops import _ExtensionOps
-from agent.desktop.document_ops import _DocumentCandidate
+from agent.desktop.document_ops import _DocumentCandidate, _DocumentCreation
 from agent.desktop.command_ops import _KnowledgeCommandOps
 from agent.desktop.transcript import _TranscriptOps
 from agent.desktop.command_ops import DesktopKnowledgeOperations, _PrunePreview
@@ -115,6 +115,7 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
         self._composer_prune_preview: tuple[str, _PrunePreview] | None = None
         self._documents = DocumentWorkspace()
         self._document_candidates: dict[str, _DocumentCandidate] = {}
+        self._document_creations: dict[str, _DocumentCreation] = {}
         self._operation_approval_lock = asyncio.Lock()
         self._document_apply_lock = asyncio.Lock()
         self._document_tool_lock = asyncio.Lock()
@@ -188,6 +189,7 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
             "document.open": self._document_open,
             "document.save": self._document_save,
             "document.apply": self._document_apply,
+            "document.create": self._document_create,
             "document.get_writing": self._document_get_writing,
             "document.save_writing": self._document_save_writing,
             "document.clear_writing": self._document_clear_writing,

@@ -7,17 +7,18 @@ import hashlib
 import json
 from collections import Counter
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Annotated, Any
 from langchain_core.tools import InjectedToolCallId
 from agent.desktop.project import ProjectError, project_citation_settings
 from agent.desktop.documents import DocumentError, EditRefused
-from agent.desktop.writing_spec import WritingSpecStore
+from agent.desktop.writing_spec import WritingSpecStore, checked_spec_text
 from agent.ingest import await_sync_work, current_local_work, run_local_work
 from skills.citation.citekeys import format_for_path as citation_format_for_path
 from skills.citation.citekeys import keys_in as citation_keys_in
 from skills.citation.library import LibraryError
 from skills.citation.library import load as load_bibliography
-from agent.desktop.errors import EventSink
+from agent.desktop.errors import DesktopServiceError, EventSink
 
 
 @dataclass
@@ -30,6 +31,15 @@ class _DocumentCandidate:
     future: asyncio.Future[dict[str, Any]] | None = None
     result: dict[str, Any] | None = None
     stopped: bool = False
+
+
+@dataclass
+class _DocumentCreation:
+    """A new document that was written; a retry continues it with the same path, text and requirements."""
+
+    given: tuple[str, str, str | None]
+    snapshot: dict[str, Any]
+    writing: dict[str, Any] | None = None
 
 
 class _DocumentOps:
@@ -73,6 +83,104 @@ class _DocumentOps:
             expected_version=params["expectedVersion"],
         ))
 
+    async def _document_create(
+        self, params: dict[str, Any], event_sink: EventSink | None
+    ) -> dict[str, Any]:
+        """Create the document the author confirmed, then save the requirements adopted with it.
+
+        The two writes are reported apart. Repeating the operation never writes
+        the document again: it only saves requirements that are still missing,
+        and only the ones given with the document. The record lives in memory, so
+        after a restart an existing file is a conflict and stays as it is.
+        """
+        if self._turn_active:
+            raise DesktopServiceError(
+                "BUSY_TURN", "Wait for the active turn to finish before creating a document.", retryable=True,
+            )
+        given = (params["path"], params["text"], params.get("requirements"))
+        async with self._document_apply_lock:
+            creation = self._document_creations.get(params["operationId"])
+            if creation is None:
+                path = await asyncio.to_thread(self._check_new_document, *given)
+                await self._require_operation_approval(
+                    "document.create", str(path),
+                    "Create this new document" + (
+                        "." if given[2] is None else " and save the requirements shown with it in Writing."
+                    ), event_sink=event_sink,
+                )
+                # Checked again: the files may have changed while the author was deciding.
+                await asyncio.to_thread(self._check_new_document, *given)
+                snapshot = await await_sync_work(self._documents.create, given[0], given[1])
+                creation = self._document_creations[params["operationId"]] = _DocumentCreation(given, snapshot)
+            elif creation.given != given:
+                raise DocumentError("This operation already created a document with other content; nothing was changed.")
+            return await await_sync_work(self._finish_document_creation, creation)
+
+    def _check_new_document(self, value: str, text: str, requirements: str | None) -> Path:
+        """Every refusal that can be known before writing; the document is checked against an empty one."""
+        path, _raw = self._documents.check_new(value, text)
+        if requirements is not None:
+            checked_spec_text(requirements)
+        if WritingSpecStore(self._require_project()).read(path)["status"] != "none":
+            raise DocumentError(
+                f"Requirements saved earlier for {path} are still there, although the document is not. "
+                "They were kept and nothing was created. Choose another name."
+            )
+        added = self._added_citation_keys(str(path), "", text)
+        if added:
+            try:
+                library, known = self._bibliography_keys()
+            except (ProjectError, LibraryError) as exc:
+                raise DocumentError(
+                    f"The new document cites sources, but the project bibliography cannot be read ({exc}); nothing was created."
+                ) from exc
+            unknown = [key for key in added if key not in known]
+            if unknown:
+                raise DocumentError(
+                    f"The new document cites keys that are not in the project bibliography ({library}): "
+                    f"{', '.join(unknown)[:1000]}. Nothing was created."
+                )
+        return path
+
+    def _finish_document_creation(self, creation: _DocumentCreation) -> dict[str, Any]:
+        """Save requirements that are still missing, if the file is still the one this operation wrote."""
+        snapshot = creation.snapshot
+        if self._documents.open(snapshot["path"])["diskFingerprint"] != snapshot["diskFingerprint"]:
+            raise DocumentError(f"{snapshot['path']} changed after it was created. It was kept as it is and nothing was written.")
+        result: dict[str, Any] = {"document": dict(snapshot)}
+        requirements = creation.given[2]
+        if requirements is None:
+            return result
+        if creation.writing is None:
+            path = Path(snapshot["path"])
+            store = WritingSpecStore(self._require_project())
+            try:
+                view = store.read(path)
+                if view["status"] == "none":
+                    view = store.save(path, requirements, enabled=True, expected_version=None)
+            except DocumentError as exc:
+                return {**result, "issue": f"The document was created, but its requirements were not saved. {exc}"[:4096]}
+            if (view["status"], view["enabled"], view["text"]) != ("saved", True, requirements):
+                return {**result, "issue": "The document was created, but other requirements are already saved for it. They were kept."}
+            creation.writing = view
+        return {**result, "writing": dict(creation.writing)}
+
+    @staticmethod
+    def _added_citation_keys(path: str, before: str, after: str) -> list[str]:
+        """Keys used more often in ``after``; empty for a format without citation keys."""
+        fmt = citation_format_for_path(path)
+        if fmt is None:
+            return []
+        old, new = Counter(citation_keys_in(before, fmt)), Counter(citation_keys_in(after, fmt))
+        return [key for key in new if new[key] > old.get(key, 0)]
+
+    def _bibliography_keys(self) -> tuple[Path, set[str]]:
+        """(bibliography file, its keys); raises ProjectError or LibraryError when it cannot be read."""
+        if self._project is None:
+            raise LibraryError("library_malformed", "No research project is open.")
+        path = project_citation_settings(self._project["rootPath"])["bibliographyPath"]
+        return path, set(load_bibliography(path).keys())
+
     def _unknown_new_citation_keys(self, context: dict[str, Any], replacement_text: str) -> dict[str, Any] | None:
         """Refuse an edit whose resulting document adds uses of keys missing from the bibliography.
 
@@ -84,24 +192,15 @@ class _DocumentOps:
         unknown keys the document already had, are left alone.
         Returns the failure payload, or None when the edit may proceed.
         """
-        fmt = citation_format_for_path(context["path"])
-        if fmt is None:
-            return None
         try:
             base, candidate = self._documents.candidate_text(context, replacement_text)
         except DocumentError:
             return None  # prepare() reports the same invalid range or text
-        before = Counter(citation_keys_in(base["sourceText"], fmt))
-        after = Counter(citation_keys_in(candidate, fmt))
-        added = [key for key in after if after[key] > before.get(key, 0)]
+        added = self._added_citation_keys(context["path"], base["sourceText"], candidate)
         if not added:
             return None
-        project = self._project
         try:
-            if project is None:
-                raise LibraryError("library_malformed", "No research project is open.")
-            path = project_citation_settings(project["rootPath"])["bibliographyPath"]
-            known = set(load_bibliography(path).keys())
+            path, known = self._bibliography_keys()
         except (ProjectError, LibraryError) as exc:
             return {
                 "status": "failed",

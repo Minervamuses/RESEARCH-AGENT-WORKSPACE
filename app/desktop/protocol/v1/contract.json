@@ -398,6 +398,31 @@
       "version": {"type": "nullableString", "required": true, "maxBytes": 64, "pattern": "^[0-9a-f]{64}$"},
       "issue": {"type": "string", "required": false, "maxBytes": 4096}
     },
+    "document.create": {
+      "document": {
+        "type": "object",
+        "required": true,
+        "items": {
+          "rootPath": {"type": "string", "required": true, "maxBytes": 8192},
+          "path": {"type": "string", "required": true, "maxBytes": 8192},
+          "editorRevision": {"type": "integer", "required": true, "minimum": 0, "maximum": 9007199254740991},
+          "sourceText": {"type": "string", "required": true, "maxBytes": 1048576},
+          "diskFingerprint": {"type": "string", "required": true, "maxBytes": 64, "pattern": "^[0-9a-f]{64}$"}
+        }
+      },
+      "writing": {
+        "type": "object",
+        "required": false,
+        "items": {
+          "path": {"type": "string", "required": true, "maxBytes": 8192},
+          "status": {"type": "string", "required": true, "enum": ["saved"]},
+          "text": {"type": "string", "required": true, "maxBytes": 32768},
+          "enabled": {"type": "boolean", "required": true},
+          "version": {"type": "string", "required": true, "maxBytes": 64, "pattern": "^[0-9a-f]{64}$"}
+        }
+      },
+      "issue": {"type": "string", "required": false, "maxBytes": 4096}
+    },
     "document.save": {
       "path": {"type": "string", "required": true, "maxBytes": 8192},
       "status": {"type": "string", "required": true, "enum": ["saved", "conflict", "failed", "cancelled"]},
@@ -865,6 +890,15 @@
       }
     },
     {
+      "name": "document.create",
+      "params": {
+        "operationId": {"type": "string", "required": true, "maxBytes": 32, "pattern": "^[0-9a-f]{32}$"},
+        "path": {"type": "string", "required": true, "maxBytes": 8192},
+        "text": {"type": "string", "required": true, "maxBytes": 1048576},
+        "requirements": {"type": "string", "required": false, "maxBytes": 32768}
+      }
+    },
+    {
       "name": "document.save",
       "params": {
         "documentContext": {
@@ -1156,7 +1190,7 @@
     "approvalId": {"type": "string", "required": true, "maxBytes": 256},
     "parentRequestId": {"type": "requestId", "required": true},
     "turnId": {"type": "string", "required": true, "maxBytes": 256},
-    "operation": {"type": "string", "required": true, "enum": ["document.apply", "document.undo", "citation.save", "knowledge.init_workspace", "knowledge.ingest_file", "knowledge.ingest_folder", "knowledge.prune_apply", "mcp.call", "extension.install"]},
+    "operation": {"type": "string", "required": true, "enum": ["document.apply", "document.undo", "document.create", "citation.save", "knowledge.init_workspace", "knowledge.ingest_file", "knowledge.ingest_folder", "knowledge.prune_apply", "mcp.call", "extension.install"]},
     "targetPath": {"type": "string", "required": true, "maxBytes": 8192},
     "rangeStartUtf16": {"type": "integer", "required": false, "minimum": 0, "maximum": 9007199254740991},
     "rangeEndUtf16": {"type": "integer", "required": false, "minimum": 0, "maximum": 9007199254740991},

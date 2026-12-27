@@ -89,7 +89,7 @@ One Linux/WSL research workflow at a time (`AGENTS.md`, `INV-035`). See [entry p
 | OpenRouter bounded retry client | `app/agent/llm/openrouter.py::bounded_sdk_client` | 600 s per attempt, `<= 2` retries on 5xx/network, 8 s max backoff |
 | Redacted rotating logs & `turn_trace` telemetry | `app/agent/diagnostics.py::install_diagnostic_log` | `app/agent/observability.py::TurnTimingTrace`, `measure_document_context` |
 | Typed frontend RPC & picker facade | `app/desktop/src/api.ts::createApi` | Enforces `echoedIdFields` (`projectId`, `sessionId`, `turnId`) |
-| Approval live-owner state machine | `app/desktop/src/lib/approvalOwner.ts::receiveApprovalEvent` | Tracks turn, `document.apply`, and out-of-turn `bibliography.add` owners |
+| Approval live-owner state machine | `app/desktop/src/lib/approvalOwner.ts::receiveApprovalEvent` | Tracks turn, `document.apply` / `document.create`, and out-of-turn `bibliography.add` owners |
 | Local outline and split panes | `app/desktop/src/hooks/useDocumentOutline.ts`, `app/desktop/src/lib/outline/index.ts`, `app/desktop/src/lib/layout.ts` | [Sidebar changes](change-playbooks.md#playbooks) |
 | Editor font zoom (`10`–`28` px, default `16` px) | `app/desktop/src/editorZoom.ts::editorFontOptions` | Persisted in `localStorage["research-agent.editorFontSize"]` |
 | Windows foreground folder/file picker | `app/desktop/src-tauri/src/backend.rs::WINDOWS_PICKER_SCRIPT` | Invoked by `run_windows_picker` (`pick_project`, `pick_document`) |

@@ -114,6 +114,7 @@ class _ProjectOps:
             self._project = project
             self._selected_project_id = project["projectId"]
             self._document_candidates.clear()
+            self._document_creations.clear()
             self._approval_document_snapshots.clear()
             return {**project, "status": "opened"}
         finally:

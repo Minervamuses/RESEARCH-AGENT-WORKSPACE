@@ -633,3 +633,54 @@ def test_kill_after_completed_commit_replays_saved_result_without_side_effect(
         ) == 1
     finally:
         restarted.close()
+
+
+def test_kill_around_document_creation_never_overwrites_on_retry(crash_root: Path) -> None:
+    params = {
+        "operationId": "0" * 31 + "7", "path": "lecture.md",
+        "text": "# 第一課\n", "requirements": "學生會 Python。",
+    }
+    document = crash_root / "projects" / "project-one" / "lecture.md"
+    first = _start(crash_root)
+    try:
+        # The approval is never answered, so the kill comes before any write.
+        first.select_fixture_session()
+        first.send("document.create", params)
+        first.read_until(lambda message: message.get("event") == "approval.required")
+        first.process.kill()
+        first.process.wait(timeout=2)
+        assert not document.exists()
+    finally:
+        first.close()
+
+    second = _start(crash_root)
+    try:
+        # This time the document is written, and its reply is lost.
+        second.select_fixture_session()
+        second.request("session.set_permission", {"permissionMode": "bypass"})
+        second.send("document.create", params)
+        deadline = time.monotonic() + TIMEOUT_SECONDS
+        while not document.exists() and time.monotonic() < deadline:
+            time.sleep(0.001)
+        second.process.kill()
+        second.process.wait(timeout=2)
+        written = document.read_bytes()
+    finally:
+        second.close()
+
+    third = _start(crash_root)
+    try:
+        third.select_fixture_session()
+        third.request("session.set_permission", {"permissionMode": "bypass"})
+        before = third.request("document.get_writing", {"path": str(document)})
+        assert (before["status"], before["text"]) in {("none", None), ("saved", params["requirements"])}
+        request_id = third.send("document.create", params)
+        reply = third.read_until(
+            lambda message: message.get("messageType") == "result" and message.get("requestId") == request_id,
+        )
+        # The new process cannot tell whose file it is, so it reports it and keeps it.
+        assert reply["ok"] is False and "already exists" in reply["error"]["message"]
+        assert document.read_bytes() == written
+        assert third.request("document.get_writing", {"path": str(document)}) == before
+    finally:
+        third.close()

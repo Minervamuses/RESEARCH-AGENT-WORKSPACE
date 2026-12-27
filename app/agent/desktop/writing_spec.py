@@ -41,7 +41,8 @@ def _saved_fingerprint(record: dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(bound, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
-def _spec_text(value: object) -> str:
+def checked_spec_text(value: object) -> str:
+    """The requirements exactly as given, or an error when they cannot be saved."""
     if not isinstance(value, str) or not value.strip():
         raise WritingSpecError("Writing requirements cannot be empty. Clear them instead.")
     try:
@@ -64,7 +65,7 @@ def _parse(raw: bytes) -> dict[str, Any] | None:
             or not all(isinstance(record[key], str) for key in ("projectId", "path", "savedFingerprint"))
         ):
             return None
-        _spec_text(record["text"])
+        checked_spec_text(record["text"])
     except (ValueError, RecursionError):  # DocumentError is a ValueError too.
         return None
     return record
@@ -132,7 +133,7 @@ class WritingSpecStore:
 
     def save(self, path: Path, text: str, *, enabled: bool, expected_version: str | None) -> dict[str, Any]:
         """Save the author's text; the version must be the one the author was looking at."""
-        text = _spec_text(text)
+        text = checked_spec_text(text)
         with _LOCK:
             view, previous = self._checked(path, expected_version)
             if view["status"] == "damaged":

@@ -1299,6 +1299,71 @@
       "errorCode": "PROTOCOL_INVALID"
     },
     {
+      "name": "document-create-request",
+      "valid": true,
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-000000000301",
+        "method": "document.create",
+        "params": {
+          "operationId": "00000000000000000000000000000001",
+          "path": "lecture.md",
+          "text": "# 第一課🙂\r\n",
+          "requirements": "學生會 Python。\n每節附可執行範例。"
+        }
+      }
+    },
+    {
+      "name": "document-create-without-requirements",
+      "valid": true,
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-000000000301",
+        "method": "document.create",
+        "params": {
+          "operationId": "00000000000000000000000000000001",
+          "path": "lecture.md",
+          "text": "# 第一課🙂\r\n"
+        }
+      }
+    },
+    {
+      "name": "document-create-rejects-empty-requirements",
+      "valid": false,
+      "errorCode": "PROTOCOL_INVALID",
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-000000000301",
+        "method": "document.create",
+        "params": {
+          "operationId": "00000000000000000000000000000001",
+          "path": "lecture.md",
+          "text": "# 第一課🙂\r\n",
+          "requirements": ""
+        }
+      }
+    },
+    {
+      "name": "document-create-rejects-a-free-operation-id",
+      "valid": false,
+      "errorCode": "PROTOCOL_INVALID",
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-000000000301",
+        "method": "document.create",
+        "params": {
+          "operationId": "retry",
+          "path": "lecture.md",
+          "text": "# 第一課🙂\r\n",
+          "requirements": "學生會 Python。\n每節附可執行範例。"
+        }
+      }
+    },
+    {
       "name": "document-get-writing",
       "valid": true,
       "message": {
@@ -5381,6 +5446,108 @@
             "missing": [
               "lee2019robot"
             ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "document-create-result",
+      "valid": true,
+      "messages": [
+        {
+          "protocolVersion": 1,
+          "messageType": "request",
+          "requestId": "00000000-0000-4000-8000-000000000301",
+          "method": "document.create",
+          "params": {
+            "operationId": "00000000000000000000000000000001",
+            "path": "lecture.md",
+            "text": "# 第一課🙂\r\n",
+            "requirements": "學生會 Python。\n每節附可執行範例。"
+          }
+        },
+        {
+          "protocolVersion": 1,
+          "messageType": "result",
+          "requestId": "00000000-0000-4000-8000-000000000301",
+          "ok": true,
+          "data": {
+            "document": {
+              "rootPath": "/home/u/thesis",
+              "path": "/home/u/thesis/lecture.md",
+              "editorRevision": 0,
+              "sourceText": "# 第一課🙂\r\n",
+              "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "writing": {
+              "path": "/home/u/thesis/lecture.md",
+              "status": "saved",
+              "text": "學生會 Python。\n每節附可執行範例。",
+              "enabled": true,
+              "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "document-create-result-without-saved-requirements",
+      "valid": true,
+      "messages": [
+        {
+          "protocolVersion": 1,
+          "messageType": "request",
+          "requestId": "00000000-0000-4000-8000-000000000301",
+          "method": "document.create",
+          "params": {
+            "operationId": "00000000000000000000000000000001",
+            "path": "lecture.md",
+            "text": "# 第一課🙂\r\n",
+            "requirements": "學生會 Python。\n每節附可執行範例。"
+          }
+        },
+        {
+          "protocolVersion": 1,
+          "messageType": "result",
+          "requestId": "00000000-0000-4000-8000-000000000301",
+          "ok": true,
+          "data": {
+            "document": {
+              "rootPath": "/home/u/thesis",
+              "path": "/home/u/thesis/lecture.md",
+              "editorRevision": 0,
+              "sourceText": "# 第一課🙂\r\n",
+              "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "issue": "The document was created, but its requirements were not saved."
+          }
+        }
+      ]
+    },
+    {
+      "name": "document-create-result-needs-the-document",
+      "valid": false,
+      "errorCode": "PROTOCOL_INVALID",
+      "messages": [
+        {
+          "protocolVersion": 1,
+          "messageType": "request",
+          "requestId": "00000000-0000-4000-8000-000000000301",
+          "method": "document.create",
+          "params": {
+            "operationId": "00000000000000000000000000000001",
+            "path": "lecture.md",
+            "text": "# 第一課🙂\r\n",
+            "requirements": "學生會 Python。\n每節附可執行範例。"
+          }
+        },
+        {
+          "protocolVersion": 1,
+          "messageType": "result",
+          "requestId": "00000000-0000-4000-8000-000000000301",
+          "ok": true,
+          "data": {
+            "issue": "x"
           }
         }
       ]

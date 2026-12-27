@@ -116,6 +116,7 @@ export function createApi(backend: ApiBackend, nativeInvoke: NativeInvoke) {
     documentGetWriting: (params: MethodParams["document.get_writing"]) => call("document.get_writing", params, samePath),
     documentSaveWriting: (params: MethodParams["document.save_writing"]) => call("document.save_writing", params, samePath),
     documentClearWriting: (params: MethodParams["document.clear_writing"]) => call("document.clear_writing", params, samePath),
+    documentCreateTracked: (params: MethodParams["document.create"]) => tracked("document.create", params),
     documentApplyTracked: (params: MethodParams["document.apply"]) => tracked("document.apply", params),
 
     // Sessions.

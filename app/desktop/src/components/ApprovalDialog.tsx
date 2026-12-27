@@ -56,6 +56,7 @@ export function ApprovalDialog({
         </> : <>
           <div><dt>Action</dt><dd>{{
             "document.apply": "Save document edit", "document.undo": "Undo document edit",
+            "document.create": "Create document",
             "citation.save": "Save citation batch", "knowledge.init_workspace": "Initialize index",
             "knowledge.ingest_file": "Import file", "knowledge.ingest_folder": "Import folder",
             "knowledge.prune_apply": "Prune index", "mcp.call": "Call MCP tool",
