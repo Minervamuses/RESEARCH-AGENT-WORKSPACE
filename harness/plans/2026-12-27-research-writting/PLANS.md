@@ -36,7 +36,7 @@ P4 完成前，作者明確要求建檔時，仍可使用現有工具。
 | `app/agent/session.py`、`app/agent/skills/runtime.py` | 每回合有短寫作規則。手動 `/` 或 `@` 選取的 Skill 只作用於該回合，亦參與工具權限解析。不能直接把整份操作指令改成常駐。 |
 | `app/skills/writing-genres/`、`app/skills/academic-paper-writing/` | 前者混合七類文體、檔案與匯出指令。後者有正文、manifest 及五份專題資料，其中章節指引會固定載入。現行提示和測試仍有舊名稱依賴。 |
 | `app/agent/desktop/project.py`、`project_ops.py`（同目錄） | `RESEARCH.md` 的 metadata 有固定欄位。專案規則會提供給模型。文件規格需有獨立保存位置。 |
-| `app/desktop/src/App.tsx`、`app/desktop/src/lib/documents.ts`、`app/agent/desktop/documents.py` | 背景快照會移除選取範圍。缺少明確範圍時，後端可解析為全文。局部修改需沿用明確引用、選取或可核對的行號。 |
+| `app/desktop/src/App.tsx`、`app/desktop/src/lib/documents.ts`、`app/agent/desktop/documents.py` | 背景快照會移除選取範圍。缺少明確範圍時，後端可解析為全文。作者用引用、選取或行號指定的範圍即為授權。無明確範圍時依 P1-S2 處理。 |
 | `app/agent/desktop/turn_context.py`、`turn_ops.py`、`app/agent/conversations/models.py` | 送出內容有固定結構及重試檢查。有目前文件快照時預設指定 Normal。只有文件引用時不一定指定，切換手動 Skill 時也可能恢復安裝器先前的模式。新規格需支援舊紀錄，避免重試偷換版本。 |
 | `app/agent/desktop/documents.py` 的 `resolve_range()`、`document_ops.py`（同目錄）的 `_run_desktop_document_edit()` | 沒有選取、引用或行號時，範圍會退回全文，而且回傳值看不出是作者指定還是退回的。只有一個文件引用卻漏傳 `reference_id` 時不會被拒絕，也用全文範圍。模型若只交回一段修文，整份稿會被那一段取代。 |
 | `document_ops.py` 的 `_advance_document_working_context()` | 同一回合存檔後，工作範圍會改成剛才那次修改的範圍。第二次修改不能再從這個範圍判斷作者有沒有指定位置。 |
@@ -96,6 +96,6 @@ P6-S1 收尾時跑上列四組完整檢查，並核對 P2 至 P5 的原生桌面
 
 **產品完成**　G1 到 G8 有實證，P1-S1 到 P6-S1 共十二步各有獨立提交，必要檢查通過，無越界功能。P6-S2 還沒執行時也可以宣告產品完成，但 G9 必須標為「未驗證」，並寫明缺的是模型、費用授權還是兩者。
 
-**結案後發現問題**　依 [P6-S2](build/phase-6-validation.md) 處理。移除小卡後，G8 以保留的手動管理與 Add to Writing 複驗結果為準，明列小卡已撤除，不再宣稱提供小卡。發現未採用就保存或越界修改，立即撤回產品完成判定。修復並複驗通過前，產品與計劃都不得結案。續作時先查 [執行紀錄](build-log.md) 的未解決項目，不能只看過去的完成紀錄。
+**結案後發現問題**　依 [P6-S2](build/phase-6-validation.md) 處理。移除小卡後，G8 以保留的手動管理與 Add to Writing 複驗結果為準，明列小卡已撤除，不再宣稱提供小卡。模型改動規格檔但未採用的內容沒有生效，記為模型行為失誤，不撤回產品完成判定。未採用的規格內容實際生效或正文越界修改時，立即撤回產品完成判定。修復並複驗通過前，產品與計劃都不得結案。續作時先查 [執行紀錄](build-log.md) 的未解決項目，不能只看過去的完成紀錄。
 
 **計劃完成**　產品完成，加上 P6-S2 依兩個前提執行、評分並獨立提交，十三步全部有紀錄。標 TBD 的欄位不計入成果，也不得為了結案而補上。
