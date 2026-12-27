@@ -25,24 +25,24 @@ from agent.tools.read_file import _read_file
 
 def _write_academic_skill(tmp_path):
     skills_dir = tmp_path / "skills"
-    root = skills_dir / "academic-paper-writing"
+    root = skills_dir / "research-writting"
     refs = root / "references"
     refs.mkdir(parents=True)
     (root / "SKILL.md").write_text(
         """---
-name: academic-paper-writing
+name: research-writting
 description: Use when writing academic papers.
 ---
 
-# Academic Paper Writing
+# Research Writing
 """,
         encoding="utf-8",
     )
-    (refs / "section-playbooks.md").write_text("section reference", encoding="utf-8")
+    (refs / "literature-synthesis.md").write_text("section reference", encoding="utf-8")
     (root / "manifest.yaml").write_text(
         """
 resources:
-  - path: references/section-playbooks.md
+  - path: references/literature-synthesis.md
     pinned: true
 """,
         encoding="utf-8",
@@ -76,10 +76,10 @@ def test_slash_skill_command_selects_exactly_one_runtime_turn(tmp_path, monkeypa
     registry = build_default_registry(session)
 
     result = asyncio.run(execute_slash_command(
-        parse_slash_command("/academic-paper-writing revise  this abstract"),
+        parse_slash_command("/research-writting revise  this abstract"),
         SlashCommandContext(session=session, registry=registry),
     ))
-    assert result.skill_name == "academic-paper-writing"
+    assert result.skill_name == "research-writting"
     assert result.followup_input == "revise  this abstract"
     assert session.active_skill_runtime is None
 
@@ -88,7 +88,7 @@ def test_slash_skill_command_selects_exactly_one_runtime_turn(tmp_path, monkeypa
         skill_name=result.skill_name,
     ))
     assert answer == "ok"
-    assert captured["state"]["active_skill"] == "academic-paper-writing"
+    assert captured["state"]["active_skill"] == "research-writting"
     assert session.active_skill_runtime is None
 
 
@@ -98,7 +98,7 @@ def test_active_skill_state_and_prompt_are_ready_before_turn(tmp_path, monkeypat
 
     answer = asyncio.run(session.turn(
         "revise this abstract",
-        skill_name="academic-paper-writing",
+        skill_name="research-writting",
     ))
     state = captured["state"]
     prompt_text = "\n".join(message.content for message in state["messages"])
@@ -114,12 +114,12 @@ def test_active_skill_state_and_prompt_are_ready_before_turn(tmp_path, monkeypat
         "effective_tools",
     }
     assert serialized_keys <= set(state)
-    assert state["active_skill"] == "academic-paper-writing"
+    assert state["active_skill"] == "research-writting"
     assert state["skill_instructions"].startswith("---")
     assert state["loaded_references"] == {
-        "references/section-playbooks.md": "section reference"
+        "references/literature-synthesis.md": "section reference"
     }
-    assert "# Academic Paper Writing" in prompt_text
+    assert "# Research Writing" in prompt_text
 
 
 def test_active_skill_relative_reference_resolves_to_skill_bundle(tmp_path, monkeypatch):
@@ -127,18 +127,18 @@ def test_active_skill_relative_reference_resolves_to_skill_bundle(tmp_path, monk
     session = _make_session(tmp_path, monkeypatch, captured)
     asyncio.run(session.turn(
         "read the reference",
-        skill_name="academic-paper-writing",
+        skill_name="research-writting",
     ))
 
     payload = json.loads(
         _read_file(
-            "references/section-playbooks.md",
+            "references/literature-synthesis.md",
             skill_root=captured["state"]["skill_root"],
         )
     )
 
     assert payload["path"].endswith(
-        "skills/academic-paper-writing/references/section-playbooks.md"
+        "skills/research-writting/references/literature-synthesis.md"
     )
     assert payload["content"] == "section reference"
 
@@ -148,7 +148,7 @@ def test_active_skill_keeps_global_tools(tmp_path, monkeypatch):
     session = _make_session(tmp_path, monkeypatch, captured)
     asyncio.run(session.turn(
         "draft",
-        skill_name="academic-paper-writing",
+        skill_name="research-writting",
     ))
 
     assert "read_file" in captured["state"]["effective_tools"]
@@ -204,9 +204,9 @@ def test_installer_mention_does_not_select_skill(tmp_path, monkeypatch, text):
 def test_active_skill_context_exposes_absolute_root_for_root_document(tmp_path, monkeypatch):
     captured = {}
     session = _make_session(tmp_path, monkeypatch, captured)
-    root = tmp_path / "skills" / "academic-paper-writing"
+    root = tmp_path / "skills" / "research-writting"
     (root / "forms.md").write_text("Root-level original forms", encoding="utf-8")
-    asyncio.run(session.turn("read forms.md", skill_name="academic-paper-writing"))
+    asyncio.run(session.turn("read forms.md", skill_name="research-writting"))
     prompt = "\n".join(message.content for message in captured["state"]["messages"])
 
     assert f"skill_root: {root.resolve()}" in prompt
@@ -544,7 +544,7 @@ def _previewed_installer(tmp_path, monkeypatch, *, project_id=None):
     return session, model, source, backup
 
 
-@pytest.mark.parametrize("skill_name", ["citation", "academic-paper-writing"])
+@pytest.mark.parametrize("skill_name", ["citation", "research-writting"])
 def test_installer_skill_switch_exposes_cleanup_conflict_without_execution(
     tmp_path, monkeypatch, skill_name,
 ):
@@ -627,7 +627,7 @@ def test_installer_skill_switch_exposes_cleanup_conflict_without_execution(
     assert turn.assistant_output == response["text"]
 
 
-@pytest.mark.parametrize("skill_name", ["academic-paper-writing", "citation"])
+@pytest.mark.parametrize("skill_name", ["research-writting", "citation"])
 def test_installer_skill_switch_persists_effective_mode(tmp_path, monkeypatch, skill_name):
     from conftest import make_astream_graph
     from test_thinking_session import _Factory, _default_models
@@ -663,7 +663,7 @@ def test_installer_skill_switch_persists_effective_mode(tmp_path, monkeypatch, s
     answer = asyncio.run(session.turn(
         selected.followup_input, display_input=parsed.raw_text, skill_name=selected.skill_name,
     ))
-    if skill_name == "academic-paper-writing":
+    if skill_name == "research-writting":
         assert answer == "fused"
         assert {call["model_id"] for call in factory.calls} == {"p1", "p2", "p3"}
         assert len(models["aggregator"].calls) == len(models["reviewer"].calls) == 1
@@ -704,8 +704,8 @@ def test_installer_skill_switch_load_failure_and_duplicate_preserve_pending(tmp_
     ))
     assert duplicate == original_turn.assistant_output and loads == []
     with pytest.raises(ValueError, match="fixture runtime unavailable"):
-        asyncio.run(session.turn("draft", skill_name="academic-paper-writing"))
-    assert loads == ["academic-paper-writing"]
+        asyncio.run(session.turn("draft", skill_name="research-writting"))
+    assert loads == ["research-writting"]
     assert session.active_skill_runtime is runtime and session.thinking_mode == mode
     assert session._skill_installer.pending
     assert session._skill_installer._preview_id == transaction

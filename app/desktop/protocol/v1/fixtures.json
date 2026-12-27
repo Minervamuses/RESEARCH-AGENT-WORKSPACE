@@ -1189,24 +1189,24 @@
         "requestId": "00000000-0000-4000-8000-000000000063",
         "method": "session.turn",
         "params": {
-          "text": "使用@academic-paper-writing 先整理🙂，再用 @citation，最後 @academic-paper-writing",
+          "text": "使用@research-writting 先整理🙂，再用 @citation，最後 @research-writting",
           "turnId": "123e4567e89b42d3a456426614174000",
           "retry": false,
           "skillReferences": [
             {
-              "name": "academic-paper-writing",
+              "name": "research-writting",
               "startUtf16": 2,
-              "endUtf16": 25
+              "endUtf16": 20
             },
             {
               "name": "citation",
-              "startUtf16": 35,
-              "endUtf16": 44
+              "startUtf16": 30,
+              "endUtf16": 39
             },
             {
-              "name": "academic-paper-writing",
-              "startUtf16": 48,
-              "endUtf16": 71
+              "name": "research-writting",
+              "startUtf16": 43,
+              "endUtf16": 61
             }
           ]
         }
@@ -1243,14 +1243,14 @@
         "requestId": "00000000-0000-4000-8000-000000000063",
         "method": "session.turn",
         "params": {
-          "text": "使用@academic-paper-writing 先整理🙂，再用 @citation，最後 @academic-paper-writing",
+          "text": "使用@research-writting 先整理🙂，再用 @citation，最後 @research-writting",
           "turnId": "123e4567e89b42d3a456426614174000",
           "retry": false,
           "skillReferences": [
             {
-              "name": "academic-paper-writing",
+              "name": "research-writting",
               "startUtf16": 0,
-              "endUtf16": 25
+              "endUtf16": 20
             }
           ]
         }

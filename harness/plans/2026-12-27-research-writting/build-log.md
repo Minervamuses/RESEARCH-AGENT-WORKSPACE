@@ -8,7 +8,7 @@
 
 | 階段 | 狀態 | 證據 | 阻塞 | 下一步 |
 |---|---|---|---|---|
-| P1 | Not started | — | — | [P1-S1](build/phase-1-writing.md) 核對兩份寫作 Skill 的使用點 |
+| P1 | In progress | P1-S1 完成，見下方事件 | — | [P1-S2](build/phase-1-writing.md) 共用指引與寫入範圍 |
 | P2 | Not started | — | — | [P2-S1](build/phase-2-document.md) 核對專案及文件身分 |
 | P3 | Not started | — | — | P1、P2 完成後進入 [P3-S1](build/phase-3-proposal.md) |
 | P4 | Not started | — | — | P3 完成後進入 [P4-S1](build/phase-4-create.md) |
@@ -41,5 +41,6 @@
 
 | 日期及步驟 ID | 變更與實際檢查命令或操作 | 結果及證據位置 | 問題、影響、嘗試與限制 | 恢復條件及下一步 |
 |---|---|---|---|---|
+| 2026-12-27 P1-S1 | 新增 `app/skills/research-writting/`（`SKILL.md` 與四份專題：`literature-synthesis.md`、`qualitative-studies.md`、`reporting-standards.md`、`submission-and-integrity.md`），移除兩個舊包及 `manifest.yaml`。刪除 `SYSTEM_PROMPT` 建議 `@writing-genres` 的句子。測試改名為 `test_research_writting.py`、`test_writing_skill_tools.py`，更新協定 fixture 的 UTF-16 位置、README 與 `for_agents/system-map.md`。檢查：本步指令所列各檔（用新檔名）、`poetry build`、`npm test`、完整 pytest | 本步指令全過，`npm test` 301 過，完整 pytest 1849 過、1 失敗（見右欄）。wheel 與 sdist 只含新入口的五個檔案。字元數（Python `len`）：主文 13,564，全部 27,382。舊版一般載入時，學術 Skill 含固定附加為 12,247，兩包同用為 19,389，全部為 42,491。刪去重複的流程路由、雙份檢查表、建檔與轉檔指令、固定問題清單，必要保留的是各文體結構、誠信規則與來源連結。專題不再固定附加。能力表逐列人工核對：只有設計沒有結果時的論文、計畫書、摘要寫法，教材與除錯筆記的差別，海報與投影片的差別，章節論證、文獻綜整、質性研究、報告準則、投稿誠信，都找得到可操作的指引，質性研究明寫不套實驗框架 | 完整測試中 `test_session_persistence.py::test_prompt_is_durable_before_the_graph_starts` 失敗一次，訊息為 `finishedAt must not precede submittedAt`。兩個時間都來自 `_now_timestamp()` 的系統時鐘，表示執行當下 WSL 時鐘往回校正。單獨重跑三次都通過，屬既有行為，不在本計劃範圍。仍出現舊名的地方：README 的整合說明、`test_research_writting.py` 的舊對話與舊指令測例，以及歷史計劃與筆記。人工核對只看指引內容，沒有實際模型輸出 | 進入 [P1-S2](build/phase-1-writing.md) |
 
 沒有執行事件時表格保持空白。實際事件不得預填「通過」，亦不得貼入使用者正文、完整對話、金鑰或真實專案內容。遇到無法提交的情況，記明保留位置，續作先核對再提交。

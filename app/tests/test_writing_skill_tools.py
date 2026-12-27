@@ -1,4 +1,4 @@
-"""Regression tests for the academic-paper-writing skill's tool access."""
+"""Regression tests for the research-writting skill's tool access."""
 
 from pathlib import Path
 
@@ -75,7 +75,7 @@ def test_writing_keeps_same_tools_as_normal_mode(tmp_path):
     normal = resolve_tool_access(None, _all_tools(), mcp_families=MCP_FAMILIES)
 
     runtime = load_skill_runtime(
-        "academic-paper-writing",
+        "research-writting",
         config=_cfg(tmp_path),
         all_tools=_all_tools(),
         mcp_families=MCP_FAMILIES,
@@ -89,7 +89,7 @@ def test_writing_keeps_same_tools_as_normal_mode(tmp_path):
 
 def test_writing_activation_does_not_require_web_search(tmp_path):
     runtime = load_skill_runtime(
-        "academic-paper-writing",
+        "research-writting",
         config=_cfg(tmp_path),
         all_tools=[
             _rag_explore,
@@ -122,7 +122,7 @@ def test_academic_skill_writer_binding_matches_normal_mode(
             return Bound()
 
     runtime = load_skill_runtime(
-        "academic-paper-writing",
+        "research-writting",
         config=_cfg(tmp_path),
         all_tools=_all_tools()[:-1],  # local base tools only
     )

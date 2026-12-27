@@ -1339,8 +1339,8 @@ def test_fixture_inline_skills_abstract_uses_real_catalog_and_unsaved_selection(
 
     async def run():
         created = await service.dispatch("session.create", {"loadMcp": False})
-        assert {"academic-paper-writing", "citation"} <= set(created["loadedSkills"])
-        assert {"academic-paper-writing", "citation"} <= {
+        assert {"research-writting", "citation"} <= set(created["loadedSkills"])
+        assert {"research-writting", "citation"} <= {
             item["name"] for item in created["slashCommands"]
         }
         load = service.session.skill_runtime_for
@@ -1361,7 +1361,7 @@ def test_fixture_inline_skills_abstract_uses_real_catalog_and_unsaved_selection(
             sourceText=source, editorRevision=2,
             rangeStartUtf16=start, rangeEndUtf16=end,
         )
-        prompt = "請先用 @academic-paper-writing，再用 @citation " + FIXTURE_SKILLS_ABSTRACT
+        prompt = "請先用 @research-writting，再用 @citation " + FIXTURE_SKILLS_ABSTRACT
         result = await service.dispatch("session.turn", {
             **_turn_params(prompt), "documentContext": context,
             "skillReferences": resolve_skill_references(prompt, service.session.loaded_skills),
@@ -1373,7 +1373,7 @@ def test_fixture_inline_skills_abstract_uses_real_catalog_and_unsaved_selection(
         assert "abstract status: retrieved" in result["text"]
         assert "abstract status: unavailable" in result["text"]
         assert "cannot prove the current claim" in result["text"]
-        assert "Skill: academic-paper-writing; skill_root:" in result["text"]
+        assert "Skill: research-writting; skill_root:" in result["text"]
         assert "Skill: citation; skill_root:" in result["text"]
         assert path.read_text() == "Old disk/RAG claim.\n"
         # Abstract-only discovery saved nothing to the project bibliography.
@@ -1381,10 +1381,11 @@ def test_fixture_inline_skills_abstract_uses_real_catalog_and_unsaved_selection(
         assert service.session.active_skill_runtime is None
 
     asyncio.run(run())
-    writing = next(runtime for runtime in loaded if runtime.name == "academic-paper-writing")
+    writing = next(runtime for runtime in loaded if runtime.name == "research-writting")
     citation = next(runtime for runtime in loaded if runtime.name == "citation")
-    assert "# Academic Paper Writing" in writing.instructions
-    assert writing.pinned_references
+    assert "# Research Writing" in writing.instructions
+    assert writing.pinned_references == {}
+    assert writing.read_skill_resource("references/literature-synthesis.md")
     assert "# Citation Skill" in citation.instructions
     assert writing.root != citation.root
     assert writing.root.is_dir() and citation.root.is_dir()

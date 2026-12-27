@@ -185,9 +185,9 @@ def test_grill_with_another_skill_and_frozen_references_stays_read_only(tmp_path
         service, model, path, context = await _grill_setup(tmp_path, monkeypatch)
         session = service.session
         original = path.read_bytes()
-        text = "先用 @academic-paper-writing 看結構，再 @grill 這段。\n\nReference passage:\n請檢查。"
+        text = "先用 @research-writting 看結構，再 @grill 這段。\n\nReference passage:\n請檢查。"
         references = resolve_skill_references(text, session.loaded_skills)
-        assert [reference["name"] for reference in references] == ["academic-paper-writing", "grill"]
+        assert [reference["name"] for reference in references] == ["research-writting", "grill"]
         project = service._project
         submitted = {
             "projectId": project["projectId"], "rootPath": project["rootPath"],

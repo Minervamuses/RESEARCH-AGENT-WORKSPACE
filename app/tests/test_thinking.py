@@ -352,7 +352,7 @@ def test_review_stop_message_sanitizes_internal_reviser_instruction():
             severity="blocker",
             needs_user_input=True,
             revision_instruction=(
-                "reviser 應回到 academic-paper-writing 技能的 Intake checklist"
+                "reviser 應回到 research-writting 技能的 Intake checklist"
             ),
         ),
         decision="block",

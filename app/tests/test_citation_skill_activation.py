@@ -182,7 +182,7 @@ def test_switching_to_another_skill_tears_down_citation_state(make_session):
     session.graph = make_astream_graph()
     answer = asyncio.run(session.turn(
         "draft this paper",
-        skill_name="academic-paper-writing",
+        skill_name="research-writting",
     ))
     assert answer == "ok"
     assert session.citation_policy.loaded_service is None
@@ -223,7 +223,7 @@ def test_failed_generic_slash_resolution_preserves_citation_state(
     registry = build_default_registry(session)
     context = SlashCommandContext(session=session, registry=registry)
 
-    for raw in ("/academic-paper-writing", "/missing prompt"):
+    for raw in ("/research-writting", "/missing prompt"):
         with pytest.raises(SlashCommandError):
             asyncio.run(execute_slash_command(parse_slash_command(raw), context))
         assert session.thinking_mode == "extended"
@@ -238,7 +238,7 @@ def test_non_citation_skills_unaffected_by_teardown_logic(make_session):
     session = make_session()
     answer = asyncio.run(session.turn(
         "draft this paper",
-        skill_name="academic-paper-writing",
+        skill_name="research-writting",
     ))
     assert answer == "ok"
     assert session.active_skill_runtime is None

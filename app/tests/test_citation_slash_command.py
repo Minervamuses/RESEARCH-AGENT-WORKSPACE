@@ -77,7 +77,7 @@ def test_citation_parser_leaves_legacy_active_state_for_turn_scope():
 
 
 @pytest.mark.parametrize("token", ["off", "NONE", "deactivate"])
-@pytest.mark.parametrize("active", [None, "citation", "academic-paper-writing"])
+@pytest.mark.parametrize("active", [None, "citation", "research-writting"])
 def test_legacy_off_returns_migration_hint_without_mutation(token, active):
     session = StubSession(active=active)
     previous = session.active_skill_runtime

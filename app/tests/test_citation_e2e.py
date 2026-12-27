@@ -553,7 +553,7 @@ def test_search_selection_save_journey_reads_tool_messages(
 
 @pytest.mark.parametrize(
     "active_skill",
-    [None, "academic-paper-writing"],
+    [None, "research-writting"],
     ids=["no-skill", "wrong-skill"],
 )
 def test_citation_workflow_denial_is_consumed_by_model(
