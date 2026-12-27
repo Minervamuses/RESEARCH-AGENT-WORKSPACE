@@ -147,6 +147,17 @@ export interface ToolSummaryDto {
   callId?: string;
 }
 
+/** One finding about the document, with the passage it rests on and the line that passage starts at. */
+export interface WritingFindingDto { text: string; evidence: string; line: number }
+
+export interface WritingAnalysisDto {
+  observations: WritingFindingDto[];
+  inferred: string[];
+  contradictions: WritingFindingDto[];
+  worthChecking: WritingFindingDto[];
+  cannotTell: WritingFindingDto[];
+}
+
 export interface TurnCompletedDto {
   sessionId: string;
   turnId: string;
@@ -161,6 +172,8 @@ export interface TurnCompletedDto {
   extensionAction?: "status" | "preview";
   /** What `writingAction.kind` "propose" handed over; absent when the model returned nothing usable. */
   writingProposal?: { stated: string[]; inferred: string[] };
+  /** The same for "analyze". */
+  writingAnalysis?: WritingAnalysisDto;
 }
 
 export type PermissionMode = "ask" | "bypass";
@@ -365,7 +378,7 @@ export interface SubmittedContext {
   /** The saved, enabled writing requirements of `documentContext`'s document; absent when none were sent. */
   writingSpec?: { path: string; version: string; text: string };
   /** The writing button that started the turn; `requirements` is the author's text for a trial. */
-  writingAction?: { kind: "propose" | "try"; requirements?: string };
+  writingAction?: { kind: "propose" | "try" | "analyze"; requirements?: string };
   references: Reference[];
 }
 
@@ -962,6 +975,9 @@ export function validateSubmittedContext(value: unknown): asserts value is Submi
   if (submitted.writingAction?.requirements !== undefined &&
       (submitted.writingAction.kind !== "try" || !submitted.writingAction.requirements.trim())) {
     invalid("only a trial brings requirements to try");
+  }
+  if (submitted.writingAction?.kind === "analyze" && submitted.documentContext === undefined) {
+    invalid("an analysis needs the open document");
   }
   const seen = new Set<string>();
   for (const reference of submitted.references) {

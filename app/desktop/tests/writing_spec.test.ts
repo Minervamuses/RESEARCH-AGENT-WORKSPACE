@@ -300,7 +300,7 @@ test("the panel names its document and offers only what the saved state allows",
   const { WritingPanel } = await load<typeof import("../src/components/WritingPanel.tsx")>("/src/components/WritingPanel.tsx");
   const store = createWritingStore(new Backend());
   const render = (change: Partial<WritingState>, disabled = false) => renderToStaticMarkup(createElement(WritingPanel, {
-    state: { ...INITIAL_WRITING_STATE, path: A, view: saved, ...change }, writing: store, disabled, onClose: () => {},
+    state: { ...INITIAL_WRITING_STATE, path: A, view: saved, ...change }, writing: store, disabled, analysis: () => {}, onClose: () => {},
   }));
   const labels = (html: string) => [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1]);
 
@@ -308,21 +308,21 @@ test("the panel names its document and offers only what the saved state allows",
   assert.match(inUse, /notes\.md/);
   assert.match(inUse, /每節先講結論🙂/);
   assert.match(inUse, /In use: sent with each new message/);
-  assert.deepEqual(labels(inUse), ["Close", "Remove", "Remove", "Edit", "Pause", "Clear"]);
-  assert.deepEqual(labels(render({ view: { ...saved, enabled: false } })), ["Close", "Remove", "Remove", "Edit", "Resume", "Clear"]);
+  assert.deepEqual(labels(inUse), ["Close", "Remove", "Remove", "Edit", "Pause", "Clear", "Analyze again"]);
+  assert.deepEqual(labels(render({ view: { ...saved, enabled: false } })), ["Close", "Remove", "Remove", "Edit", "Resume", "Clear", "Analyze document"]);
   // Nothing saved: no reminder to fill anything in, only the entry.
   const empty = render({ view: none(A) });
-  assert.deepEqual(labels(empty), ["Close", "Write"]);
+  assert.deepEqual(labels(empty), ["Close", "Write", "Analyze document"]);
   assert.doesNotMatch(empty, /should|please|recommend|TBD/i);
   const changed = render({ view: { ...saved, status: "changed", issue: "Changed outside Writing." } });
-  assert.deepEqual(labels(changed), ["Close", "Remove", "Remove", "Edit", "Save this version", "Clear"]);
-  assert.deepEqual(labels(render({ view: { path: A, status: "damaged", text: null, enabled: null, version, issue: "Damaged." } })), ["Close", "Clear"]);
+  assert.deepEqual(labels(changed), ["Close", "Remove", "Remove", "Edit", "Save this version", "Clear", "Analyze document"]);
+  assert.deepEqual(labels(render({ view: { path: A, status: "damaged", text: null, enabled: null, version, issue: "Damaged." } })), ["Close", "Clear", "Analyze document"]);
   const unreadable = render({ view: null, readIssue: "The writing folder cannot be read." });
-  assert.deepEqual(labels(unreadable), ["Close", "Read again"]);
+  assert.deepEqual(labels(unreadable), ["Close", "Read again", "Analyze document"]);
   assert.match(unreadable, /cannot be read/);
 
   const draft = render({ draft: { text: "草稿", baseVersion: version } });
-  assert.deepEqual(labels(draft), ["Close", "Save", "Cancel"]);
+  assert.deepEqual(labels(draft), ["Close", "Save", "Cancel", "Analyze again"]);
   assert.match(draft, /<textarea[^>]*>草稿<\/textarea>/);
   assert.match(draft, /Unsaved changes are not sent/);
   assert.doesNotMatch(draft, /class="primary-button" disabled/);

@@ -1226,6 +1226,79 @@
       "errorCode": "PROTOCOL_INVALID"
     },
     {
+      "name": "session-turn-analyzes-the-document",
+      "valid": true,
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-000000000061",
+        "method": "session.turn",
+        "params": {
+          "text": "Analyze this document's writing.",
+          "turnId": "123e4567e89b42d3a456426614174000",
+          "retry": false,
+          "submittedContext": {
+            "projectId": "p1",
+            "rootPath": "/tmp/research",
+            "permissionMode": "ask",
+            "requestedThinkingMode": "normal",
+            "skillReferences": [],
+            "projectRules": {
+              "text": "",
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "documentContext": {
+              "rootPath": "/tmp/research",
+              "path": "/tmp/research/稿.md",
+              "editorRevision": 0,
+              "sourceText": "正文😀\n",
+              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+            },
+            "writingSpec": {
+              "path": "/tmp/research/稿.md",
+              "version": "1111111111111111111111111111111111111111111111111111111111111111",
+              "text": "每節先講結論🙂"
+            },
+            "writingAction": {
+              "kind": "analyze"
+            },
+            "references": []
+          }
+        }
+      }
+    },
+    {
+      "name": "session-turn-analysis-needs-a-document",
+      "valid": false,
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-000000000061",
+        "method": "session.turn",
+        "params": {
+          "text": "Analyze this document's writing.",
+          "turnId": "123e4567e89b42d3a456426614174000",
+          "retry": false,
+          "submittedContext": {
+            "projectId": "p1",
+            "rootPath": "/tmp/research",
+            "permissionMode": "ask",
+            "requestedThinkingMode": "normal",
+            "skillReferences": [],
+            "projectRules": {
+              "text": "",
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "writingAction": {
+              "kind": "analyze"
+            },
+            "references": []
+          }
+        }
+      },
+      "errorCode": "PROTOCOL_INVALID"
+    },
+    {
       "name": "document-get-writing",
       "valid": true,
       "message": {
@@ -3454,6 +3527,118 @@
               "stated": [
                 "讀者是大學部學生"
               ]
+            }
+          }
+        }
+      ],
+      "errorCode": "PROTOCOL_INVALID"
+    },
+    {
+      "name": "turn-completed-with-an-analysis",
+      "valid": true,
+      "messages": [
+        {
+          "protocolVersion": 1,
+          "messageType": "request",
+          "requestId": "00000000-0000-4000-8000-000000000062",
+          "method": "session.turn",
+          "params": {
+            "text": "/extensions",
+            "turnId": "00000000000040008000000000000062",
+            "retry": false
+          }
+        },
+        {
+          "protocolVersion": 1,
+          "messageType": "result",
+          "requestId": "00000000-0000-4000-8000-000000000062",
+          "ok": true,
+          "data": {
+            "sessionId": "session-1",
+            "turnId": "00000000000040008000000000000062",
+            "turnNumber": 1,
+            "state": "completed",
+            "accepted": true,
+            "persisted": true,
+            "text": "整理如下。",
+            "validationErrors": [],
+            "toolSummaries": [],
+            "responseKind": "answer",
+            "writingAnalysis": {
+              "observations": [
+                {
+                  "text": "先寫方法",
+                  "evidence": "本研究尚未進行使用者實驗🙂",
+                  "line": 7
+                }
+              ],
+              "inferred": [
+                "讀者可能是審查委員"
+              ],
+              "contradictions": [],
+              "worthChecking": [
+                {
+                  "text": "先寫方法",
+                  "evidence": "本研究尚未進行使用者實驗🙂",
+                  "line": 7
+                }
+              ],
+              "cannotTell": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "turn-completed-analysis-needs-evidence",
+      "valid": false,
+      "messages": [
+        {
+          "protocolVersion": 1,
+          "messageType": "request",
+          "requestId": "00000000-0000-4000-8000-000000000062",
+          "method": "session.turn",
+          "params": {
+            "text": "/extensions",
+            "turnId": "00000000000040008000000000000062",
+            "retry": false
+          }
+        },
+        {
+          "protocolVersion": 1,
+          "messageType": "result",
+          "requestId": "00000000-0000-4000-8000-000000000062",
+          "ok": true,
+          "data": {
+            "sessionId": "session-1",
+            "turnId": "00000000000040008000000000000062",
+            "turnNumber": 1,
+            "state": "completed",
+            "accepted": true,
+            "persisted": true,
+            "text": "整理如下。",
+            "validationErrors": [],
+            "toolSummaries": [],
+            "responseKind": "answer",
+            "writingAnalysis": {
+              "observations": [
+                {
+                  "text": "先寫方法",
+                  "line": 7
+                }
+              ],
+              "inferred": [
+                "讀者可能是審查委員"
+              ],
+              "contradictions": [],
+              "worthChecking": [
+                {
+                  "text": "先寫方法",
+                  "evidence": "本研究尚未進行使用者實驗🙂",
+                  "line": 7
+                }
+              ],
+              "cannotTell": []
             }
           }
         }

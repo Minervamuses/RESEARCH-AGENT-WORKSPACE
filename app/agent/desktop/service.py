@@ -42,7 +42,8 @@ from agent.desktop.turn_context import _TurnContextOps
 from agent.desktop.turn_ops import _TurnOps
 from agent.desktop.turn_ops import _TurnWork
 from agent.desktop.writing_actions import (
-    PROPOSE_REQUIREMENTS_DESCRIPTION, PROPOSE_REQUIREMENTS_TOOL, _WritingActionOps,
+    PROPOSE_REQUIREMENTS_DESCRIPTION, PROPOSE_REQUIREMENTS_TOOL, REPORT_ANALYSIS_DESCRIPTION,
+    REPORT_ANALYSIS_TOOL, _WritingActionOps,
 )
 from agent.desktop.conversation_ops import _ConversationOps
 from agent.desktop.project_ops import _ProjectOps
@@ -151,6 +152,12 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
             coroutine=self._desktop_propose_requirements,
             name=PROPOSE_REQUIREMENTS_TOOL,
             description=PROPOSE_REQUIREMENTS_DESCRIPTION,
+            metadata={"turn_only": True},
+        )
+        self._report_analysis_tool = StructuredTool.from_function(
+            coroutine=self._desktop_report_analysis,
+            name=REPORT_ANALYSIS_TOOL,
+            description=REPORT_ANALYSIS_DESCRIPTION,
             metadata={"turn_only": True},
         )
 

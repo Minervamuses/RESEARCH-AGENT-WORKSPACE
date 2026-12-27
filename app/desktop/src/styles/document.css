@@ -142,3 +142,5 @@
 .writing-proposal .writing-draft { margin-top: .6rem; }
 .writing-proposal .action-row { margin-top: .5rem; }
 .writing-proposal .action-row button { min-height: 2rem; padding: .3rem .65rem; }
+.writing-proposal h5 { margin: .5rem 0 .15rem; font-size: .8rem; }
+.writing-proposal blockquote { max-height: 6rem; overflow: auto; margin: .15rem 0 .35rem; padding-left: .6rem; border-left: 2px solid #d4d6d8; color: #4a4f55; font-size: .85rem; white-space: pre-wrap; }

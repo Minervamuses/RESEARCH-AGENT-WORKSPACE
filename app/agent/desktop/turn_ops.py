@@ -19,7 +19,7 @@ from agent.cli.slash_commands import (
 from agent.desktop.protocol import ProtocolError, success_result
 from agent.desktop.documents import DocumentError, names_author_range
 from agent.document_context import (
-    FROZEN_REFERENCES_HEADER, SNAPSHOT_HEADER, WRITING_SPEC_HEADER, WRITING_TRIAL_HEADER,
+    FROZEN_REFERENCES_HEADER, SNAPSHOT_HEADER, WRITING_COMPARISON_HEADER, WRITING_SPEC_HEADER, WRITING_TRIAL_HEADER,
 )
 from agent.ingest import LocalWorkScope, run_local_work
 from agent.session import ChatSession, READ_ONLY_DOCUMENT_SKILLS, TurnOptions
@@ -39,7 +39,8 @@ from agent.desktop.turn_context import (
     _model_reference_projection,
 )
 from agent.desktop.writing_actions import (
-    WRITING_ACTION_INSTRUCTIONS, WRITING_ACTION_TOOLS, WRITING_TRIAL_INSTRUCTIONS,
+    WRITING_ACTION_TOOLS, WRITING_COMPARISON_INSTRUCTIONS, WRITING_TRIAL_INSTRUCTIONS,
+    writing_action_instructions,
 )
 
 
@@ -83,6 +84,9 @@ class _TurnWork:
     # The writing button that started this turn, and what its tool handed over.
     writing_action: str | None = None
     writing_proposal: dict[str, list[str]] | None = None
+    # An analysis with saved requirements to hold the text against, and its result.
+    compares_requirements: bool = False
+    writing_analysis: dict[str, Any] | None = None
     finished: bool = False
     document_tasks: set[asyncio.Task] = field(default_factory=set)
     stopping: bool = False
@@ -129,7 +133,7 @@ class _TurnOps:
         text: str,
         validation_errors: list[str],
         tool_summaries: list[dict[str, str]],
-        writing_proposal: dict[str, list[str]] | None = None,
+        writing_results: dict[str, Any] | None = None,
     ) -> None:
         """Validate the complete terminal result shape before persistence."""
         candidate = {
@@ -143,7 +147,7 @@ class _TurnOps:
             "validationErrors": validation_errors,
             "toolSummaries": tool_summaries,
             "responseKind": "answer",
-            **({"writingProposal": writing_proposal} if writing_proposal is not None else {}),
+            **(writing_results or {}),
         }
         try:
             success_result(
@@ -169,8 +173,14 @@ class _TurnOps:
             text=text,
             validation_errors=self._validation_error_dtos(errors),
             tool_summaries=self._running_turn_summaries(),
-            writing_proposal=owner.writing_proposal if owner is not None else None,
+            writing_results=self._writing_results(owner) if owner is not None else None,
         )
+
+    @staticmethod
+    def _writing_results(owner: _TurnWork) -> dict[str, Any]:
+        """What the writing tools handed over, as fields of the turn's result."""
+        results = {"writingProposal": owner.writing_proposal, "writingAnalysis": owner.writing_analysis}
+        return {key: value for key, value in results.items() if value is not None}
 
     async def _session_turn(
         self, params: dict[str, Any], event_sink: EventSink | None
@@ -441,10 +451,15 @@ class _TurnOps:
                 for name in (*(reference["name"] for reference in references), turn_skill_name)
             )
             if submitted_context is not None and "writingSpec" in submitted_context:
+                owner.compares_requirements = owner.writing_action == "analyze"
+                header, instructions = (
+                    (WRITING_COMPARISON_HEADER, WRITING_COMPARISON_INSTRUCTIONS) if owner.compares_requirements
+                    else (WRITING_SPEC_HEADER, _WRITING_SPEC_INSTRUCTIONS)
+                )
                 turn_text += (
-                    f"\n\n{WRITING_SPEC_HEADER}\n"
+                    f"\n\n{header}\n"
                     + json.dumps(submitted_context["writingSpec"], ensure_ascii=False, sort_keys=True)
-                    + _WRITING_SPEC_INSTRUCTIONS
+                    + instructions
                 )
             if action is not None and "requirements" in action:
                 turn_text += (
@@ -505,7 +520,7 @@ class _TurnOps:
                 permission_mode=owner.permission_mode,
                 **({} if action is None else {
                     "read_only": True, "turn_tools": WRITING_ACTION_TOOLS[action["kind"]],
-                    "instructions": WRITING_ACTION_INSTRUCTIONS[action["kind"]],
+                    "instructions": writing_action_instructions(action["kind"], compares=owner.compares_requirements),
                 }),
             )
             if turn_skill_name is None:
@@ -549,7 +564,7 @@ class _TurnOps:
                 text=outcome.text,
                 validation_errors=validation_errors,
                 tool_summaries=tool_summaries,
-                writing_proposal=owner.writing_proposal,
+                writing_results=self._writing_results(owner),
             )
             return {
                 "sessionId": session.session_id,
@@ -562,7 +577,7 @@ class _TurnOps:
                 "validationErrors": validation_errors,
                 "toolSummaries": tool_summaries,
                 "responseKind": "answer",
-                **({"writingProposal": owner.writing_proposal} if owner.writing_proposal is not None else {}),
+                **self._writing_results(owner),
             }
 
     def _request_turn_stop(self, owner: _TurnWork) -> None:

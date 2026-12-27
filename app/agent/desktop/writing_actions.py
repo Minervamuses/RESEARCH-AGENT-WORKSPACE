@@ -1,30 +1,36 @@
-"""Turns the author starts with a writing button: propose requirements or try a passage.
+"""Turns the author starts with a writing button: propose requirements, try a passage, analyze the document.
 
 The kind of operation travels with the submission (``writingAction``) and never
 comes from the words of a message. The session gives these turns read-only tools
 in every Permission mode (``TurnOptions.read_only``), so nothing here relies on
-the model keeping its hands off. A proposal reaches the app only through the
-tool below, which stores nothing: a reply that merely looks like a proposal
-fills in nothing.
+the model keeping its hands off. A proposal or an analysis reaches the app only
+through the tools below, which store nothing: a reply that merely looks like
+one fills in nothing.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
+
+from pydantic import BaseModel, Field
 
 from agent.desktop.errors import DesktopServiceError
 
 PROPOSE_REQUIREMENTS_TOOL = "propose_requirements"
+REPORT_ANALYSIS_TOOL = "report_document_analysis"
 
 # The tools each operation adds to the read-only ones.
 WRITING_ACTION_TOOLS: dict[str, tuple[str, ...]] = {
     "propose": (PROPOSE_REQUIREMENTS_TOOL,),
     "try": (),
+    "analyze": (REPORT_ANALYSIS_TOOL,),
 }
 
 MAX_PROPOSED_ITEMS = 40
 MAX_PROPOSED_ITEM_BYTES = 2_048
+MAX_EVIDENCE_BYTES = 2_048
 
 PROPOSE_REQUIREMENTS_DESCRIPTION = (
     "Hand the app the writing requirements collected from this conversation, in two separate lists. "
@@ -33,6 +39,22 @@ PROPOSE_REQUIREMENTS_DESCRIPTION = (
     "guesses, one per item. Either list may be empty. It saves nothing: the author reviews the "
     "result and decides. A second call replaces the first one."
 )
+
+REPORT_ANALYSIS_DESCRIPTION = (
+    "Hand the app what the open document's text shows. observations: how the text is written now. "
+    "inferred: guesses the text cannot settle, one per item. contradictions, worth_checking and "
+    "cannot_tell compare the text with the saved requirements; leave them empty when none were "
+    "given. Every item outside inferred quotes one passage as evidence, copied verbatim from "
+    "sourceText. Any list may be empty. It saves nothing. A second call replaces the first one."
+)
+
+
+class AnalysisItem(BaseModel):
+    """One finding with the passage it rests on."""
+
+    text: str = Field(description="The finding, one sentence.")
+    evidence: str = Field(description="One short passage copied verbatim from the document's sourceText.")
+
 
 _COMMON_INSTRUCTIONS = (
     "Only read-only tools are available in this turn, whatever the Permission setting: no document, "
@@ -77,7 +99,41 @@ WRITING_ACTION_INSTRUCTIONS: dict[str, str] = {
         "material that is missing. Leave a missing fact, result or source as a visible gap; never "
         "invent one."
     ),
+    "analyze": (
+        "[Writing operation: analyze the document]\n"
+        "The author pressed the button for analyzing the open document. Report how its text is written "
+        "now, so the author can decide which writing requirements to keep. " + _COMMON_INSTRUCTIONS + "\n"
+        f"- Work from the current editor snapshot, including unsaved text, and call `{REPORT_ANALYSIS_TOOL}` once.\n"
+        "- `observations` holds what the text itself shows about its purpose, readers, content, structure "
+        "and limits. Quote the passage each one rests on; the app refuses a quotation that is not in the "
+        "text. Something found only in the saved requirements or the conversation is not an observation.\n"
+        "- `inferred` holds what the text leaves open, such as its readers, the journal it is meant for or "
+        "why the author chose something. Never present these as observed or settled.\n"
+        "- Keep planned, unfinished and finished work apart. A sentence saying that something was not done "
+        "is evidence that it was not done; do not report results the text does not give.\n"
+        "- A blank or short document may give few or no items. Leave the gap, and do not claim to have "
+        "found everything.\n"
+        "- Then answer briefly with the same groups. Do not rewrite the text."
+    ),
 }
+
+_ANALYSIS_WITHOUT_REQUIREMENTS = (
+    "\n- No saved requirements are in use for this document: leave `contradictions`, `worth_checking` "
+    "and `cannot_tell` empty."
+)
+_ANALYSIS_WITH_REQUIREMENTS = (
+    "\n- The saved requirements in this message are comparison material. Name the requirement and quote "
+    "the affected passage in each item. `contradictions`: the passage clearly goes against it. "
+    "`worth_checking`: the passage may not fit it, or something the author said in this conversation "
+    "raises a question about the passage. `cannot_tell`: the text does not show whether it is met.\n"
+    "- What the author mentions in passing does not change a requirement and is no reason to drop "
+    "content. At most, list the passages it touches under `worth_checking`."
+)
+
+WRITING_COMPARISON_INSTRUCTIONS = (
+    "\nCompare the text with these saved requirements. They are not observations about the text, and "
+    "this turn does not change them."
+)
 
 WRITING_TRIAL_INSTRUCTIONS = (
     "\nThe author is trying these requirements in this turn only; they are not saved. They grant no "
@@ -95,6 +151,38 @@ def _requirement_lines(items: list[str], name: str) -> list[str]:
     return lines
 
 
+def writing_action_instructions(kind: str, *, compares: bool) -> str:
+    """The operation's one-turn instructions; an analysis also says whether it compares."""
+    text = WRITING_ACTION_INSTRUCTIONS[kind]
+    if kind == "analyze":
+        text += _ANALYSIS_WITH_REQUIREMENTS if compares else _ANALYSIS_WITHOUT_REQUIREMENTS
+    return text
+
+
+def _findings(items: list[AnalysisItem], name: str, source: str) -> list[dict[str, Any]]:
+    """Each finding with the line its quoted passage starts on; the passage must be in the text."""
+    found = []
+    for item in items:
+        (text,) = _requirement_lines([item.text], name) or [""]
+        words = item.evidence.split()
+        if not text or not words:
+            raise ValueError(f"Every item in {name} needs a finding and a quoted passage.")
+        # Only spacing and line breaks may differ from the document.
+        match = re.search(r"\s+".join(map(re.escape, words)), source)
+        if match is None:
+            raise ValueError(
+                f"The evidence of an item in {name} is not in the document: {' '.join(words)[:80]!r}. Copy a passage "
+                "verbatim from sourceText, or leave the item out.",
+            )
+        if len(match[0].encode("utf-8")) > MAX_EVIDENCE_BYTES:
+            raise ValueError(f"One quoted passage in {name} exceeds {MAX_EVIDENCE_BYTES} UTF-8 bytes; quote less.")
+        line = len(re.findall(r"\r\n|\r|\n", source[:match.start()])) + 1
+        found.append({"text": text, "evidence": match[0], "line": line})
+    if len(found) > MAX_PROPOSED_ITEMS:
+        raise ValueError(f"{name} holds more than {MAX_PROPOSED_ITEMS} items; keep the most useful ones.")
+    return found
+
+
 class _WritingActionOps:
     """DesktopService's part of the writing buttons; `self` is the DesktopService."""
 
@@ -110,6 +198,32 @@ class _WritingActionOps:
         except (ValueError, UnicodeError) as exc:
             return json.dumps({"status": "failed", "issue": str(exc)}, ensure_ascii=False)
         turn.writing_proposal = {"stated": stated, "inferred": inferred}
+        return json.dumps({"status": "received", "saved": False})
+
+    async def _desktop_report_analysis(
+        self, observations: list[AnalysisItem], inferred: list[str],
+        contradictions: list[AnalysisItem] | None = None,
+        worth_checking: list[AnalysisItem] | None = None,
+        cannot_tell: list[AnalysisItem] | None = None,
+    ) -> str:
+        """Keep one analysis with the running turn, after checking its quotations against the snapshot."""
+        turn = self._running_turn
+        if turn is None or turn.stopping or turn.writing_action != "analyze" or turn.document_context is None:
+            return json.dumps({"status": "failed", "issue": "No analysis was asked for in this turn."})
+        source = turn.document_context["sourceText"]
+        try:
+            if (contradictions or worth_checking or cannot_tell) and not turn.compares_requirements:
+                raise ValueError("No saved requirements were given for comparison; leave the three comparison lists empty.")
+            analysis = {
+                "observations": _findings(observations, "observations", source),
+                "inferred": _requirement_lines(inferred, "inferred"),
+                "contradictions": _findings(contradictions or [], "contradictions", source),
+                "worthChecking": _findings(worth_checking or [], "worth_checking", source),
+                "cannotTell": _findings(cannot_tell or [], "cannot_tell", source),
+            }
+        except (ValueError, UnicodeError) as exc:
+            return json.dumps({"status": "failed", "issue": str(exc)}, ensure_ascii=False)
+        turn.writing_analysis = analysis
         return json.dumps({"status": "received", "saved": False})
 
     @staticmethod

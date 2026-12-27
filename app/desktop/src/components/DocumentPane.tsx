@@ -13,7 +13,11 @@ import type { WritingStore } from "../lib/writingStore.ts";
 import { WRITING_PANEL_ID, WritingPanel } from "./WritingPanel.tsx";
 
 /** The open document's writing requirements; the owner keeps `open` so other parts can show the panel. */
-export interface DocumentWriting { state: WritingState; store: WritingStore; open: boolean; disabled: boolean; onOpenChange: (open: boolean) => void }
+export interface DocumentWriting {
+  state: WritingState; store: WritingStore; open: boolean; disabled: boolean; onOpenChange: (open: boolean) => void;
+  /** Ask for an analysis of the open document, or null while that is not possible. */
+  onAnalyze: (() => void) | null;
+}
 
 function DocumentHeader({ path, dirty, busy, writing, writingToggleRef, openDisabled, saveDisabled, undoDisabled, onOpen, onSave, onUndo }: {
   path: string | null; dirty: boolean; busy: boolean;
@@ -104,7 +108,7 @@ export function DocumentPane({ document, dirty, busy, notice, header, writing, e
     <DocumentHeader path={document?.path ?? null} dirty={dirty} busy={busy} writing={writing} writingToggleRef={writingToggleRef} {...header} />
     {notice !== null && <p className="document-error" role="status">{notice}</p>}
     {writing !== null && writing.open && <WritingPanel state={writing.state} writing={writing.store} disabled={writing.disabled}
-      onClose={() => { writing.onOpenChange(false); writingToggleRef.current?.focus(); }} />}
+      analysis={writing.onAnalyze} onClose={() => { writing.onOpenChange(false); writingToggleRef.current?.focus(); }} />}
     <DocumentEditor value={document} onChange={editor.onChange} annotationControls={editor.annotationControls}
       onAddReference={editor.onAddReference} onSave={header.onSave} saveDisabled={busy} citationEntries={editor.citationEntries}
       onCursorLine={editor.onCursorLine} onViewport={editor.onViewport} onHandle={editor.onHandle} />

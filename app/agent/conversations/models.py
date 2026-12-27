@@ -22,7 +22,7 @@ MAX_CONVERSATION_FILES = 4_096
 MAX_INPUT_BYTES = 1024 * 1024
 MAX_WRITING_SPEC_BYTES = 32 * 1024
 # Turns the author starts with a writing button instead of a plain message.
-WRITING_ACTIONS = ("propose", "try")
+WRITING_ACTIONS = ("propose", "try", "analyze")
 MAX_TOOL_ACTIVITIES = 128
 MAX_IDENTIFIER_BYTES = 256
 MAX_TOOL_SUMMARY_BYTES = 64 * 1024
@@ -262,11 +262,13 @@ def _context_writing(value: object, document_path: str | None) -> None:
     _validate_text(spec["text"], "writingSpec.text", MAX_WRITING_SPEC_BYTES, nonblank=True)
 
 
-def _context_writing_action(value: object) -> None:
+def _context_writing_action(value: object, *, has_document: bool) -> None:
     """The writing button that started the turn; only a trial brings its own requirements."""
     action = _context_object(value, {"kind"}, {"requirements"})
     if action["kind"] not in WRITING_ACTIONS:
         _invalid("writingAction.kind is unknown")
+    if action["kind"] == "analyze" and not has_document:
+        _invalid("an analysis needs the open document")
     if "requirements" in action:
         if action["kind"] != "try":
             _invalid("only a trial brings requirements to try")
@@ -315,7 +317,7 @@ def validate_submitted_context(value: object) -> dict[str, Any] | None:
     if "writingSpec" in context:
         _context_writing(context["writingSpec"], context.get("documentContext", {}).get("path"))
     if "writingAction" in context:
-        _context_writing_action(context["writingAction"])
+        _context_writing_action(context["writingAction"], has_document="documentContext" in context)
     references = context["references"]
     if type(references) is not list:
         _invalid("references must be an array")

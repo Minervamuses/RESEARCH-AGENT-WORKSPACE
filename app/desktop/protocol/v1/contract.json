@@ -194,7 +194,7 @@
       "type": "object",
       "required": false,
       "items": {
-        "kind": {"type": "string", "required": true, "enum": ["propose", "try"]},
+        "kind": {"type": "string", "required": true, "enum": ["propose", "try", "analyze"]},
         "requirements": {"type": "string", "required": false, "maxBytes": 32768}
       }
     },
@@ -519,6 +519,53 @@
         "items": {
           "stated": {"type": "stringArray", "required": true, "maxItems": 40, "itemMaxBytes": 2048},
           "inferred": {"type": "stringArray", "required": true, "maxItems": 40, "itemMaxBytes": 2048}
+        }
+      },
+      "writingAnalysis": {
+        "type": "object",
+        "required": false,
+        "items": {
+          "observations": {
+            "type": "objectArray",
+            "required": true,
+            "maxItems": 40,
+            "items": {
+              "text": {"type": "string", "required": true, "maxBytes": 2048},
+              "evidence": {"type": "string", "required": true, "maxBytes": 2048},
+              "line": {"type": "integer", "required": true, "minimum": 1, "maximum": 4294967295}
+            }
+          },
+          "inferred": {"type": "stringArray", "required": true, "maxItems": 40, "itemMaxBytes": 2048},
+          "contradictions": {
+            "type": "objectArray",
+            "required": true,
+            "maxItems": 40,
+            "items": {
+              "text": {"type": "string", "required": true, "maxBytes": 2048},
+              "evidence": {"type": "string", "required": true, "maxBytes": 2048},
+              "line": {"type": "integer", "required": true, "minimum": 1, "maximum": 4294967295}
+            }
+          },
+          "worthChecking": {
+            "type": "objectArray",
+            "required": true,
+            "maxItems": 40,
+            "items": {
+              "text": {"type": "string", "required": true, "maxBytes": 2048},
+              "evidence": {"type": "string", "required": true, "maxBytes": 2048},
+              "line": {"type": "integer", "required": true, "minimum": 1, "maximum": 4294967295}
+            }
+          },
+          "cannotTell": {
+            "type": "objectArray",
+            "required": true,
+            "maxItems": 40,
+            "items": {
+              "text": {"type": "string", "required": true, "maxBytes": 2048},
+              "evidence": {"type": "string", "required": true, "maxBytes": 2048},
+              "line": {"type": "integer", "required": true, "minimum": 1, "maximum": 4294967295}
+            }
+          }
         }
       }
     },

@@ -178,7 +178,8 @@ import {
 import { canAddToWriting, writingForSubmission } from "./lib/writing.ts";
 import { createWritingStore } from "./lib/writingStore.ts";
 import {
-  WRITING_ACTION_TEXT, linesToAdd, proposalFromTurn, proposalHasEdits, trialAction, type WritingActionKind, type WritingProposal,
+  WRITING_ACTION_TEXT, linesToAdd, proposalFromTurn, proposalHasEdits, proposalUnusable, trialAction, type ProposalTarget,
+  type WritingActionKind, type WritingProposal,
 } from "./lib/writingProposal.ts";
 
 
@@ -1100,16 +1101,22 @@ export default function App() {
     document.getSelection()?.removeAllRanges();
   }, [chatSelection, writingStore]);
 
+  /** What is open right now, for deciding whether a proposal still fits it. */
+  const proposalTarget = useCallback((): ProposalTarget => ({
+    path: documentRef.current?.path ?? null, sourceText: documentRef.current?.sourceText ?? null,
+    specVersion: writingStore.getState().view?.version ?? null,
+  }), [writingStore]);
+
   /** Put the author's version of a proposal into the requirement draft of its document; the author saves it there. */
   const addProposalToWriting = useCallback(() => {
-    const path = documentRef.current?.path;
-    if (writingProposal === null || path === undefined || writingProposal.path !== path) return;
+    const { path } = proposalTarget();
+    if (writingProposal === null || path === null || proposalUnusable(writingProposal, proposalTarget()) !== null) return;
     const { draft, view } = writingStore.getState();
     const lines = linesToAdd(draft?.text ?? view?.text ?? "", writingProposal.text);
     if (lines !== "" && !writingStore.add(path, lines)) return;
     setWritingProposal({ ...writingProposal, keptText: writingProposal.text, open: false });
     setWritingOpen(true);
-  }, [writingProposal, writingStore]);
+  }, [proposalTarget, writingProposal, writingStore]);
 
   const stopTurn = useCallback(() => {
     const current = conversationRef.current;
@@ -1508,6 +1515,7 @@ export default function App() {
     } finally { finishWorkspaceOperation(owner); }
     turnOwnerRef.current = owner;
     frameOwnerRef.current = null;
+    const specVersion = submittedContext?.writingSpec?.version ?? writingStore.getState().view?.version ?? null;
     setPendingUserText(draft);
     setWorkspaceIssue(null);
     setWritingProposal((current) => current === null ? null : { ...current, open: false });
@@ -1539,8 +1547,7 @@ export default function App() {
         responseKind: answer.responseKind,
       }));
       setPendingUserText(null);
-      const proposal = proposalFromTurn(submittedContext, result);
-      if (proposal !== null) setWritingProposal(proposal);
+      setWritingProposal((current) => proposalFromTurn(submittedContext, result, specVersion, current) ?? current);
       commitApproval(clearApproval(approvalRef.current));
       if (result.extensionAction === "preview") {
         startExtensions(result.turnId);
@@ -1649,8 +1656,8 @@ export default function App() {
     if (selected === null || (kind === "propose" && proposalHasEdits(writingProposal) &&
         !window.confirm("A new proposal replaces the requirements you edited in the current one. Continue?"))) return;
     applyConversation({ type: "new-turn-requested", generation: generationRef.current, projectEpoch: projectEpochRef.current });
-    void sendTurn(kind === "try" ? trialAction(writingProposal, selected.sessionId, documentRef.current?.path ?? null) : { kind });
-  }, [applyConversation, sendTurn, writingProposal]);
+    void sendTurn(kind === "try" ? trialAction(writingProposal, selected.sessionId, proposalTarget()) : { kind });
+  }, [applyConversation, proposalTarget, sendTurn, writingProposal]);
 
   const previewExtensions = useCallback(() => {
     const flow = extensionFlow;
@@ -1919,6 +1926,7 @@ export default function App() {
   const chooserVisible = chooserOpen && state.snapshot?.lifecycle === "ready" && state.diagnostics !== null;
   const lifecycleBlocked = interaction.turnActive || documentBusy || pendingApproval !== null || workspaceBusy !== null;
   const lifecycleReady = state.snapshot?.lifecycle === "ready";
+  const writingActionsReady = renderConversation && conversation.selected !== null && lifecycleReady && idle && !writing.saving;
 
   const [sidebarViewState, setSidebarViewState] = useState<SidebarViewState>(INITIAL_SIDEBAR_VIEW_STATE);
   const {
@@ -2184,6 +2192,7 @@ export default function App() {
             writing={documentValue === null ? null : {
               state: writing, store: writingStore, open: writingOpen, onOpenChange: setWritingOpen,
               disabled: !lifecycleReady || !idle,
+              onAnalyze: writingActionsReady && !conversation.draft.trimStart().startsWith("/") ? () => startWritingAction("analyze") : null,
             }}
             editor={{
               onChange: updateDocument, annotationControls, citationEntries,
@@ -2262,7 +2271,10 @@ export default function App() {
               hasOlder={transcript?.hasOlder ?? false} issue={transcript?.issue ?? null}
               loadOlderDisabled={workspaceBusy !== null || interaction.turnActive} onLoadOlder={loadOlder}>
               {writingProposal !== null && writingProposal.sessionId === conversation.selected?.sessionId && <WritingProposalCard
-                proposal={writingProposal} path={documentValue?.path ?? null} disabled={!idle}
+                proposal={writingProposal} disabled={!idle}
+                unusable={proposalUnusable(writingProposal, {
+                  path: documentValue?.path ?? null, sourceText: documentValue?.sourceText ?? null, specVersion: writing.view?.version ?? null,
+                })}
                 canAdd={canAddToWriting(writing, documentValue?.path ?? null)}
                 onChange={setWritingProposal} onAdd={addProposalToWriting} onDiscard={() => setWritingProposal(null)} />}
             </Transcript>
@@ -2282,7 +2294,7 @@ export default function App() {
               turnHint={conversation.activeTurn === null || conversation.submittedContext?.requestedThinkingMode !== "extended" ? undefined
                 : conversation.submittedContext.writingAction !== undefined ? "Normal for this writing turn; Extended resumes afterward."
                   : conversation.submittedContext.documentContext !== undefined ? "Normal for this document turn; Extended resumes afterward." : undefined}
-              writingDisabled={conversation.selected === null || !lifecycleReady || !idle || writing.saving}
+              writingDisabled={!writingActionsReady}
               onWritingAction={startWritingAction}
               onRemoveReference={(referenceId) => applyConversation({ type: "reference-removed", generation: conversation.backendGeneration, projectEpoch: conversation.projectEpoch, referenceId })}
               skills={state.session?.loadedSkills ?? []}

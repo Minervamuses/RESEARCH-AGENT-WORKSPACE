@@ -8,11 +8,13 @@ import { canSaveDraft, draftIsStale, withoutWritingItem, writingItems, writingSe
 export const WRITING_PANEL_ID = "writing-panel";
 
 /** The open document's saved requirements: read, edit as a draft, pause and clear. Never touches the document text. */
-export function WritingPanel({ state, writing, disabled, onClose }: {
+export function WritingPanel({ state, writing, disabled, analysis, onClose }: {
   state: WritingState;
   writing: WritingStore;
   /** Another operation is running: nothing can be saved now, typing stays possible. */
   disabled: boolean;
+  /** Ask for an analysis of the text in the editor; null while no conversation can take it. */
+  analysis: (() => void) | null;
   onClose: () => void;
 }) {
   const { view, draft } = state;
@@ -86,6 +88,9 @@ export function WritingPanel({ state, writing, disabled, onClose }: {
       </>}
       {clearable && <button type="button" disabled={locked} onClick={onClear}>Clear</button>}
       {state.readIssue !== null && <button type="button" disabled={locked} onClick={() => void writing.refresh()}>Read again</button>}
+      <button type="button" disabled={locked || analysis === null} onClick={() => analysis?.()}
+        title="Send the text in the editor, with unsaved changes, for analysis. Text in the message box goes along as your note. Nothing is changed or saved.">
+        {view?.status === "saved" && view.enabled ? "Analyze again" : "Analyze document"}</button>
     </div>
   </section>;
 }
@@ -96,7 +101,8 @@ export function WritingSent({ submittedContext, localCommand }: { submittedConte
   const tried = localCommand ? undefined : submittedContext?.writingAction?.requirements;
   return <>
     {text === null ? <p className="writing-sent">Writing requirements: not sent</p>
-      : <details className="writing-sent"><summary>Writing requirements: sent</summary><pre>{text}</pre></details>}
+      : <details className="writing-sent"><summary>{submittedContext?.writingAction?.kind === "analyze"
+        ? "Writing requirements: sent for comparison" : "Writing requirements: sent"}</summary><pre>{text}</pre></details>}
     {tried !== undefined && <details className="writing-sent"><summary>Requirements tried in this turn, not saved</summary><pre>{tried}</pre></details>}
   </>;
 }
