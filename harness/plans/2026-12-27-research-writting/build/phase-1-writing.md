@@ -1,20 +1,31 @@
 # P1｜一個寫作入口，直接處理文字
 
-[目標 G1、G2](../GOALS.md) · [執行與提交規則](../PLANS.md) · [紀錄](../build-log.md)
+[目標 G1、G2、G7](../GOALS.md) · [執行與提交規則](../PLANS.md) · [紀錄](../build-log.md)
 
-**前提**　無。**交付**　可單獨使用的 `research-writting`、一般回合可取用的精簡寫作知識，以及局部修訂的回歸證據。本階段在完全沒有文件規格時也應成立。
+**前提**　無。**交付**　可單獨使用的 `research-writting`、一般回合可取用的精簡寫作知識與判斷指引，以及局部修訂的回歸證據。本階段在完全沒有文件規格時也應成立。判斷指引全文在本檔[附錄](#附錄判斷指引)。
 
 ## P1-S1　把兩份舊 Skill 重整為單一 `research-writting`
 
-**第一個動作**　在 repo 根目錄執行 `git grep -n -E 'academic-paper-writing|writing-genres' -- README.md app for_agents`。閱讀兩份舊 `SKILL.md`、學術 Skill 的 `manifest.yaml` 及五份專題資料。先按使用者真正要求的產出整理重複、矛盾與缺漏，再動筆。
+**第一個動作**　在 repo 根目錄執行 `git grep -n -E 'academic-paper-writing|writing-genres' -- README.md app for_agents`。舊名稱也出現在 `app/desktop/protocol/v1/fixtures.json` 和 `app/desktop/tests/inline_skills.test.ts`，不要只改 Python 端。閱讀兩份舊 `SKILL.md`、學術 Skill 的 `manifest.yaml` 及五份專題資料。先按使用者真正要求的產出整理重複、矛盾與缺漏，再動筆。
 
 **交付方式**
 
-- 在 `app/skills/research-writting/` 編寫一份統一的 `SKILL.md`。以作者這次要完成的文字為起點，依序處理可用材料、段落任務、表達方式、交付前核對。階段可省略，小修直接給修文。這是內容重整方法，無須把內部流程輸出給作者。
+- 在 `app/skills/research-writting/`（新增）編寫一份統一的 `SKILL.md`（新增）。以作者這次要完成的文字為起點，依序處理可用材料、段落任務、表達方式、交付前核對。階段可省略，小修直接給修文。這是內容重整方法，無須把內部流程輸出給作者。
 - 共通規則只寫一次。將不同文體需要的結構、證據與讀者差異放在相應寫作任務下。專題若需分檔，按單一問題重新編寫，保留有效來源及必要署名，主文可獨立完成一般任務。不保留舊流程路由、雙份清單或兩套規格。
-- 逐項核對下表。缺資料時保留缺口及適當措辭，不能捏造數據、引用鍵、審查意見或研究結果。原有 `[TODO: …]`、`[CITE: …]`、`[FIGURE: …]` 和書目鍵寫法仍可使用。輸出格式提示與實際建檔、編輯、匯出分開。
-- 在同一步替換舊內建目錄、名稱、系統提示、說明及依賴舊內容的測試。`/research-writting`、`@research-writting`、CLI、桌面目錄與套件內名稱一致。不要保留兩個舊包充當別名。舊對話照原樣顯示，原始文字、引用位置與歷史紀錄不可重寫。舊請求重試若指定已不存在的 Skill，沿用清楚的不可用提示，不默換其他 Skill。
+- 逐項核對能力表。缺資料時保留缺口及適當措辭，不能捏造數據、引用鍵、審查意見或研究結果。原有 `[TODO: …]`、`[CITE: …]`、`[FIGURE: …]` 和書目鍵寫法仍可使用。輸出格式提示與實際建檔、編輯、匯出分開。
+- 在同一步替換舊內建目錄、名稱、系統提示、說明及依賴舊內容的測試。`/research-writting`、`@research-writting`、CLI、桌面目錄與套件內名稱一致。`SYSTEM_PROMPT` 裡建議使用 `@writing-genres` 的句子先改成新名稱，避免指向不存在的 Skill，P1-S2 再移除整句。不要保留兩個舊包充當別名。舊對話照原樣顯示，原始文字、引用位置與歷史紀錄不可重寫。舊請求重試若指定已不存在的 Skill，沿用清楚的不可用提示，不默換其他 Skill。
 - 重讀 `app/agent/skills/metadata.py`、`runtime.py`、`app/agent/session.py` 的發現、載入、固定附加內容與長度檢查。不要提高上限來容納拼接。檢查重寫前後主文及正常載入字元數，於紀錄說明刪減與必要保留項。
+
+**整合時要換掉的舊行為**　路徑相對於 `app/skills/`，行號是 `201050a` 的位置。
+
+| 位置 | 舊行為 | 整合後 |
+|---|---|---|
+| `writing-genres/SKILL.md` 第 14–15、59、93 行 | 文體不清楚先問，篇幅不明就問 | 改用[附錄](#附錄判斷指引)的判斷指引 |
+| `academic-paper-writing/SKILL.md` 第 42、117 行 | 缺關鍵條件先問一組問題，要引用但沒給來源時先問 | 同上 |
+| `academic-paper-writing/references/literature-review.md` 第 51 行、`references/reporting-guidelines.md` 第 29 行 | 缺方法細節時反問作者 | 同上，缺口用標記呈現 |
+| `writing-genres/SKILL.md` 第 103–104 行 | 寫 Abstract 固定回報字數 | 作者要求才回報 |
+| `writing-genres/SKILL.md` 第 22–28 行 | 教模型用 bash 建檔 | 從寫作知識移除。P4 完成前，作者明確要求建檔時仍可用現有工具 |
+| `academic-paper-writing/SKILL.md` 第 95–101 行（修訂時查核補列） | 每次修訂都附問題清單和更動說明 | 小修改只給結果，和判斷指引第 2 點一致 |
 
 | 能力 | 人工核對題與合格結果 |
 |---|---|
@@ -23,20 +34,113 @@
 | Poster、投影片 | 分開測海報區塊與口頭報告順序。能分辨版面閱讀與逐頁講述，不強套論文章節。 |
 | 學術深度 | 逐一找回章節論證、文獻綜整、質性研究、研究報告準則、投稿與研究誠信的可操作指引。質性訪談稿不強制套用實驗研究框架。 |
 
-**驗收**　測目錄只含新入口、斜線和行內載入、中文與 emoji 的 UTF-16 引用、多 Skill 順序、下一回合解除選取，以及無 Web Search 時也能載入。以行為與資料完整性取代鎖死舊章節順序的斷言。手動檢查兩個舊包不在部署內容，讀者無須舊路徑即可完成表內任務。記下仍出現舊名的合理用途，例如歷史測例。
+**可觀察結果**　目錄只含新入口，斜線和行內載入都找得到它，讀者無須舊路徑即可完成能力表的任務。新 Skill 裡找不到先問文體、先問篇幅、固定回報字數或用 bash 建檔的指示。中文與 emoji 的 UTF-16 引用、多 Skill 順序、下一回合解除選取，以及無 Web Search 時的載入都和原本一致。兩個舊包不在部署內容。以行為與資料完整性取代鎖死舊章節順序的斷言。記下仍出現舊名的合理用途，例如歷史測例。
 
-**檢查入口**　在 `app/` 以 `poetry run pytest -q` 執行 `tests/test_writing_genres.py`、`tests/test_academic_skill_tools.py`（若重命名，改跑對應新檔）、`tests/test_inline_skills.py`、`tests/test_skill_adherence.py`、`tests/test_skills.py`、`tests/test_extension_packaging.py` 及新測試。執行 `poetry build` 查驗新建 wheel 與 sdist 的內容。在 `app/desktop/` 執行 `npm test`。完成紀錄並單獨提交 `[P1-S1]`。
+**測試位置**　更新 `app/tests/` 的 `test_writing_genres.py`、`test_academic_skill_tools.py`、`test_inline_skills.py`、`test_skill_adherence.py` 和其他出現舊名稱的測試，以及 `app/desktop/tests/inline_skills.test.ts`。若重命名前兩個檔案，指令改跑新檔名。README 的 `@writing-genres` 段落和 `for_agents/system-map.md` 的內建 Skill 清單同步更新。
+
+**檢查指令**
+
+```bash
+(cd app && poetry run pytest -q tests/test_writing_genres.py tests/test_academic_skill_tools.py tests/test_inline_skills.py tests/test_skill_adherence.py tests/test_skills.py tests/test_extension_packaging.py tests/test_grill_skill.py tests/test_citation_skill_activation.py tests/test_desktop_fixture.py tests/test_desktop_protocol_contract.py)
+(cd app && poetry build)
+(cd app/desktop && npm test)
+```
+
+`poetry build` 後查驗新建 wheel 與 sdist 的內容。完成紀錄並單獨提交 `[P1-S1]`。
 
 ## P1-S2　無須指定 Skill 也能直接寫作與局部修改
 
-**前提**　P1-S1 已驗收並提交。把既有每回合的短寫作規則接到新 Skill 的共用知識。建議讓內建主文中一段精簡、自足的指引作為單一來源，由現有提示組裝處讀取。手動選取時避免重複附加。共用指引須能實際引導寫作，例如明確告訴模型如何讓論文的主張符合證據，或如何把教材的示範接到學生要做的練習。只把舊提示中的 Skill 名稱換掉不算完成。一般回合不載入整包專題或操作指令，不能因同名外掛而自動執行外來內容。這個接點只提供知識，不判定何時主動產生規格。
+**前提**　P1-S1 已驗收並提交。
 
-核對 `session.py` 的提示與工具解析、`desktop/turn_context.py`、`desktop/document_ops.py` 及桌面的 `src/lib/documents.ts`。保留 `document_edit` 的版本、引用鍵、核准、套用與復原行為。若原路徑已能正確修改，補測即可。不得讓一段留言退化為全文替換。
+### 共用指引
+
+把既有每回合的短寫作規則接到新 Skill 的共用知識。建議讓內建主文中一段精簡、自足的指引作為單一來源，由現有提示組裝處讀取。手動選取時避免重複附加。共用指引須能實際引導寫作，例如明確告訴模型如何讓論文的主張符合證據，或如何把教材的示範接到學生要做的練習。只把舊提示中的 Skill 名稱換掉不算完成。一般回合不載入整包專題或操作指令，不能因同名外掛而自動執行外來內容。
+
+- 判斷何時直接做、何時開口，全部照[附錄](#附錄判斷指引)。可配合 `SYSTEM_PROMPT` 改寫成英文，意思不變。
+- 移除 `SYSTEM_PROMPT` 中建議使用 `@writing-genres`（P1-S1 後為 `@research-writting`）的整句。
+- 缺口標記沿用現有分工：文字、數據、步驟用 `[TODO: …]`，來源用 `[CITE: …]`，圖表用 `[FIGURE: …]`。BIME Word 匯出會刪掉 TODO，所以來源缺口不能改用 TODO。
+- 指引只影響這一次回覆，不建立規格、不另開回合，也不增加前置模型請求。
+
+| 作者說 | Agent 的反應 |
+|---|---|
+| 「這個概念能拿來教大學生嗎？」 | 說明適不適合、難在哪裡 |
+| 「我下週要拿這個跟老師討論」 | 只回應討論內容 |
+| 「整理成一頁給老師看」 | 直接寫 |
+| 「把這段講白一點」 | 只改這段，不附說明 |
+| 「幫我寫研究動機」 | 直接寫。只有文體假設影響內容時，才附一句 |
+| 「把實驗結果寫成一段」，沒有數據 | 只用已有資訊，缺的標 `[TODO: …]`。不寫帶有成效方向的句子 |
+| 「整份講義照新大綱重排」 | 照大綱重排。必須增刪基礎章節、又不知道學生程度時，先交出不受影響的部分，再問一題 |
+
+### 局部修改的寫入範圍
+
+現況見 [PLANS.md](../PLANS.md) 的查核基線。沒有選取、引用或行號時，`resolve_range()` 會把範圍設成全文，一段修文就可能取代整份稿。這一步要讓三個結果都成立：
+
+1. 有文件引用卻漏傳 `reference_id`：拒絕寫入，不退回全文。只有一個引用時也一樣。
+2. 沒有明確範圍：模型要附上被替換的原文。程式確認它在文件中只出現一次，才替換那一段。找不到或出現多次就不寫檔，改在對話給修文。
+3. 取代全文：作者明確要求全文修改時才可以，而且模型要明確標示這是全文修改。
+
+做法可以調整。建議替 `document_edit` 增加「被替換的原文」和「全文修改」兩個選填參數。作者有沒有給明確範圍，要在送出時就記下來，因為 `resolve_range()` 的回傳值分不出來，同一回合第一次存檔後工作範圍也會縮到剛改過的地方。`app/agent/desktop/turn_context.py` 裡「允許替換的範圍如上」的說明要跟著改，否則模型仍會看到全文範圍。程式只能確認模型有標示全文，作者是否真的要求全文，仍靠指引和 P6 的驗證。
+
+保留 `document_edit` 的版本、引用鍵、核准與套用行為，以及最近一次操作的復原。以選取、引用或行號指定範圍的既有路徑不變。
+
+### 驗收
 
 | 驗收輸入 | 必須觀察到 |
 |---|---|
-| 沒有開檔，省略 Skill 名稱，輸入「把『這個方法可能可以幫助我們減少錯誤』改短，保留『可能』」 | 實際送給模型的上下文已有精簡指引。無前置分類請求、必填問卷、規格建立或文件操作。 |
+| 沒有開檔，省略 Skill 名稱，輸入「把『這個方法可能可以幫助我們減少錯誤』改短，保留『可能』」 | 實際送給模型的上下文已有共用指引與判斷原則。無前置分類請求、必填問卷、規格建立、額外查詢或文件操作。 |
 | 同一篇有兩次相同句及 emoji，以選取留言指定第二處，要求改短 | 只有第二處變更。比較前後綴、換行及引用。拒絕、版本衝突、錯誤引用鍵時原稿保持原樣。 |
+| 有一個文件引用，模型漏傳 `reference_id` | 不寫檔，回報要指明引用，稿件逐位元不變。 |
+| 沒有選取，模型附上只出現一次的原文，接著在同一回合改第二處 | 兩次都只替換各自那一段，其餘文字不變。 |
+| 沒有選取，模型附上的原文找不到、出現兩次，或完全沒附 | 不寫檔。工具結果要求改在對話給修文。 |
+| 沒有選取，模型標示全文修改 | 走既有核准、版本和引用鍵檢查後才取代全文。沒標示就不能取代全文。 |
 | 手動指定新 Skill、下一回合未指定，再獨立測 `@grill` | 手動寫作不重複載入，普通回合回到原有工具集合。Grill 仍唯讀。沒有自動啟動 Citation、安裝器或其他 Skill。 |
 
-在 `app/` 加跑 `tests/test_tool_inventory.py`、`tests/test_tool_access_matrix.py`、`tests/test_grill_skill.py`、`tests/test_citation_skill_activation.py`、`tests/test_desktop_document_service.py`、`tests/test_desktop_citation_keys.py`。以替身模型記錄收到的提示、工具及請求次數，不把固定回覆當作模型能力證據。完成紀錄並單獨提交 `[P1-S2]`。
+成對輸入各送一次，用替身模型記錄收到的提示、工具及請求次數。
+
+| 成對輸入 | 替身能證明的事 |
+|---|---|
+| 「這能寫成教材嗎？」和「把這段改成教材」 | 兩者收到同一份指引，都沒有前置分類或額外回合。 |
+| 「這次刪掉例子」和「以後例子都放附錄」 | 都不建立規格。前者的寫入受上面三個範圍保證約束。 |
+| 「這段短一點」和「整份縮到八頁」 | 替身對前者漏標範圍時不寫檔，對後者標示全文時才取代全文。 |
+
+小修改是否真的沒有附問題、提議或多餘查詢，取決於模型。固定回覆不能當作模型能力的證據，留待 P6-S2。
+
+**可觀察結果**　不加 Skill 也能得到寫作指引。任何一條漏標範圍的路徑都不會動到稿件。
+
+**測試位置**　`app/tests/test_writing_guidance.py`（新增）測共用指引、請求次數和成對輸入。`app/tests/test_desktop_documents.py` 和 `test_desktop_document_service.py` 補三個範圍保證與同回合連續修改。`test_writing_genres.py` 裡鎖住 `@writing-genres` 建議句的斷言同步改掉。
+
+**檢查指令**
+
+```bash
+(cd app && poetry run pytest -q tests/test_writing_guidance.py tests/test_writing_genres.py tests/test_tool_inventory.py tests/test_tool_access_matrix.py tests/test_grill_skill.py tests/test_citation_skill_activation.py tests/test_desktop_documents.py tests/test_desktop_document_service.py tests/test_desktop_citation_keys.py tests/test_document_edit_compaction.py tests/test_desktop_fixture.py)
+(cd app/desktop && npm test)
+```
+
+完成紀錄並單獨提交 `[P1-S2]`。
+
+## 附錄　判斷指引
+
+這是作者核准的全文。P1-S1 整合舊規則、P1-S2 寫共用指引時都以它為準，取代舊的追問規則。對照例不能當作 P6 的考題。
+
+```text
+判斷原則（依序）
+1. 作者在問問題、談想法，或說明之後要拿給誰：只回應內容。不主動提議起草、換形式或存規格。
+2. 作者要求小修改：直接給結果。不附問題、假設、字數或其他提議，也不為此查資料。
+3. 作者要求較大的寫作或修改：先看有沒有高代價的歧義，也就是猜錯會讓大部分成果作廢，或寫出不實主張。
+   - 有，而且材料裡查不到、作者一句話能答：先交出不受影響的部分，再問最上游的一題。
+   - 沒有：選最可能的解讀直接做。這個選擇會影響作者怎麼看結果時，最後用一句話說明。
+4. 指令很短又有歧義：先給短版本。
+5. 缺材料：先看這次的訊息、引用、目前文件和看得到的對話。確實還缺，才用唯讀工具查。仍然缺，就寫能寫的部分並標出缺口：文字、數據、步驟用 [TODO: …]，來源用 [CITE: …]，圖表用 [FIGURE: …]。標記不能代替保守的措辭。
+6. 作者正在比較寫法，沒指定要哪一種：用同一份材料寫兩個短版本，只差一個方向，不改正文。
+7. 「以後都要……」是長期要求，不是修改指令。沒有同時要求修改，就不動正文。作者採用後才算本稿規格。歷史對話中沒採用的提案不算。
+8. 不確定要改哪裡時，不猜寫入範圍，在對話給修文。
+
+一題的限制只管寫作上的澄清。作者要求的逐項審核、操作核准、確認修改目標和 Skill 衝突，照原規則處理。
+
+對照
+- 「這能寫成教材嗎？」回答可行性。「把這段改成教材」直接改。
+- 「我下週要跟老師討論這個」只回應內容。「整理成一頁給老師看」直接寫。
+- 「這次刪掉例子」只改這次。「以後例子都放附錄」不動正文，當作長期要求。
+- 「這段短一點」只縮這段。「整份縮到八頁」處理全文。
+- 「結果寫得肯定一點」但沒有數據：只寫證據撐得住的說法，並指出缺什麼。
+```

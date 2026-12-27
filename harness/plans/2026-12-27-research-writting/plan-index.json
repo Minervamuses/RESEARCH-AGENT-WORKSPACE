@@ -25,6 +25,18 @@
     {
       "id": "G6",
       "text": "建立並開啟新稿"
+    },
+    {
+      "id": "G7",
+      "text": "少問，假設看得到，局部修改不越界"
+    },
+    {
+      "id": "G8",
+      "text": "順手記下要求，按了才存"
+    },
+    {
+      "id": "G9",
+      "text": "用開源權重模型驗證判斷行為"
     }
   ],
   "phases": [
@@ -34,7 +46,8 @@
       "depends_on": [],
       "covers": [
         "G1",
-        "G2"
+        "G2",
+        "G7"
       ]
     },
     {
@@ -42,7 +55,8 @@
       "file": "build/phase-2-document.md",
       "depends_on": [],
       "covers": [
-        "G3"
+        "G3",
+        "G8"
       ]
     },
     {
@@ -65,6 +79,27 @@
       ],
       "covers": [
         "G6"
+      ]
+    },
+    {
+      "id": "P5",
+      "file": "build/phase-5-suggestion.md",
+      "depends_on": [
+        "P3"
+      ],
+      "covers": [
+        "G8"
+      ]
+    },
+    {
+      "id": "P6",
+      "file": "build/phase-6-validation.md",
+      "depends_on": [
+        "P4",
+        "P5"
+      ],
+      "covers": [
+        "G9"
       ]
     }
   ]
