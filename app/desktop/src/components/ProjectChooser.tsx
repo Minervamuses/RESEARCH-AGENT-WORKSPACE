@@ -49,7 +49,7 @@ export function ProjectChooser({
         <label><input type="radio" name="project-document-choice" checked={dirtyChoice === "discard"} onChange={() => onDirtyChoiceChange("discard")} /> Discard only after the project opens</label>
       </fieldset>}
       {hasDraft && <label><input type="checkbox" checked={discardDraft} disabled={busy}
-        onChange={(event) => onDiscardDraftChange(event.target.checked)} /> Discard the unsent draft and references only after the project opens</label>}
+        onChange={(event) => onDiscardDraftChange(event.target.checked)} /> Discard the unsent draft, references and unsaved writing requirements only after the project opens</label>}
       <div className="action-row"><button className="primary-button" type="button"
         disabled={busy || (hasDraft && !discardDraft) || candidateHistory.trim() === "" || (candidate.status === "needs_configuration" && candidateHistory !== candidate.historyDirectory)}
         onClick={() => onConfirm(candidate.status === "ready" ? "open" : "initialize")}>

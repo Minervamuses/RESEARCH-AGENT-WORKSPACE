@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import { useRef, type ComponentProps, type RefObject } from "react";
 
 import type { BibliographyEntryDto } from "../citations.ts";
 import type { DocumentContextDto } from "../protocol.ts";
@@ -8,9 +8,16 @@ import type { EditorOutlineHandle } from "../lib/outline/tracking.ts";
 import { CitationPanel } from "../CitationPanel.tsx";
 import { DocumentEditor } from "../DocumentEditor.tsx";
 import type { AnnotationControls } from "./Annotation.tsx";
+import type { WritingState } from "../lib/writing.ts";
+import type { WritingStore } from "../lib/writingStore.ts";
+import { WRITING_PANEL_ID, WritingPanel } from "./WritingPanel.tsx";
 
-function DocumentHeader({ path, dirty, busy, openDisabled, saveDisabled, undoDisabled, onOpen, onSave, onUndo }: {
+/** The open document's writing requirements; the owner keeps `open` so other parts can show the panel. */
+export interface DocumentWriting { state: WritingState; store: WritingStore; open: boolean; disabled: boolean; onOpenChange: (open: boolean) => void }
+
+function DocumentHeader({ path, dirty, busy, writing, writingToggleRef, openDisabled, saveDisabled, undoDisabled, onOpen, onSave, onUndo }: {
   path: string | null; dirty: boolean; busy: boolean;
+  writing: DocumentWriting | null; writingToggleRef: RefObject<HTMLButtonElement | null>;
   openDisabled: boolean; saveDisabled: boolean; undoDisabled: boolean;
   onOpen: () => void; onSave: () => void; onUndo: () => void;
 }) {
@@ -26,6 +33,9 @@ function DocumentHeader({ path, dirty, busy, openDisabled, saveDisabled, undoDis
     <span className="document-name" title={path ?? undefined}>{path?.split("/").at(-1) ?? "No source file"}</span>
     {dirty && <span className="document-dirty" role="status" aria-label="Unsaved changes" title="Unsaved changes">●</span>}
     {busy && <span className="document-busy" role="status">Working…</span>}
+    {writing !== null && <button ref={writingToggleRef} type="button" className="writing-toggle" aria-expanded={writing.open}
+      aria-controls={writing.open ? WRITING_PANEL_ID : undefined} onClick={() => writing.onOpenChange(!writing.open)}>
+      Writing{writing.state.draft !== null && " · unsaved"}</button>}
     <details className="document-menu" onKeyDown={(event) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -69,9 +79,11 @@ function DocumentConflictPanel({ conflict, document, busy, onResolve }: {
 }
 
 /** The source-document column: header menu, editor, citation panel and the version-conflict chooser. */
-export function DocumentPane({ document, dirty, busy, notice, header, editor, citation, conflict, onResolveConflict }: {
+export function DocumentPane({ document, dirty, busy, notice, header, writing, editor, citation, conflict, onResolveConflict }: {
   document: DocumentContextDto | null; dirty: boolean; busy: boolean; notice: string | null;
   header: { openDisabled: boolean; saveDisabled: boolean; undoDisabled: boolean; onOpen: () => void; onSave: () => void; onUndo: () => void };
+  /** `null` hides the entry (no document open). */
+  writing: DocumentWriting | null;
   /** `onChange` also receives snapshots from the citation panel. */
   editor: {
     onChange: (snapshot: DocumentContextDto) => void;
@@ -87,9 +99,12 @@ export function DocumentPane({ document, dirty, busy, notice, header, editor, ci
   conflict: DocumentConflict | null;
   onResolveConflict: (resolution: "keep" | "use" | "cancel") => void;
 }) {
+  const writingToggleRef = useRef<HTMLButtonElement>(null);
   return <section className="document-pane" aria-label="Source document workspace">
-    <DocumentHeader path={document?.path ?? null} dirty={dirty} busy={busy} {...header} />
+    <DocumentHeader path={document?.path ?? null} dirty={dirty} busy={busy} writing={writing} writingToggleRef={writingToggleRef} {...header} />
     {notice !== null && <p className="document-error" role="status">{notice}</p>}
+    {writing !== null && writing.open && <WritingPanel state={writing.state} writing={writing.store} disabled={writing.disabled}
+      onClose={() => { writing.onOpenChange(false); writingToggleRef.current?.focus(); }} />}
     <DocumentEditor value={document} onChange={editor.onChange} annotationControls={editor.annotationControls}
       onAddReference={editor.onAddReference} onSave={header.onSave} saveDisabled={busy} citationEntries={editor.citationEntries}
       onCursorLine={editor.onCursorLine} onViewport={editor.onViewport} onHandle={editor.onHandle} />

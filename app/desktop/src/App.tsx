@@ -5,6 +5,7 @@ import {
   useReducer,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
 } from "react";
 
@@ -173,6 +174,7 @@ import {
   type TranscriptView,
 } from "./lib/transcript.ts";
 import { writingForSubmission } from "./lib/writing.ts";
+import { createWritingStore } from "./lib/writingStore.ts";
 
 
 function shutdownSummary(snapshot: BackendSnapshot | null): string | null {
@@ -266,6 +268,14 @@ export default function App() {
     documentRef.current = value;
     setDocumentValue(value);
   }, []);
+  // Requirements are read again when a turn ends: the agent's tools can change files.
+  const [writingStore] = useState(() => createWritingStore(api));
+  const writing = useSyncExternalStore(writingStore.subscribe, writingStore.getState);
+  const writingPath = documentValue?.path ?? null;
+  const writingReady = project !== null && state.snapshot?.lifecycle === "ready" &&
+    bindingGenerationRef.current === state.snapshot.generation && !conversationInteractionState(conversation).turnActive;
+  useEffect(() => { writingStore.follow(writingPath, writingReady); }, [writingStore, writingPath, writingReady]);
+  const [writingOpen, setWritingOpen] = useState(false);
   // Bumped after open, save, and applied operations so the citation panel re-checks.
   const [citationRefresh, setCitationRefresh] = useState(0);
   const [citationEntries, setCitationEntries] = useState<readonly BibliographyEntryDto[]>([]);
@@ -464,6 +474,8 @@ export default function App() {
       if (path === null || !ownsOperation(owner, documentOperationRef.current)) return;
       if (documentRef.current !== null && documentRef.current.sourceText !== documentBaselineRef.current?.sourceText &&
           !window.confirm("Discard unsaved document changes and open another file?")) return;
+      if (writingStore.getState().draft !== null && path !== documentRef.current?.path &&
+          !window.confirm("Discard unsaved writing requirements and open another file?")) return;
       const opened = await api.documentOpen({ path });
       if (!ownsOperation(owner, documentOperationRef.current)) return;
       const openedRoot = opened.rootPath;
@@ -841,8 +853,8 @@ export default function App() {
         setCandidate(null);
       }
       if (action !== "inspect") {
-        if ((conversationRef.current.draft.length > 0 || conversationRef.current.draftReferences.length > 0) && !discardDraft) {
-          setChooserIssue("Confirm discarding the unsent draft and references, or cancel to keep it.");
+        if ((conversationRef.current.draft.length > 0 || conversationRef.current.draftReferences.length > 0 || writingStore.getState().draft !== null) && !discardDraft) {
+          setChooserIssue("Confirm discarding the unsent draft, references and unsaved writing requirements, or cancel to keep them.");
           return;
         }
         if (documentRef.current !== null && documentRef.current.sourceText !== documentBaselineRef.current?.sourceText && dirtyChoice === "save") {
@@ -1400,7 +1412,7 @@ export default function App() {
     if (selected === null || selectedProject === null || session === null || draft.trim().length === 0 ||
         conversationRef.current.activeTurn !== null || conversationRef.current.stopRequest !== null || workspaceOperation.current !== null || inFlight.current ||
         documentBusyRef.current || approvalRef.current.pending !== null || bindingGenerationRef.current !== generationRef.current ||
-        selectedProject.projectId !== selected.projectId) return;
+        selectedProject.projectId !== selected.projectId || writingStore.getState().saving) return;
     const submission = nextTurnSubmission(conversationRef.current, newLogicalTurnId);
     if (submission.retry && !retrySettingsMatch(conversationRef.current.submittedContext, session.permissionMode, session.thinkingMode)) {
       setReferenceIssue("The saved turn uses different Permission or Thinking settings. Send a new turn with the current settings, or restore those settings explicitly before retrying.");
@@ -1426,7 +1438,7 @@ export default function App() {
         // Read at send time, so an outside change to the requirements is seen
         // here. Unreadable requirements never block writing.
         const writingSpec = background === undefined ? undefined
-          : writingForSubmission(await api.documentGetWriting({ path: background.path }).catch(() => null));
+          : writingForSubmission(await writingStore.refresh());
         if (!ownsOperation(owner, workspaceOperation.current)) return;
         submittedContext = {
           projectId: selected.projectId, rootPath: selectedProject.rootPath,
@@ -1854,7 +1866,7 @@ export default function App() {
 
   const retryDraftReady = composeTurnText(conversation.draft, conversation.annotations).trim().length > 0;
   const savedTurnFailed = conversation.failure !== null && !conversation.failure.cancelled && conversation.submittedContext !== null;
-  const hasDraft = conversation.draft.length > 0 || conversation.draftReferences.length > 0;
+  const hasDraft = conversation.draft.length > 0 || conversation.draftReferences.length > 0 || writing.draft !== null;
   const chooserVisible = chooserOpen && state.snapshot?.lifecycle === "ready" && state.diagnostics !== null;
   const lifecycleBlocked = interaction.turnActive || documentBusy || pendingApproval !== null || workspaceBusy !== null;
   const lifecycleReady = state.snapshot?.lifecycle === "ready";
@@ -2120,6 +2132,10 @@ export default function App() {
               onSave: () => void saveDocument(),
               onUndo: () => lastDocumentAction !== null && void applyDocumentOperation({ turnId: lastDocumentAction.turnId, undoOfCallId: lastDocumentAction.callId }),
             }}
+            writing={documentValue === null ? null : {
+              state: writing, store: writingStore, open: writingOpen, onOpenChange: setWritingOpen,
+              disabled: !lifecycleReady || !idle,
+            }}
             editor={{
               onChange: updateDocument, annotationControls, citationEntries,
               onAddReference: renderConversation && idle && !chooserOpen ? addDocumentReference : undefined,
@@ -2217,7 +2233,7 @@ export default function App() {
               commands={composerSlashCommands(state.session, conversation.selected, state.snapshot?.generation, slashCatalogOwner,
                 lifecycleReady && state.phase === "session-ready" && idle)}
               disabled={conversation.selected === null || interaction.turnActive || workspaceBusy !== null}
-              sendDisabled={interaction.sendDisabled || documentBusy || pendingApproval !== null || workspaceBusy !== null || (conversation.failure !== null && !conversation.failure.cancelled && !retryControlsMatch)}
+              sendDisabled={interaction.sendDisabled || documentBusy || writing.saving || pendingApproval !== null || workspaceBusy !== null || (conversation.failure !== null && !conversation.failure.cancelled && !retryControlsMatch)}
               onChange={(draft) => applyConversation({ type: "draft-changed", draft })}
               onSubmit={sendTurn}
             />

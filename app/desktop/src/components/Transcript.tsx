@@ -4,6 +4,7 @@ import type { TranscriptTurnDto } from "../protocol.ts";
 import type { LiveTurn, PendingConversationTurn, VisibleConversationTurn } from "../conversations.ts";
 import type { AnnotationControls } from "./Annotation.tsx";
 import { MessageBody, MessageCard, ReferenceCards, SafeContent } from "./messageParts.tsx";
+import { WritingSent } from "./WritingPanel.tsx";
 
 /**
  * A turn reaches the transcript in one of three ways, each with its own data and lifecycle:
@@ -54,6 +55,7 @@ export const RestoredTurn = memo(function RestoredTurn({ turn, projectId, sessio
       <MessageCard kind="user" label={`You · restored turn ${turn.turnNumber}${displayOnly ? " · display-only" : ""}`}>
         <MessageBody text={turn.userText} source={chatSource(source, "user")} annotationControls={annotationControls} />
         <ReferenceCards references={turn.submittedContext?.references ?? []} />
+        <WritingSent submittedContext={turn.submittedContext} localCommand={displayOnly} />
       </MessageCard>
       {turn.toolActivities.map((activity, index) => (
         <ToolActivity
@@ -85,6 +87,7 @@ function CompletedTurn({ turn, source, annotationControls }: { turn: LiveTurn; s
     <MessageCard kind="user" label="You">
       <MessageBody text={turn.userText} source={chatSource(source, "user")} annotationControls={annotationControls} />
       <ReferenceCards references={turn.submittedContext?.references ?? []} />
+      <WritingSent submittedContext={turn.submittedContext} localCommand={command} />
     </MessageCard>
     <MessageCard kind={command ? "system" : "assistant"} label={`${command ? "Local command output" : "Assistant"} · complete`}>
       <MessageBody text={turn.assistantText} source={command ? undefined : chatSource(source, "assistant")} annotationControls={annotationControls} />

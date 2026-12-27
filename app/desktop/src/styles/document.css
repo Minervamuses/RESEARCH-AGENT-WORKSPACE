@@ -10,7 +10,9 @@
 .document-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; }
 .document-dirty { color: #9b6a25; font-size: .65rem; }
 .document-busy { color: #66716d; font-size: .7rem; }
+.writing-toggle { flex: 0 0 auto; min-height: 1.8rem; margin-left: auto; padding: .2rem .6rem; font-size: .75rem; }
 .document-menu { position: relative; margin-left: auto; }
+.writing-toggle + .document-menu { margin-left: 0; }
 .document-menu > summary { padding: .3rem .55rem; border-radius: .35rem; cursor: pointer; list-style: none; }
 .document-menu > summary::-webkit-details-marker { display: none; }
 .document-menu-actions { position: absolute; top: 100%; right: 0; z-index: 60; display: grid; min-width: 13rem; padding: .3rem; background: #fff; border: 1px solid #d4d6d8; border-radius: .45rem; box-shadow: 0 .35rem 1rem #23272f22; }
@@ -70,6 +72,28 @@
 .annotation-popup p { margin: .45rem 0 0; color: #5c7066; font-size: .7rem; }
 .annotation-batch { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; font-size: .75rem; color: #466152; }
 .annotation-batch button { padding: .1rem .4rem; border: 1px solid #a9bdb4; border-radius: .35rem; color: #17533f; background: #f1f7f3; }
+/* Writing requirements of the open document, between the header and the editor. */
+.writing-panel { flex: 0 1 auto; min-height: 0; max-height: 45vh; overflow: auto; padding: .5rem .7rem .7rem; border-bottom: 1px solid #d4d6d8; background: #fbfbfa; font-size: .95rem; }
+.writing-summary { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; }
+.writing-summary h3 { font-size: 1rem; margin: 0; }
+.writing-document { min-width: 0; color: #4a4f55; overflow-wrap: anywhere; }
+.writing-close { margin-left: auto; min-height: 2rem; padding: .3rem .65rem; }
+.writing-status, .writing-note { margin: .3rem 0; color: #4a4f55; }
+.writing-panel .document-error { font-size: inherit; max-height: none; }
+.writing-panel .action-row { margin-top: .5rem; }
+.writing-panel .action-row button { min-height: 2rem; padding: .3rem .65rem; }
+.writing-items { margin: .4rem 0; padding-left: 1.1rem; }
+.writing-items li { margin-bottom: .25rem; overflow-wrap: anywhere; }
+.writing-items span { white-space: pre-wrap; }
+.writing-items button { margin-left: .5rem; }
+.writing-draft { display: grid; gap: .3rem; font-weight: 600; }
+.writing-draft textarea { box-sizing: border-box; width: 100%; min-height: 6rem; padding: .45rem; resize: vertical; font: inherit; font-weight: 400; line-height: 1.6; }
+.writing-stale { margin: .4rem 0; padding: .5rem .7rem; border-left: 3px solid #b38539; background: #fffaf0; }
+.writing-stale p { margin: 0 0 .3rem; }
+.writing-stale pre { max-height: 9rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.writing-sent { margin: .45rem 0 0; color: #57635d; font-size: .76rem; }
+.writing-sent summary { cursor: pointer; }
+.writing-sent pre { max-height: 12rem; overflow: auto; margin: .3rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Panel text is never below .9rem (G7). */
 .citation-panel { flex: 0 1 auto; min-height: 0; max-height: 40vh; overflow: auto; padding: .5rem .7rem; border-top: 1px solid #d4d6d8; background: #fbfbfa; font-size: .95rem; }
 .citation-panel select { font: inherit; }
