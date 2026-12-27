@@ -105,7 +105,7 @@
 - **Tests:** `app/tests/test_extension_packaging.py`, plus full `pytest`, `npm test`, `npm run build`, and `cargo test --locked`.
 - **Verify:** `conda run -n app poetry check` and all four suites ([verification](verification.md#commands)).
 - **Pitfalls:**
-  - Upgrading `langchain-openrouter` (`==0.2.6`) can break `bounded_sdk_client` client replacement (`ASM-034`).
+  - Upgrading `langchain-openrouter` (`==0.2.6`) or `langchain-google-genai` (`4.2.x`; 4.3+ also needs a newer `langchain-core`) can break the SDK client replacement (`ASM-034`).
 - **Worked example:** `2442b1d` (vendored `bime-word` + `python-docx`/`lxml`) and `979274d` (`build(deps): remove pybtex now that the BibTeX chain is gone`).
 
 ### PLAY-007 — Add a sidebar view or change its behavior

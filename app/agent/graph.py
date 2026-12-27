@@ -12,7 +12,7 @@ from agent.config import AgentConfig
 from agent.diagnostics import attach_incident, incident_reference
 from agent.document_context import compact_edit_results
 
-from agent.llm.openrouter import get_chat_model
+from agent.llm.factory import get_chat_model
 from agent.observability import (
     log_model_response,
     log_recovery_fallback,

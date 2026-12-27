@@ -27,7 +27,7 @@ External services:
 ollama pull bge-m3
 ```
 
-- `OPENROUTER_API_KEY` is required only for repo ingest folder tagging. It is not required for `search`, `explore`, `list_chunks`, or `get_context` after data has been ingested.
+- `GEMINI_API_KEY` is required only for repo ingest folder tagging (`OPENROUTER_API_KEY` instead when `tagger_model` is an OpenRouter id). It is not required for `search`, `explore`, `list_chunks`, or `get_context` after data has been ingested.
 
 The default store location is `<app project root>/store`. Set `KMS_STORE_DIR` to point rag at another store directory.
 
@@ -379,7 +379,7 @@ class RAGConfig:
     chunk_overlap: int = 100
     encoding_model: str = "o200k_base"
     embed_model: str = "bge-m3"
-    tagger_model: str = "z-ai/glm-5"
+    tagger_model: str = "gemini:gemini-4-neon"
 ```
 
 Fields:
@@ -389,7 +389,7 @@ Fields:
 - `chunk_overlap`: number of tokens repeated between adjacent chunks during ingest.
 - `encoding_model`: tiktoken encoding name used by the token chunker.
 - `embed_model`: Ollama embedding model name used for ingest and semantic search.
-- `tagger_model`: OpenRouter model name used by repo ingest folder tagging.
+- `tagger_model`: model used by repo ingest folder tagging. `gemini:<model>` calls the Gemini API; any other id is an OpenRouter model.
 
 Use subclassing for host-specific settings:
 
@@ -422,7 +422,7 @@ Errors propagate from the layer that raises them:
 
 - Chroma errors propagate from vector store reads/writes.
 - Ollama errors propagate when embeddings are requested and Ollama is offline, missing `bge-m3`, or otherwise unavailable.
-- OpenRouter errors propagate during repo ingest folder tagging when `OPENROUTER_API_KEY` or the configured model is invalid.
+- Gemini API or OpenRouter errors propagate during repo ingest folder tagging when the provider's API key or the configured model is invalid.
 - JSON/file errors propagate from the local store paths.
 - `get_context` raises `ValueError` when a document exists but the requested chunk id is absent.
 

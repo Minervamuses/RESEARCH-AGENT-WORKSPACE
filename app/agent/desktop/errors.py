@@ -19,6 +19,7 @@ logger = logging.getLogger("agent.desktop.service")
 # other exception-derived failure carries an incident reference to the log.
 _SELF_EXPLANATORY_FAILURE_CODES = frozenset({
     "BUSY_EXTENSION_OPERATION",
+    "GEMINI_NOT_CONFIGURED",
     "GRAPH_LIMIT_REACHED",
     "INVALID_PATH",
     "OPENROUTER_NOT_CONFIGURED",
@@ -105,6 +106,11 @@ class _ErrorMapping:
             return DesktopServiceError(
                 "OPENROUTER_NOT_CONFIGURED",
                 "OpenRouter is not configured.",
+            )
+        if self._exception_chain_contains(exc, "GEMINI_API_KEY is not set"):
+            return DesktopServiceError(
+                "GEMINI_NOT_CONFIGURED",
+                "The Gemini API key (GEMINI_API_KEY) is not configured.",
             )
         if method == "session.turn":
             status_code = self._exception_http_status(exc)
@@ -249,7 +255,9 @@ class _ErrorMapping:
     def _exception_chain_looks_provider_owned(exc: BaseException) -> bool:
         current: BaseException | None = exc
         seen: set[int] = set()
-        prefixes = ("httpx", "openai", "langchain_openrouter")
+        prefixes = (
+            "httpx", "openai", "langchain_openrouter", "google.genai", "langchain_google_genai",
+        )
         while current is not None and id(current) not in seen:
             seen.add(id(current))
             if type(current).__module__.startswith(prefixes):

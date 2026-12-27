@@ -52,7 +52,7 @@ python scripts/grill_eval.py --cases tests/fixtures/grill/cases.example.json --o
 python scripts/grill_eval.py --cases ~/grill-cases/real.json --out ~/grill-runs/2026-11-20 --live
 ```
 
-`--live` 會呼叫 `agent/config.py` 設定的 OpenRouter 模型，**會產生費用**。開跑前會印出案例數和最多的 `@grill` 回合數。每個案例最多跑 1 加作者回應數個回合，總數以 `--max-rounds`（預設 4）為上限。每個回合可能包含多次模型呼叫。MCP（web search）預設不載入；要讓模型查網路時，加上 `--mcp`。
+`--live` 會呼叫 `agent/config.py` 設定的主模型，**會產生費用**。開跑前會印出案例數和最多的 `@grill` 回合數。每個案例最多跑 1 加作者回應數個回合，總數以 `--max-rounds`（預設 4）為上限。每個回合可能包含多次模型呼叫。MCP（web search）預設不載入；要讓模型查網路時，加上 `--mcp`。
 
 兩個旗標都沒給時，腳本拒絕執行，不會建立任何模型。
 

@@ -125,7 +125,7 @@ def test_sync_provider_scope_awaits_native_async_cancellation_cleanup(monkeypatc
     from agent.llm.text import invoke_text_messages
     from langchain_core.messages import AIMessage
     from rag.embedder.ollama import OllamaEmbedder
-    from rag.llm import openrouter
+    from rag.llm import GeminiLLM, chat_completions
 
     async def run():
         entered = asyncio.Event()
@@ -160,8 +160,8 @@ def test_sync_provider_scope_awaits_native_async_cancellation_cleanup(monkeypatc
                     await asyncio.sleep(0)
                     transport_closed.set()
 
-            monkeypatch.setattr(openrouter, "AsyncOpenAI", Client)
-            wrapper = openrouter.OpenRouterLLM.__new__(openrouter.OpenRouterLLM)
+            monkeypatch.setattr(chat_completions, "AsyncOpenAI", Client)
+            wrapper = GeminiLLM.__new__(GeminiLLM)
             wrapper.model = "fixture"
             wrapper.client = SimpleNamespace(
                 api_key="fixture", max_retries=10, timeout="original timeout",

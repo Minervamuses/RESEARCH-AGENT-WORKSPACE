@@ -172,7 +172,7 @@ def no_real_model(monkeypatch):
         raise AssertionError("a real model client was requested")
 
     monkeypatch.setattr("agent.graph.get_chat_model", refuse)
-    monkeypatch.setattr("agent.llm.openrouter.get_chat_model", refuse)
+    monkeypatch.setattr("agent.llm.factory.get_chat_model", refuse)
     monkeypatch.setattr("agent.session.get_chat_model_for_role", refuse)
     return created
 

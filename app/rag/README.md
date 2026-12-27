@@ -24,7 +24,7 @@ External dependencies:
 ollama pull bge-m3
 ```
 
-- OpenRouter is optional for library reads, but repo ingest folder tagging needs `OPENROUTER_API_KEY`.
+- Library reads need no model API key. Repo ingest folder tagging calls `tagger_model`: `gemini:<model>` (the default) needs `GEMINI_API_KEY`; any other id is an OpenRouter model and needs `OPENROUTER_API_KEY`.
 
 ## Minimum Example
 

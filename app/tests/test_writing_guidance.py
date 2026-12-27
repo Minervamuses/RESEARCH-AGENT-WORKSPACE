@@ -233,6 +233,7 @@ def test_the_skill_keeps_its_guidance_when_the_system_prompt_does_not_carry_it(t
 
 
 def test_extended_proposers_do_not_repeat_the_guidance(tmp_path, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     monkeypatch.setattr("agent.tools.inventory.create_rag_tools", lambda _config: [])
     session = ChatSession(AgentConfig(persist_dir=str(tmp_path)))
     session.active_skill_runtime = load_skill_runtime(SKILL, config=session.config, all_tools=["read_file"])

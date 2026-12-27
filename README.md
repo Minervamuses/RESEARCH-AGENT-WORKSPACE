@@ -44,12 +44,14 @@ python app/vendor/bime-word/scripts/bime_word.py doctor
 
 更新版本時，把新的 zip 解壓到空目錄並在其中執行 `sha256sum -c manifest.sha256`，通過後整個取代 `app/vendor/bime-word/`，再到該目錄執行一次 `sha256sum -c manifest.sha256`。
 
-模型使用啟動 shell 繼承的 `OPENROUTER_API_KEY`，例如：
+主模型與知識庫資料夾標籤預設直接呼叫 Gemini API 的 `gemini-4-neon`，使用啟動 shell 繼承的 `GEMINI_API_KEY`，例如：
 
 ```bash
-export OPENROUTER_API_KEY='你的金鑰'
+export GEMINI_API_KEY='你的金鑰'
 python main.py
 ```
+
+Neon 沒有免費層，金鑰所屬的 Google 專案必須是付費層。程式只讀 `GEMINI_API_KEY`，不會改用 `GOOGLE_API_KEY`。模型名稱以 `gemini:` 開頭時走 Gemini API，其他名稱（例如 `google/gemini-3.8-flash`）走 OpenRouter，需要 `OPENROUTER_API_KEY`。Extended 思考模式的其他角色仍使用 OpenRouter；預設是 Normal，只有手動切換才會啟用 Extended。
 
 程式不會自動讀取 `.env`。模型設定在 [AgentConfig](app/agent/config.py)。知識庫語義檢索另需可連線的 Ollama 與 `bge-m3` 模型，可用 `ollama pull bge-m3` 準備；其餘 RAG 設定見 [RAG 文件](app/rag/README.md)。
 
@@ -75,7 +77,7 @@ python main.py
 ## 開啟專案、文件與對話
 
 1. 按 **Choose project folder…**，在 Windows 原生視窗選取 WSL 資料夾，例如 `\\wsl.localhost\Ubuntu-24.04\home\你的帳號\research`。
-2. 檢查畫面顯示的 Linux 專案路徑與 history directory。已有設定時按 **Open project**；首次設定時確認歷史位置，再按 **Initialize and open project**。專案的 `RESEARCH.md` 保存研究規則及對話歷史位置。**每次啟動程式後，首次成功開啟各專案會自動更新[研究進度](#研究進度)，有新對話內容時可能產生 OpenRouter 費用。**
+2. 檢查畫面顯示的 Linux 專案路徑與 history directory。已有設定時按 **Open project**；首次設定時確認歷史位置，再按 **Initialize and open project**。專案的 `RESEARCH.md` 保存研究規則及對話歷史位置。**每次啟動程式後，首次成功開啟各專案會自動更新[研究進度](#研究進度)，有新對話內容時可能產生模型費用。**
 3. 在文件區右上方選單選 **Open file**，選取目前專案內的 `.md`、`.markdown` 或 `.tex`。編輯後以 **Ctrl+S** 保存。Windows 選取路徑會對應到原本的 Linux 文件，開啟與保存使用同一份實體檔案。編輯器字體預設 16px；游標在編輯器中時，**Ctrl+=** 放大、**Ctrl+-**（減號）縮小（每次 1px，範圍 10–28px），**Ctrl+0** 恢復 16px。縮放後的大小會記住，重開程式仍沿用。
 4. 從側欄手動選取既有對話，或按 **New conversation** 建立新對話。
 
@@ -89,7 +91,7 @@ python main.py
 
 更新時會保留上次的結果，按鈕旁的進度條顯示整理批次。請等更新結束再開始新回合或切換專案。閒置時顯示上次寫入進度的時間。更新失敗時會保留原檔和讀取位置，可按 **Refresh** 重試。缺少最終回覆時，只略過並記錄該回合，同一對話的其他已完成回合仍會整理。原地重試成功後，下次更新會補讀該回合。
 
-自動更新與 **Refresh** 都會使用設定的 OpenRouter 模型。首次整理涵蓋該專案的所有既有對話，後續只處理各對話新完成的回合。長對話會分批送出，每批都可能產生費用。送出的資料包括使用者輸入、助理最終回覆、對話與回合識別資訊、標題、日期和已有的進度事項。必要時會回看同一對話的較早回合。工具輸出、中途訊息、摘要和其他專案文件不會另行送出。沒有新回合時不呼叫模型。請保留進度檔中的更新紀錄與檔尾資料，手動改動過的進度檔會停止更新以免覆寫。
+自動更新與 **Refresh** 都會使用設定的主模型。首次整理涵蓋該專案的所有既有對話，後續只處理各對話新完成的回合。長對話會分批送出，每批都可能產生費用。送出的資料包括使用者輸入、助理最終回覆、對話與回合識別資訊、標題、日期和已有的進度事項。必要時會回看同一對話的較早回合。工具輸出、中途訊息、摘要和其他專案文件不會另行送出。沒有新回合時不呼叫模型。請保留進度檔中的更新紀錄與檔尾資料，手動改動過的進度檔會停止更新以免覆寫。
 
 ### 側欄、可拖曳欄寬與編輯器輔助
 
@@ -182,7 +184,7 @@ agent 可在同一回合依留言依序修改目前文件的多個段落，後�
 
 - 詰問回合只讀不改：模型看得到整份文件，但 `document_edit` 不可用，不會出現編輯核准，缺的內容只在回覆中以 `[TODO: …]`、`[CITE: …]`、`[FIGURE: …]` 建議。改寫是通過後另外一步。
 - 段落留言裡的 `@grill` 作用於整個回合：主請求與所有引用都變唯讀。要改寫的請求請另外送出。
-- 「通過」只表示在目前材料與檢查範圍內沒找到具體問題，不保證正確。這套方法是第一版，**還沒有用真實模型和真實段落驗證效果**。評估方法與 `scripts/grill_eval.py` 的用法見 [app/skills/grill/README.md](app/skills/grill/README.md)；`--live` 會呼叫 OpenRouter 並產生費用。
+- 「通過」只表示在目前材料與檢查範圍內沒找到具體問題，不保證正確。這套方法是第一版，**還沒有用真實模型和真實段落驗證效果**。評估方法與 `scripts/grill_eval.py` 的用法見 [app/skills/grill/README.md](app/skills/grill/README.md)；`--live` 會呼叫設定的主模型並產生費用。
 
 **@research-writting：研究與學習寫作。** 寫論文、文獻回顧、計劃書、Abstract、教材、筆記、Poster、投影片、投稿信或審查意見回覆時，可以輸入 `@research-writting`（或 `/research-writting`）。它說明每種文件要讓讀者得到什麼、主張怎麼對上證據，以及交付前要核對的事。文獻綜整、質性研究、報告準則和投稿誠信各有一份補充資料，需要時才讀。
 

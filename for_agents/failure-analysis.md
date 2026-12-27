@@ -13,7 +13,7 @@
 | Protocol v1 pipe | Line >2 MiB, bad JSON, forbidden key | `_read_requests`, `validate_safe_data` | `PROTOCOL_INVALID`; redacts errors | Bounded error (`<= 320` chars) | `test_desktop_server.py`, `protocol::tests` | `INV-011`, `INV-017`, `ASM-030` |
 | Rust request wait | Non-turn RPC hangs without EOF | `unhandled` (no timer in `backend.rs`) | Blocks until `Restart` | Busy spinner until restart | `backend::tests::progressing_request_can_outlive_the_prior_absolute_deadline` | `ASM-019` |
 | Windows picker | Foreground denied or missing start dir | `WINDOWS_PICKER_SCRIPT`, `wslpath` | Taskbar fallback; `NATIVE_PICKER_FAILED` | Notice; drafts kept | `backend::tests::picker_takes_the_foreground_before_opening_the_dialog` | `ASM-026` |
-| OpenRouter HTTP | Missing key, 429, 5xx, or 600 s timeout | `bounded_sdk_client` (`<= 2` retries on 5xx) | Fails v3 turn + incident ID | `PROVIDER_*` + `Retry saved turn` | `test_openrouter_model.py` | `ASM-001`, `ASM-034` |
+| Gemini API / OpenRouter HTTP | Missing key, 429, 5xx, or 600 s timeout | `app/agent/llm/retry.py` (`<= 2` retries on 5xx) | Fails v3 turn + incident ID | `PROVIDER_*` + `Retry saved turn` | `test_gemini_model.py`, `test_openrouter_model.py` | `ASM-001`, `ASM-034` |
 | LangGraph reply | Blank reply, leaked markup, step limit | `graph.py::_agent_requests` | 2 empty retries, 1 repair, fallback | Safe recovery reply | `test_graph_skill_loader.py` | `INV-005` |
 | Stop & bash group | User `Stop` or unkillable bash group | `_session_stop`, `_retry_stop` | `interrupted`; `Retry Stop` reruns cleanup | `Turn stopped` or `StopFailureNotice` | `test_desktop_document_service.py` | `INV-027`, `ASM-031` |
 | Ask approval | 60 s expiry, Stop, or summary `> 8 KiB` | `_single_operation_approval`, `_operation_approval` | Denies fail-closed (`> 8 KiB` pre-dialog) | `APPROVAL_DENIED` | `test_project_permissions.py` (`> 8 KiB` `untested`) | `INV-018`, `FAIL-025` |
@@ -69,7 +69,7 @@
 
 ### ASM-001 - External APIs are reachable
 
-**Premise:** OpenRouter, Ollama (`bge-m3`), Crossref, DataCite, `doi.org`, arXiv, `proceedings.neurips.cc`, and Google are online (`app/agent/llm/openrouter.py`, `app/skills/citation/service.py`). **If false:** Feature fails with no offline fallback. **Detect:** `runtime.diagnostics`, `turn_trace`, incident IDs.
+**Premise:** The Gemini API, OpenRouter, Ollama (`bge-m3`), Crossref, DataCite, `doi.org`, arXiv, `proceedings.neurips.cc`, and Google are online (`app/agent/llm/factory.py`, `app/skills/citation/service.py`). **If false:** Feature fails with no offline fallback. **Detect:** `runtime.diagnostics`, `turn_trace`, incident IDs.
 
 ### ASM-002 - Unversioned RAG stores and embedding model stay compatible
 
@@ -89,7 +89,7 @@
 
 ### ASM-006 - Indexed filenames and first lines contain no secrets
 
-**Premise:** `app/rag/collect.py::collect_folders` previews are safe to send to OpenRouter (`z-ai/glm-5`). **If false:** Sensitive fragments leave the host. **Detect:** Audit folder before `/ingest`.
+**Premise:** `app/rag/collect.py::collect_folders` previews are safe to send to the Gemini API (`gemini-4-neon`). **If false:** Sensitive fragments leave the host. **Detect:** Audit folder before `/ingest`.
 
 ### ASM-010 - `tool_call_id`s are unique and completed tool effects need no rollback
 
@@ -165,9 +165,9 @@ Citation popup visibility is unverified. The [GUI record](../harness/plans/2026-
 
 **Premise:** Canonical `rootPath` stays fixed (`app/agent/desktop/project.py::inspect_project`). **If false:** `project_id` mismatch blocks open (`FAIL-026`). **Detect:** Ownership error on open.
 
-### ASM-034 - `langchain-openrouter==0.2.6` client replacement stays compatible
+### ASM-034 - Replacing the integrations' SDK clients stays compatible
 
-**Premise:** `model.client = bounded_sdk_client(...)` keeps governing timeouts/retries (`app/agent/llm/openrouter.py::get_openrouter_chat_model`). **If false:** 60-min SDK backoffs return. **Detect:** `app/tests/test_openrouter_model.py`.
+**Premise:** `model.client = bounded_sdk_client(...)` (`langchain-openrouter==0.2.6`) and `model.client = bounded_genai_client(...)` (`langchain-google-genai` 4.2.x) keep governing timeouts/retries. **If false:** 60-min OpenRouter SDK backoffs return, or the Google SDK re-sends timed-out requests. **Detect:** `app/tests/test_openrouter_model.py`, `app/tests/test_gemini_model.py`.
 
 ### ASM-035 - Models cite via `[@key]` / `\cite{key}` rather than prose author-year
 

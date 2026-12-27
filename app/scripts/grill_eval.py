@@ -6,7 +6,7 @@ Run from ``app/`` in the Conda ``app`` environment::
     python scripts/grill_eval.py --cases CASES.json --out OUT_DIR --live
 
 ``--dry-run`` uses a built-in offline stand-in model and checks only the
-pipeline. ``--live`` calls the configured OpenRouter model and costs money.
+pipeline. ``--live`` calls the configured main model and costs money.
 Without either flag the script refuses to run. See skills/grill/README.md.
 
 Each case goes through the same desktop path as the editor: a temporary
@@ -571,7 +571,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-rounds", type=int, default=4, help="most @grill turns per case (default 4)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="offline stand-in model; checks the pipeline only")
-    mode.add_argument("--live", action="store_true", help="call the configured OpenRouter model (costs money)")
+    mode.add_argument("--live", action="store_true", help="call the configured main model (costs money)")
     parser.add_argument("--mcp", action="store_true", help="with --live, also load MCP servers such as web search")
     return parser
 
@@ -586,7 +586,7 @@ def main(argv: list[str] | None = None, *, model_factory: ModelFactory | None = 
     if not args.live and not args.dry_run and model_factory is None:
         print(
             "grill_eval: refusing to run without a mode. No real model is created unless --live is "
-            "given (it calls OpenRouter and costs money). Use --dry-run to check the pipeline offline.",
+            "given (it calls the configured model and costs money). Use --dry-run to check the pipeline offline.",
             file=sys.stderr,
         )
         return 2
@@ -597,7 +597,7 @@ def main(argv: list[str] | None = None, *, model_factory: ModelFactory | None = 
     if args.live:
         factory = None
         print(f"grill_eval: LIVE run. {len(cases)} case(s), at most {rounds} @grill turn(s); each turn may make "
-              "several model calls. This calls OpenRouter and will cost money.")
+              "several model calls. This calls the configured model and will cost money.")
         print(f"grill_eval: MCP servers (web search) {'ENABLED' if args.mcp else 'disabled'}.")
     else:
         factory = model_factory or DryRunModel

@@ -22,7 +22,8 @@ class AgentConfig(RAGConfig):
     """Runtime settings for the agent graph, CLI, and local extensions."""
 
     # Core runtime
-    llm_model: str = "google/gemini-3.8-flash"  # Main chat model.
+    # Main chat model. "gemini:<model>" calls the Gemini API; any other id is an OpenRouter model.
+    llm_model: str = "gemini:gemini-4-neon"
     llm_max_tokens: int = 65_536  # Main response token cap.
     llm_max_retries: int = 2  # Retries after a transient 5xx/network failure; 0 disables.
     llm_request_timeout_ms: int = 600_000  # Per HTTP attempt (httpx phase timeout), not a total deadline.

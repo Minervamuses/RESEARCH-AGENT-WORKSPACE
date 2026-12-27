@@ -3,8 +3,11 @@
 import json
 
 from rag.config import RAGConfig
-from rag.llm.openrouter import OpenRouterLLM
+from rag.llm import get_llm
 from dataclasses import dataclass
+
+# Thinking tokens count toward the cap, so it leaves far more room than the answer needs.
+_MAX_TOKENS = 2_048
 
 @dataclass
 class FolderMeta:
@@ -42,7 +45,7 @@ class LLMTagger:
 
     def __init__(self, config: RAGConfig | None = None):
         self.config = config or RAGConfig()
-        self.llm = OpenRouterLLM(config=self.config)
+        self.llm = get_llm(self.config.tagger_model)
 
     def tag(self, folder_path: str, file_names: list[str], file_previews: dict[str, str]) -> FolderMeta:
         """Assign tags and summary to a folder via LLM."""
@@ -58,7 +61,7 @@ class LLMTagger:
             previews=previews,
         )
 
-        response = self.llm.invoke(prompt, max_tokens=200, temperature=0.0)
+        response = self.llm.invoke(prompt, max_tokens=_MAX_TOKENS, temperature=0.0)
 
         try:
             # Extract JSON object from response

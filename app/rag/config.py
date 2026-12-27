@@ -68,8 +68,9 @@ class RAGConfig:
     """Ollama embedding model name used for ingest and semantic search."""
 
     # LLM used by rag's own tagger
-    tagger_model: str = "z-ai/glm-5"
-    """OpenRouter model name used by repo ingest folder tagging."""
+    tagger_model: str = "gemini:gemini-4-neon"
+    """Model used by repo ingest folder tagging: ``gemini:<model>`` calls the
+    Gemini API; any other id is an OpenRouter model."""
 
     def __post_init__(self) -> None:
         validate_chunking(self.chunk_size, self.chunk_overlap)

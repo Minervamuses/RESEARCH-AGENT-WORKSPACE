@@ -34,6 +34,15 @@ def __getattr__(name: str):
         }
         return exports[name]
 
+    if name in {"GEMINI_MODEL_PREFIX", "get_gemini_api_key"}:
+        from rag.llm.gemini import GEMINI_MODEL_PREFIX, get_gemini_api_key
+
+        exports = {
+            "GEMINI_MODEL_PREFIX": GEMINI_MODEL_PREFIX,
+            "get_gemini_api_key": get_gemini_api_key,
+        }
+        return exports[name]
+
     if name in {"ChromaStore", "get_chroma_store"}:
         from rag.store.cache import get_chroma_store
         from rag.store.chroma_store import ChromaStore
@@ -47,6 +56,7 @@ def __getattr__(name: str):
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 __all__ = [
+    "GEMINI_MODEL_PREFIX",
     "OPENROUTER_BASE_URL",
     "ChromaStore",
     "ContextChunk",
@@ -60,6 +70,7 @@ __all__ = [
     "explore",
     "get_chroma_store",
     "get_context",
+    "get_gemini_api_key",
     "get_openrouter_api_key",
     "ingest_repo",
     "ingest_single",

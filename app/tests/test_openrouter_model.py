@@ -9,15 +9,14 @@ from langchain_core.messages import HumanMessage
 from openrouter.errors import OpenRouterError
 
 from agent.config import AgentConfig
-from agent.llm import openrouter
-from agent.llm.openrouter import get_chat_model, get_openrouter_chat_model
+from agent.llm import get_chat_model, get_openrouter_chat_model, openrouter, retry
 from agent.llm.text import invoke_text_messages
 
 
 def test_default_main_model_is_pinned(tmp_path):
     cfg = AgentConfig(persist_dir=str(tmp_path))
 
-    assert cfg.llm_model == "google/gemini-3.8-flash"
+    assert cfg.llm_model == "gemini:gemini-4-neon"
 
 
 def test_get_chat_model_uses_main_model_and_configured_token_limit(monkeypatch, tmp_path):
@@ -52,7 +51,7 @@ def test_get_chat_model_delegates_retries_to_client(monkeypatch, tmp_path):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     monkeypatch.setattr(openrouter, "ChatOpenRouter", FakeChatOpenRouter)
     monkeypatch.setattr(openrouter, "bounded_sdk_client", lambda _model, _config: None)
-    cfg = AgentConfig(persist_dir=str(tmp_path), llm_max_retries=7)
+    cfg = AgentConfig(persist_dir=str(tmp_path), llm_model="deepseek/deepseek-v4-pro", llm_max_retries=7)
 
     get_chat_model(cfg)
 
@@ -171,8 +170,8 @@ def _upstream_error(status: int = 503, **headers) -> httpx.Response:
 def offline_openrouter(monkeypatch, tmp_path):
     """Real factory, ChatOpenRouter and SDK over an httpx MockTransport."""
     clock = _VirtualClock()
-    monkeypatch.setattr(openrouter, "_sleep", clock.sleep)
-    monkeypatch.setattr(openrouter, "_async_sleep", clock.async_sleep)
+    monkeypatch.setattr(retry, "_sleep", clock.sleep)
+    monkeypatch.setattr(retry, "_async_sleep", clock.async_sleep)
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     requests: list[httpx.Request] = []
 
@@ -193,7 +192,7 @@ def offline_openrouter(monkeypatch, tmp_path):
 @pytest.mark.parametrize("path", ["async", "sync"])
 def test_persistent_503_stops_after_the_counted_retries(offline_openrouter, path, caplog):
     model = offline_openrouter.build(lambda _request, _count: _upstream_error())
-    with caplog.at_level("INFO", logger="agent.llm.openrouter"), pytest.raises(OpenRouterError) as failure:
+    with caplog.at_level("INFO", logger="agent.llm.retry"), pytest.raises(OpenRouterError) as failure:
         if path == "async":
             asyncio.run(model.ainvoke([HumanMessage(content="hi")]))
         else:

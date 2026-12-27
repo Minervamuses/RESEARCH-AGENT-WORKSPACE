@@ -120,7 +120,8 @@ def test_cli_and_desktop_sessions_send_the_writing_rules_every_turn(tmp_path, mo
         assert system.index(RULES_HEADING) < system.index("### RESEARCH.md rules")
 
 
-def test_old_conversations_keep_their_text_and_old_skill_retries_say_it_is_gone(tmp_path):
+def test_old_conversations_keep_their_text_and_old_skill_retries_say_it_is_gone(tmp_path, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     import json
     import uuid
 

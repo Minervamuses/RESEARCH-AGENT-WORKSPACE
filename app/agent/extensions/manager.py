@@ -49,7 +49,7 @@ from agent.extensions.registry import (
     load_registry,
     write_registry,
 )
-from agent.llm.openrouter import get_chat_model
+from agent.llm.factory import get_chat_model
 from agent.llm.text import invoke_text_messages
 
 _PRIVATE_NAME = "extension-management"
