@@ -62,6 +62,7 @@ from agent.skills import (
 )
 from agent.skills.citation.session_policy import CitationSessionPolicy
 from agent.skills.runtime import combine_skill_runtimes, render_tool_availability_block, resolve_skill_references
+from agent.skills.writing_guidance import shared_writing_guidance, without_repeated_guidance
 from agent.state import skill_runtime_to_agent_state
 from agent.tools.access import ToolAccessResolution, resolve_tool_access
 from agent.tools import inventory as tool_inventory
@@ -100,8 +101,12 @@ Local skills (user-selected, one turn at a time):
 - If the user asks what skills are available, discover the bundle names by listing `skills/` via `bash`.
 
 Writing rules (every turn):
-- When the user asks you to write or revise a document, first identify its genre (paper or thesis, teaching material, notes, proposal, abstract, poster, slides, or another) and follow that genre's conventions.
-- Never invent missing content, data or sources. Mark gaps as `[TODO: …]` for missing text or steps, `[CITE: …]` for a source still to be found, and `[FIGURE: …]` for a figure or table to be made.
+These rules shape only this turn's reply and text. They grant no tool, file or saving permission, and by themselves they never start a lookup, a skill or another turn.
+
+{shared_writing_guidance()}
+
+### Files and checks
+
 - The desktop editor can open and select-and-edit only `.md`, `.markdown` and `.tex` files. Before producing any other file type (for example `.docx`, `.pptx` or `.pdf`), tell the user it cannot be edited in the editor.
 - Checking whether an argument holds (`@grill`) and rewriting the text are separate steps: a check does not rewrite, and a rewrite comes after the check passes.
 
@@ -656,7 +661,9 @@ class ChatSession:
     def _build_active_skill_hint(self) -> SystemMessage | None:
         if self.active_skill_runtime is None:
             return None
-        content = self.active_skill_runtime.context_block()
+        content = without_repeated_guidance(
+            self.active_skill_runtime.context_block(), str(self.system_prompt_message.content),
+        )
         if self.active_skill_runtime.includes("skill-installer"):
             content += "\n\n[Installer request]\n" + json.dumps(
                 self._installer_context, ensure_ascii=False, default=str

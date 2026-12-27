@@ -191,9 +191,14 @@ class _ApprovalOps:
     async def _document_operation_approval(
         self, *, event_sink: EventSink | None, parent_request_id: str,
         turn_id: str, operation: str, context: dict[str, Any], permission_mode: str,
+        target_range: tuple[int, int] | None = None,
     ) -> tuple[bool, dict[str, Any]]:
-        range_start = context.get("rangeStartUtf16", 0)
-        range_end = context.get("rangeEndUtf16", utf16_length(context["sourceText"]))
+        # The consent names the range that will really change, which the editor's
+        # own snapshot does not know when the author gave no selection.
+        range_start, range_end = target_range or (
+            context.get("rangeStartUtf16", 0),
+            context.get("rangeEndUtf16", utf16_length(context["sourceText"])),
+        )
         source_start = utf16_to_index(context["sourceText"], range_start)
         source_end = utf16_to_index(context["sourceText"], range_end)
         first_line = len(re.findall(r"\r\n|\r|\n", context["sourceText"][:source_start])) + 1

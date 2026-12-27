@@ -6,7 +6,7 @@ import uuid
 
 from langchain_core.messages import AIMessage, ToolMessage
 
-from desktop_support import _DocumentModel, _setup, _Sink
+from desktop_support import _DocumentModel, _select_all, _setup, _Sink
 
 LIBRARY = [
     {"id": "ng2021journal", "type": "article-journal", "title": "A Journal Article",
@@ -83,11 +83,11 @@ def test_unknown_new_key_fails_without_a_candidate(tmp_path, monkeypatch):
         _write_library(tmp_path)
         before = path.read_bytes()
         model.replacement = "新段落 [@ng2021journal; @ghost2024made]。"
-        result, sink = await _turn(service, context)
+        result, sink = await _turn(service, _select_all(context))
         assert result["text"] == "Document operation: failed."
         payload = _tool_message(model, "document_edit")
         assert payload["unknownKeys"] == ["ghost2024made"]
-        assert "/citation" in payload["issue"]
+        assert "[CITE: …]" in payload["issue"] and "/citation" not in payload["issue"]
         assert not [e for e, _ in sink.events if e in {"document.proposed", "approval.required"}]
         assert path.read_bytes() == before
     asyncio.run(run())
@@ -98,7 +98,7 @@ def test_known_keys_produce_a_normal_candidate(tmp_path, monkeypatch):
         service, model, path, context = await _setup(tmp_path, monkeypatch)
         _write_library(tmp_path)
         model.replacement = "新段落 [@ng2021journal; @lab2019site]。\n"
-        result, sink = await _turn(service, context)
+        result, sink = await _turn(service, _select_all(context))
         assert result["text"] == "Document operation: saved."
         assert [e for e, _ in sink.events if e == "document.proposed"]
         assert path.read_text(encoding="utf-8") == "新段落 [@ng2021journal; @lab2019site]。\n"
@@ -112,7 +112,7 @@ def test_unknown_key_already_in_the_range_is_kept(tmp_path, monkeypatch):
         path.write_text("舊文 [@legacy1999old]。\n", encoding="utf-8")
         context = await service.dispatch("document.open", {"path": str(path)})
         model.replacement = "改寫後的舊文 [@legacy1999old; @ng2021journal]。\n"
-        result, _sink = await _turn(service, context)
+        result, _sink = await _turn(service, _select_all(context))
         assert result["text"] == "Document operation: saved."
         assert "@legacy1999old" in path.read_text(encoding="utf-8")
     asyncio.run(run())
@@ -222,10 +222,10 @@ def test_unreadable_bibliography_only_blocks_new_keys(tmp_path, monkeypatch):
         service, model, path, context = await _setup(tmp_path, monkeypatch)
         (tmp_path / "references.json").write_text("{broken", encoding="utf-8")
         model.replacement = "沒有引用的修改。\n"
-        result, _sink = await _turn(service, context)
+        result, _sink = await _turn(service, _select_all(context))
         assert result["text"] == "Document operation: saved."
         model.replacement = "加了引用 [@ng2021journal]。\n"
-        context = await service.dispatch("document.open", {"path": str(path)})
+        context = _select_all(await service.dispatch("document.open", {"path": str(path)}))
         sink = _Sink(service, context)
         params = {"text": "再改", "turnId": uuid.uuid4().hex, "retry": False, "documentContext": context}
         result = await service.dispatch("session.turn", params, event_sink=sink)

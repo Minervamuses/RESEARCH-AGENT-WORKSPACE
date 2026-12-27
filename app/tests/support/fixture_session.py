@@ -1071,9 +1071,13 @@ class FixtureSession:
                 if tool is None or not document_turn:
                     raise RuntimeError("fixture document seam requires an active editor snapshot")
                 replacement = original_input.removeprefix("[[fixture:document-replace]]").lstrip(" ")
+                document = (submitted_context or {}).get("documentContext")
                 raw_message = await tool.ainvoke({
                     "name": "document_edit", "id": "fixture-document-edit", "type": "tool_call",
-                    "args": {"replacement_text": replacement},
+                    "args": {"replacement_text": replacement, **(
+                        {"original_text": document["sourceText"], "whole_document": True}
+                        if document and "rangeStartUtf16" not in document else {}
+                    )},
                 })
                 raw_result = raw_message.content
                 payload = json.loads(raw_result)

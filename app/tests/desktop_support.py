@@ -345,6 +345,7 @@ class _DocumentModel:
         self.fail_after_save = False
         self.fail_before_answer = False
         self.reference_id = None
+        self.edit_args = {}
 
     def bind_tools(self, tools):
         self.bound_names.append(tuple(tool.name for tool in tools))
@@ -369,7 +370,10 @@ class _DocumentModel:
             return AIMessage(content="分析完成，沒有修改稿件。")
         return AIMessage(content="", tool_calls=[{
             "name": "document_edit", "id": "model-document-call",
-            "args": {"replacement_text": self.replacement, **({"reference_id": self.reference_id} if self.reference_id else {})}, "type": "tool_call",
+            "args": {
+                "replacement_text": self.replacement,
+                **({"reference_id": self.reference_id} if self.reference_id else {}), **self.edit_args,
+            }, "type": "tool_call",
         }])
 
 
@@ -407,6 +411,11 @@ class _Sink:
                 "turnId": data["turnId"], "approved": self.approve,
                 "documentContext": self.context,
             })))
+
+
+def _select_all(context):
+    """The snapshot as sent when the author selected the whole document."""
+    return {**context, "rangeStartUtf16": 0, "rangeEndUtf16": len(context["sourceText"].encode("utf-16-le")) // 2}
 
 
 async def _setup(tmp_path, monkeypatch):

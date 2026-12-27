@@ -28,6 +28,7 @@ from agent.llm.thinking import (
     resolve_fusion_proposer_models,
 )
 from agent.skills.runtime import render_tool_availability_block
+from agent.skills.writing_guidance import without_repeated_guidance
 from agent.turns.results import GraphTurnResult
 from agent.thinking.parsers import aparse_reviser_output
 from agent.thinking.review import (
@@ -233,7 +234,10 @@ class FusionOrchestrator:
         hints: list[SystemMessage] = []
         if session.active_skill_runtime is not None:
             hints.append(
-                SystemMessage(content=session.active_skill_runtime.context_block())
+                SystemMessage(content=without_repeated_guidance(
+                    session.active_skill_runtime.context_block(),
+                    str(base[0].content),
+                ))
             )
         hints.append(SystemMessage(content=availability_block))
         return [base[0], *hints, *base[1:]]

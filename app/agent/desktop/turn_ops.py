@@ -17,7 +17,7 @@ from agent.cli.slash_commands import (
     parse_slash_command,
 )
 from agent.desktop.protocol import ProtocolError, success_result
-from agent.desktop.documents import DocumentError
+from agent.desktop.documents import DocumentError, names_author_range
 from agent.document_context import FROZEN_REFERENCES_HEADER, SNAPSHOT_HEADER
 from agent.ingest import LocalWorkScope, run_local_work
 from agent.session import ChatSession, READ_ONLY_DOCUMENT_SKILLS, TurnOptions
@@ -25,7 +25,14 @@ from agent.skills.runtime import resolve_skill_references
 from agent.turns.safety import content_text
 from agent.desktop.errors import DesktopServiceError, EventSink
 from agent.desktop.extension_ops import _MAX_LOCAL_COMMAND_BYTES
-from agent.desktop.turn_context import _EDITABLE_REFERENCE_INSTRUCTIONS, _EDITABLE_SNAPSHOT_INSTRUCTIONS, _READ_ONLY_REFERENCE_INSTRUCTIONS, _READ_ONLY_SNAPSHOT_INSTRUCTIONS, _model_reference_projection
+from agent.desktop.turn_context import (
+    _EDITABLE_REFERENCE_INSTRUCTIONS,
+    _EDITABLE_SNAPSHOT_INSTRUCTIONS,
+    _EDITABLE_SNAPSHOT_WITHOUT_RANGE_INSTRUCTIONS,
+    _READ_ONLY_REFERENCE_INSTRUCTIONS,
+    _READ_ONLY_SNAPSHOT_INSTRUCTIONS,
+    _model_reference_projection,
+)
 
 
 _DESKTOP_KNOWLEDGE_COMMANDS = frozenset({"init", "ingest", "sync", "prune"})
@@ -58,6 +65,8 @@ class _TurnWork:
     loop: asyncio.AbstractEventLoop | None = None
     permission_mode: str = "ask"
     document_context: dict[str, Any] | None = None
+    # Whether the author gave document_context's range; fixed at submission.
+    author_range: bool = False
     references: list[dict[str, Any]] = field(default_factory=list)
     editor_path: str | None = None
     tool_names: dict[str, str] = field(default_factory=dict)
@@ -419,11 +428,22 @@ class _TurnOps:
                     params["documentContext"], original_text, require_available=submitted_context is None,
                 )
                 owner.document_context = document_context
+                owner.author_range = names_author_range(params["documentContext"], original_text)
                 owner.editor_path = document_context["path"]
+                shown_context, instructions = document_context, _EDITABLE_SNAPSHOT_INSTRUCTIONS
+                if read_only_turn:
+                    instructions = _READ_ONLY_SNAPSHOT_INSTRUCTIONS
+                elif not owner.author_range:
+                    # The whole-document fallback is not a range the author allowed.
+                    shown_context = {
+                        key: value for key, value in document_context.items()
+                        if key not in {"rangeStartUtf16", "rangeEndUtf16"}
+                    }
+                    instructions = _EDITABLE_SNAPSHOT_WITHOUT_RANGE_INSTRUCTIONS
                 turn_text += (
                     f"\n\n{SNAPSHOT_HEADER}\n"
-                    + json.dumps(document_context, ensure_ascii=False, sort_keys=True)
-                    + (_READ_ONLY_SNAPSHOT_INSTRUCTIONS if read_only_turn else _EDITABLE_SNAPSHOT_INSTRUCTIONS)
+                    + json.dumps(shown_context, ensure_ascii=False, sort_keys=True)
+                    + instructions
                 )
                 if len(turn_text.encode("utf-8")) > MAX_INPUT_BYTES:
                     raise DocumentError("The prompt plus document snapshot exceeds the existing 1 MiB turn limit; select a smaller document.")

@@ -269,6 +269,7 @@ def test_closed_document_keeps_only_the_last_submitted_snapshot(tmp_path, monkey
         assert measure_document_context(retried)["document_chars_history"] == 0
         # Turn 3: edit A into B and save.
         model.replacement = "B 版全文已存檔✅\n"
+        model.edit_args = {"original_text": version_a, "whole_document": True}
         sink = _Sink(service, opened)
         await service.dispatch("session.turn", {
             "text": "改寫全文", "turnId": uuid.uuid4().hex, "retry": False, "documentContext": opened,

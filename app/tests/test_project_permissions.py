@@ -216,7 +216,7 @@ def test_extension_apply_uses_explicit_apply_or_current_bypass_bindings(tmp_path
 
 
 def test_bypass_document_edit_still_reports_editor_and_disk_conflicts(tmp_path, monkeypatch):
-    from desktop_support import _setup, _Sink
+    from desktop_support import _select_all, _setup, _Sink
 
     async def run():
         service, _model, path, context = await _setup(tmp_path, monkeypatch)
@@ -224,7 +224,7 @@ def test_bypass_document_edit_still_reports_editor_and_disk_conflicts(tmp_path, 
         path.write_text("outside edit\n", encoding="utf-8")
         sink = _Sink(service, {**context, "editorRevision": 1, "sourceText": "editor edit\n"})
         result = await service.dispatch("session.turn", {
-            **_turn_params("改寫稿件"), "documentContext": context,
+            **_turn_params("改寫稿件"), "documentContext": _select_all(context),
         }, event_sink=sink)
         await asyncio.gather(*sink.tasks)
         assert result["text"] == "Document operation: conflict."

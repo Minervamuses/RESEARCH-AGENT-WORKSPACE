@@ -10,6 +10,8 @@ import pytest
 from agent.desktop.documents import (
     DocumentError,
     DocumentWorkspace,
+    EditRefused,
+    names_author_range,
     resolve_line_range,
     utf16_length,
     utf16_to_index,
@@ -284,3 +286,71 @@ def test_shorter_replacement_returns_valid_new_selection_for_save_and_undo(tmp_p
     assert documents.validate_snapshot(restored) == restored
     assert selected_text(restored) == source
     assert path.read_bytes() == source.encode()
+
+
+def bind(documents, snapshot, replacement="改", author_range=False, **kwargs):
+    """The document text one model edit would produce, or the refusal."""
+    base, text = documents.bind_edit(snapshot, replacement, author_range=author_range, **kwargs)
+    return documents.candidate_text(base, text)[1]
+
+
+def test_author_range_is_recorded_from_the_submission_not_from_the_fallback(tmp_path):
+    documents, _path, opened = workspace(tmp_path, "一\n二\n三\n")
+    assert not names_author_range(opened, "把這段改短")
+    assert names_author_range({**opened, "rangeStartUtf16": 0, "rangeEndUtf16": utf16_length(opened["sourceText"])}, "改短")
+    for prompt in ("把第 2 行改短", "change line2–3"):
+        assert names_author_range(opened, prompt)
+    assert "rangeStartUtf16" in documents.resolve_range(opened, "把這段改短")  # The fallback looks the same.
+
+
+def test_edit_without_a_range_replaces_only_the_one_quoted_passage(tmp_path):
+    source = "前😀文。\r\n\r\n目標\r\n段落😀。\r\n\r\n尾段 [@key]。\r\n"
+    documents, _path, opened = workspace(tmp_path, source)
+    # The model quotes LF; the document keeps CRLF. Prefix, suffix and citation stay byte for byte.
+    result = bind(documents, opened, "新\n段🚀。", original_text="目標\n段落😀。")
+    assert result == "前😀文。\r\n\r\n新\r\n段🚀。\r\n\r\n尾段 [@key]。\r\n"
+
+
+@pytest.mark.parametrize("original, issue", [
+    ("沒有這句", "does not occur"), ("相同句😀。", "more than once"), (None, "must quote"), ("  \n", "must quote"),
+    ("啊啊", "more than once"),  # Overlapping occurrences are ambiguous too.
+])
+def test_edit_without_a_range_is_refused_unless_the_passage_is_unique(tmp_path, original, issue):
+    documents, _path, opened = workspace(tmp_path, "相同句😀。\n\n相同句😀。\n啊啊啊\n")
+    for whole in (False, True):
+        with pytest.raises(EditRefused, match=issue) as refused:
+            bind(documents, opened, original_text=original, whole_document=whole)
+        assert "Give the revised text in the conversation" in str(refused.value)
+
+
+def test_replacing_everything_without_a_range_needs_the_whole_document_mark(tmp_path):
+    documents, _path, opened = workspace(tmp_path, "唯一的一段😀。\n")
+    for original in (opened["sourceText"], "唯一的一段😀。"):
+        with pytest.raises(EditRefused, match="not marked as a whole-document change"):
+            bind(documents, opened, original_text=original)
+    assert bind(documents, opened, "短。", original_text="唯一的一段😀。", whole_document=True) == "短。\n"
+    assert bind(documents, opened, "短。\n", original_text=opened["sourceText"], whole_document=True) == "短。\n"
+    with pytest.raises(EditRefused, match="only part of it"):
+        bind(documents, opened, original_text="唯一", whole_document=True)
+
+
+def test_an_empty_document_is_filled_only_as_a_whole_document_change(tmp_path):
+    documents, _path, opened = workspace(tmp_path, "\n")
+    with pytest.raises(EditRefused, match="empty"):
+        bind(documents, opened, "內文\n")
+    assert bind(documents, opened, "內文\n", whole_document=True) == "內文\n"
+
+
+def test_an_author_range_is_the_authorization_even_for_the_whole_document(tmp_path):
+    source = "相同句。\n相同句。\n"
+    documents, _path, opened = workspace(tmp_path, source)
+    whole = {**opened, "rangeStartUtf16": 0, "rangeEndUtf16": utf16_length(source)}
+    assert bind(documents, whole, "短。\n", author_range=True) == "短。\n"
+    second = {**opened, "rangeStartUtf16": 5, "rangeEndUtf16": 9}
+    assert bind(documents, second, "短。", author_range=True) == "相同句。\n短。\n"
+    # A quoted passage narrows the change; the candidate still covers the author's range.
+    assert bind(documents, second, "一", author_range=True, original_text="相同") == "相同句。\n一句。\n"
+    base, _text = documents.bind_edit(second, "一", author_range=True, original_text="相同")
+    assert (base["rangeStartUtf16"], base["rangeEndUtf16"]) == (5, 9)
+    with pytest.raises(EditRefused, match="inside the range"):
+        bind(documents, second, author_range=True, original_text="別處")

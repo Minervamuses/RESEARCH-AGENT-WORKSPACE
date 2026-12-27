@@ -15,9 +15,11 @@ from agent.desktop.errors import DesktopServiceError
 _SOURCE_TEXT_IDENTITY = ("rootPath", "path", "editorRevision", "diskFingerprint", "sourceText")
 
 
-# Explanations appended after the editor snapshot and frozen references. A
-# grill turn (READ_ONLY_DOCUMENT_SKILLS) gets read-only wording; document
-# history replay drops whichever text follows the JSON, so both forms are safe.
+# Explanations appended after the editor snapshot and frozen references. An
+# editable snapshot says whether the author gave a range (see
+# ``names_author_range``): only then is that range the authorization. A grill
+# turn (READ_ONLY_DOCUMENT_SKILLS) gets read-only wording. Document history
+# replay drops whichever text follows the JSON, so every form is safe.
 _CITATION_KEY_INSTRUCTIONS = (
     " Citations in this document are keys from the project bibliography: [@key] or "
     "[@a; @b] in Markdown, \\cite{key} in LaTeX. Find keys with bibliography_lookup; "
@@ -25,16 +27,44 @@ _CITATION_KEY_INSTRUCTIONS = (
 )
 
 
-_EDITABLE_SNAPSHOT_INSTRUCTIONS = (
-    "\nUse this exact editor snapshot, including unsaved text. Source lines start at 1; "
-    "the allowed replacement is the UTF-16 half-open range shown above. "
-    "For analysis, answer without modifying the document. For an explicitly requested "
-    "edit, call document_edit with replacement_text for only that range; never use "
-    "bash or another tool to edit this document. The tool reports the actual saved, "
+_MISSING_SOURCE_INSTRUCTIONS = (
+    " When a claim needs a source that is missing, keep the gap visible as [CITE: …]."
+)
+
+
+_EDITABLE_SNAPSHOT_OPENING = (
+    "\nUse this exact editor snapshot, including unsaved text. Source lines start at 1. "
+    "For analysis, answer without modifying the document. "
+)
+
+
+_EDITABLE_SNAPSHOT_CLOSING = (
+    " Never use bash or another tool to edit this document. The tool reports the actual saved, "
     "conflict, failed, or cancelled result; only saved confirms a successful save."
     + _CITATION_KEY_INSTRUCTIONS
-    + " document_edit refuses keys that are not in the bibliography; when a claim needs a "
-    "source that is missing, say so and suggest saving it with /citation."
+    + " document_edit refuses keys that are not in the bibliography."
+    + _MISSING_SOURCE_INSTRUCTIONS
+)
+
+
+_EDITABLE_SNAPSHOT_INSTRUCTIONS = (
+    _EDITABLE_SNAPSHOT_OPENING
+    + "The author gave the UTF-16 half-open range shown above, and that range is what may be "
+    "replaced. For an explicitly requested edit, call document_edit with replacement_text for "
+    "that whole range."
+    + _EDITABLE_SNAPSHOT_CLOSING
+)
+
+
+_EDITABLE_SNAPSHOT_WITHOUT_RANGE_INSTRUCTIONS = (
+    _EDITABLE_SNAPSHOT_OPENING
+    + "The author gave no selection or source lines, so no range has been authorized. For an "
+    "explicitly requested edit, call document_edit with original_text copied verbatim from "
+    "sourceText, occurring there exactly once, and replacement_text for that passage only. "
+    "Replacing everything the document says also needs whole_document=true, and only when the "
+    "author asked to change the whole text or to change the document's only passage. If you "
+    "cannot tell which passage is meant, do not edit; give the revised text in your reply."
+    + _EDITABLE_SNAPSHOT_CLOSING
 )
 
 
@@ -46,7 +76,7 @@ _READ_ONLY_SNAPSHOT_INSTRUCTIONS = (
     "use bash or any other tool to modify this document; suggest missing content only inside "
     "your reply."
     + _CITATION_KEY_INSTRUCTIONS
-    + " When a claim needs a source that is missing, say so and suggest saving it with /citation."
+    + _MISSING_SOURCE_INSTRUCTIONS
 )
 
 

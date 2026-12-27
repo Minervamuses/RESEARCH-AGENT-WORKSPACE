@@ -119,9 +119,13 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
             coroutine=self._desktop_document_edit,
             name="document_edit",
             description=(
-                "Replace only the selected source range in the active desktop document. "
-                "Supply replacement_text for that range only. For a frozen document reference, "
-                "supply its reference_id. When the user's requests identify several references, "
+                "Replace one passage in the active desktop document. When the author selected a range "
+                "or named source lines, supply replacement_text for that whole range. For a frozen "
+                "document reference, always supply its reference_id. Without a range or reference, "
+                "also supply original_text: the passage to replace, copied verbatim and occurring "
+                "exactly once in the document. Set whole_document only when the author asked to change "
+                "the whole text or the document's only passage; original_text is then the complete text. "
+                "When the user's requests identify several references, "
                 "handle each requested edit in order with its own reference_id. Ask for clarification "
                 "only when the target or requested change is unclear. Chat references are read-only. For analysis, answer without "
                 "calling this tool. The tool waits for the user's single-operation approval "

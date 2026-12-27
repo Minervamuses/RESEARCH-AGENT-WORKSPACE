@@ -25,8 +25,38 @@ _LINE_REFERENCE = re.compile(
 )
 
 
+_REPLY_INSTEAD = "Nothing was written. Give the revised text in the conversation instead of guessing where to write."
+
+
 class DocumentError(ValueError):
     """A document path, snapshot, or range cannot be used safely."""
+
+
+class EditRefused(DocumentError):
+    """A model edit does not say, safely enough, which text it replaces."""
+
+
+def names_author_range(snapshot: dict[str, Any], prompt: str) -> bool:
+    """Whether the author gave the range: a selection, or source lines in the request.
+
+    ``resolve_range`` falls back to the whole document and its result does not
+    show that, and a saved edit narrows the turn's working range. So this is
+    decided once, from the submission itself.
+    """
+    return "rangeStartUtf16" in snapshot or _LINE_REFERENCE.search(prompt) is not None
+
+
+def _single_occurrence(text: str, passage: str) -> tuple[int, int]:
+    """(index, occurrences capped at 2), counting overlapping occurrences."""
+    first = text.find(passage)
+    if first < 0:
+        return -1, 0
+    return first, 1 if text.find(passage, first + 1) < 0 else 2
+
+
+def _with_newlines_of(text: str, value: str) -> str:
+    newline = re.search(r"\r\n|\r|\n", text)
+    return value if newline is None else re.sub(r"\r\n|\r|\n", lambda _: newline[0], value)
 
 
 def _text(value: object, name: str) -> str:
@@ -202,6 +232,73 @@ class DocumentWorkspace:
                 raise DocumentError("source line reference is ambiguous")
             start, end = 0, utf16_length(validated["sourceText"])
         return {**validated, "rangeStartUtf16": start, "rangeEndUtf16": end}
+
+    def bind_edit(
+        self, snapshot: dict[str, Any], replacement_text: str, *, author_range: bool,
+        original_text: str | None = None, whole_document: bool = False,
+    ) -> tuple[dict[str, Any], str]:
+        """(snapshot with the exact range to replace, replacement) for one model edit.
+
+        A range the author gave is the authorization, also when it covers the
+        whole document. Without one the edit must quote the text it replaces,
+        that text must occur exactly once, and replacing everything the document
+        says must be marked as a whole-document change. Anything else is refused
+        before a candidate exists.
+        """
+        base = self.resolve_range(snapshot)
+        source = base["sourceText"]
+        original = _text(original_text or "", "originalText")
+        if author_range:
+            if not original.strip():
+                return base, replacement_text
+            # A quoted passage only narrows the change inside the author's range.
+            left = utf16_to_index(source, base["rangeStartUtf16"])
+            right = utf16_to_index(source, base["rangeEndUtf16"])
+            selected = source[left:right]
+            original = _with_newlines_of(source, original)
+            if original == selected:
+                return base, replacement_text
+            index, count = _single_occurrence(selected, original)
+            if count != 1:
+                raise EditRefused(
+                    "original_text must occur exactly once inside the range the author gave. "
+                    "Omit it to replace that whole range. Nothing was written."
+                )
+            return base, selected[:index] + replacement_text + selected[index + len(original):]
+        if not source.strip():
+            if not whole_document:
+                raise EditRefused(
+                    "The document is empty, so any text written becomes all of it. Set whole_document "
+                    "only when the author asked for text in this document. " + _REPLY_INSTEAD
+                )
+            return {**base, "rangeStartUtf16": 0, "rangeEndUtf16": utf16_length(source)}, replacement_text
+        if not original.strip():
+            raise EditRefused(
+                "The author gave no selection, reference or source lines, so the edit must quote the "
+                "passage it replaces in original_text. " + _REPLY_INSTEAD
+            )
+        original = _with_newlines_of(source, original)
+        index, count = _single_occurrence(source, original)
+        if count != 1:
+            found = "does not occur" if count == 0 else "occurs more than once"
+            raise EditRefused(f"original_text {found} in the current document. {_REPLY_INSTEAD}")
+        end = index + len(original)
+        covers_all = not (source[:index] + source[end:]).strip()
+        if covers_all and not whole_document:
+            raise EditRefused(
+                "This would replace the whole document but is not marked as a whole-document change. "
+                "Set whole_document only when the author asked to change the whole text, or to change "
+                "the document's only passage. " + _REPLY_INSTEAD
+            )
+        if whole_document and not covers_all:
+            raise EditRefused(
+                "whole_document needs the complete document text in original_text; this passage is only "
+                "part of it. Nothing was written."
+            )
+        return {
+            **base, "rangeStartUtf16": utf16_length(source[:index]),
+            "rangeEndUtf16": utf16_length(source[:end]),
+        }, replacement_text
 
     @staticmethod
     def _apply_replacement(base: dict[str, Any], replacement: str) -> tuple[str, str]:

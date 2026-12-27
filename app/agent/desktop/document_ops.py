@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Annotated, Any
 from langchain_core.tools import InjectedToolCallId
 from agent.desktop.project import ProjectError, project_citation_settings
-from agent.desktop.documents import DocumentError
+from agent.desktop.documents import DocumentError, EditRefused
 from agent.ingest import await_sync_work, current_local_work, run_local_work
 from skills.citation.citekeys import format_for_path as citation_format_for_path
 from skills.citation.citekeys import keys_in as citation_keys_in
@@ -90,21 +90,25 @@ class _DocumentOps:
             "issue": (
                 "After this edit the document would cite keys that are not in the project bibliography "
                 f"({path}); no candidate was prepared. Use bibliography_lookup for existing keys, or "
-                "save the work with /citation first. Do not invent keys."
+                "keep the gap visible as [CITE: …]. Do not invent keys."
             ),
             "unknownKeys": unknown,
         }
 
     async def _desktop_document_edit(
         self, replacement_text: str, tool_call_id: Annotated[str, InjectedToolCallId],
-        reference_id: str | None = None,
+        reference_id: str | None = None, original_text: str | None = None,
+        whole_document: bool = False,
     ) -> str:
         """Serialize version-checked writes to the current editor or a frozen reference."""
         async with self._document_tool_lock:
-            return await self._run_desktop_document_edit(replacement_text, tool_call_id, reference_id)
+            return await self._run_desktop_document_edit(
+                replacement_text, tool_call_id, reference_id, original_text, whole_document,
+            )
 
     async def _run_desktop_document_edit(
         self, replacement_text: str, tool_call_id: str, reference_id: str | None = None,
+        original_text: str | None = None, whole_document: bool = False,
     ) -> str:
         """Prepare one bounded candidate and wait for the actual editor save result."""
         scope = current_local_work()
@@ -120,8 +124,9 @@ class _DocumentOps:
             reference = next((item for item in turn.references if item["referenceId"] == reference_id), None)
             if reference is None or reference["kind"] != "document":
                 return json.dumps({"status": "failed", "issue": "reference_id must identify a document reference; chat references are read-only."})
-        elif len(document_references) > 1:
-            return json.dumps({"status": "failed", "issue": "Supply the reference_id identified by the user's request for this edit. Handle separately requested references in order; ask for clarification only if the target is unclear."})
+        elif document_references:
+            # Never fall back to the whole document when the author marked passages.
+            return json.dumps({"status": "failed", "issue": "This turn has document references, so an edit must name its target with reference_id. Nothing was written. Handle separately requested references in order; if the change is not in a referenced passage or the target is unclear, give the revised text in the conversation."})
         if reference is not None:
             context = reference["document"]["snapshot"]
             if context["path"] != turn.editor_path:
@@ -135,9 +140,18 @@ class _DocumentOps:
         # distinct operations within one turn must remain separate candidates.
         call_id = hashlib.sha256(f"{turn_id}\0{tool_call_id}".encode("utf-8")).hexdigest()
         existing = self._document_candidates.get(call_id)
+        try:
+            bound, replacement_text = await run_local_work(
+                self._documents.bind_edit,
+                context if existing is None else existing.context, replacement_text,
+                author_range=reference is not None or turn.author_range,
+                original_text=original_text, whole_document=whole_document,
+            )
+        except EditRefused as exc:
+            return json.dumps({"status": "failed", "issue": str(exc)}, ensure_ascii=False)
         if existing is not None:
             await run_local_work(
-                self._documents.prepare, existing.context, replacement_text,
+                self._documents.prepare, bound, replacement_text,
                 turn_id=turn_id, call_id=call_id,
             )
             if existing.result is not None:
@@ -147,6 +161,7 @@ class _DocumentOps:
                     self._advance_document_working_context(existing, checked)
                 return json.dumps(existing.result, ensure_ascii=False)
             return json.dumps({"status": "failed", "issue": "This turn already has a pending document candidate; do not replay it."})
+        context = bound
         refused = self._unknown_new_citation_keys(context, replacement_text)
         if refused is not None:
             return json.dumps(refused, ensure_ascii=False)
@@ -288,6 +303,9 @@ class _DocumentOps:
                     event_sink=approval_sink, parent_request_id=approval_parent,
                     turn_id=turn_id, operation="document.undo" if undo_of else "document.apply",
                     context=context, permission_mode=mode,
+                    target_range=None if undo_of or context["sourceText"] != candidate.context["sourceText"] else (
+                        candidate.value["rangeStartUtf16"], candidate.value["rangeEndUtf16"],
+                    ),
                 )
                 if not approved:
                     result = {
