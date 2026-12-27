@@ -7,7 +7,7 @@ import { createServer, type ViteDevServer } from "vite";
 import { BackendClientError } from "../src/backend.ts";
 import type { SubmittedContext, TranscriptTurnDto, WritingSpecDto } from "../src/protocol.ts";
 import {
-  INITIAL_WRITING_STATE, MAX_WRITING_BYTES, canSaveDraft, draftIsStale, withoutWritingItem, writingForSubmission,
+  INITIAL_WRITING_STATE, MAX_WRITING_BYTES, canAddToWriting, canSaveDraft, draftIsStale, withoutWritingItem, writingForSubmission,
   writingItems, writingSentWith, writingStatusText, type WritingState,
 } from "../src/lib/writing.ts";
 import { createWritingStore, type WritingApi } from "../src/lib/writingStore.ts";
@@ -222,6 +222,44 @@ test("blank, oversized and damaged records cannot be saved over", () => {
   assert.equal(canSaveDraft({ ...state, draft: { text: " \n", baseVersion: version } }), false);
   assert.equal(canSaveDraft({ ...state, draft: { text: "字".repeat(MAX_WRITING_BYTES / 3 + 1), baseVersion: version } }), false);
   assert.equal(canSaveDraft({ ...state, view: { ...saved, status: "damaged", text: null } }), false);
+});
+
+test("text chosen in the conversation joins the open document's draft and is saved only by the author", async () => {
+  const { backend, store } = await opened(A, [saved, { ...saved, path: B, text: "B 稿要求", version: "3".repeat(64) }]);
+  assert.equal(store.add(A, "  限制放在最後一節🙂\n"), true);
+  assert.equal(store.getState().draft?.text, "每節先講結論🙂\n不要用條列\n限制放在最後一節🙂");
+  assert.deepEqual(backend.writes, []);
+  // A second passage joins the same draft; cancelling leaves the saved text alone.
+  store.add(A, "第二段");
+  assert.match(store.getState().draft?.text ?? "", /限制放在最後一節🙂\n第二段$/);
+  store.cancel();
+  assert.equal(backend.records.get(A)?.text, saved.text);
+  store.add(A, "要存的一句");
+  await store.saveDraft();
+  assert.match(store.getState().view?.text ?? "", /要存的一句$/);
+  // Chosen for A, but B is open now.
+  store.follow(B, true);
+  await settle();
+  assert.equal(store.add(A, "給 A 的一句"), false);
+  assert.equal(store.getState().draft, null);
+  assert.equal(backend.records.get(B)?.text, "B 稿要求");
+  // An added sentence does not overwrite a version saved elsewhere meanwhile.
+  store.add(B, "我選的一句");
+  backend.put({ ...saved, path: B, text: "別處的新版本", version: "5".repeat(64) });
+  await store.saveDraft();
+  assert.equal(backend.records.get(B)?.text, "別處的新版本");
+  assert.match(store.getState().draft?.text ?? "", /我選的一句$/);
+});
+
+test("nothing can be added without an open document or readable requirements", () => {
+  const state: WritingState = { ...INITIAL_WRITING_STATE, path: A, view: none(A) };
+  assert.equal(canAddToWriting(state, A), true);
+  assert.equal(canAddToWriting({ ...state, view: { ...saved, status: "changed" } }, A), true);
+  assert.equal(canAddToWriting(INITIAL_WRITING_STATE, null), false);
+  assert.equal(canAddToWriting(state, B), false);
+  assert.equal(canAddToWriting({ ...state, view: null, readIssue: "Cannot be read." }, A), false);
+  assert.equal(canAddToWriting({ ...state, view: { ...none(A), status: "damaged" } }, A), false);
+  assert.equal(canAddToWriting({ ...state, saving: true }, A), false);
 });
 
 function context(writingSpec?: SubmittedContext["writingSpec"]): SubmittedContext {

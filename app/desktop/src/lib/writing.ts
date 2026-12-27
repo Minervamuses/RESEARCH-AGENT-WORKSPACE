@@ -19,6 +19,8 @@ export interface WritingState {
   saving: boolean;
   /** Why the last save or clear failed. */
   issue: string | null;
+  /** Counts texts added from the conversation, so the panel can show the newest one. */
+  added: number;
 }
 
 export type WritingAction =
@@ -28,11 +30,12 @@ export type WritingAction =
   | { type: "received"; request: number; view: WritingSpecDto; written: "draft" | "other" | null }
   | { type: "failed"; request: number; message: string }
   | { type: "edited"; text: string }
+  | { type: "added"; path: string; text: string }
   | { type: "rebased" }
   | { type: "cancelled" };
 
 export const INITIAL_WRITING_STATE: WritingState = {
-  path: null, request: 0, view: null, readIssue: null, draft: null, saving: false, issue: null,
+  path: null, request: 0, view: null, readIssue: null, draft: null, saving: false, issue: null, added: 0,
 };
 
 export function writingReducer(state: WritingState, action: WritingAction): WritingState {
@@ -59,6 +62,14 @@ export function writingReducer(state: WritingState, action: WritingAction): Writ
     case "edited":
       if (state.view === null || state.saving) return state;
       return { ...state, draft: { text: action.text, baseVersion: state.draft === null ? state.view.version : state.draft.baseVersion } };
+    case "added": {
+      if (!canAddToWriting(state, action.path) || action.text.trim() === "") return state;
+      const current = (state.draft?.text ?? state.view?.text ?? "").trimEnd();
+      return {
+        ...state, added: state.added + 1,
+        draft: { text: `${current}${current === "" ? "" : "\n"}${action.text.trim()}`, baseVersion: state.draft === null ? state.view?.version ?? null : state.draft.baseVersion },
+      };
+    }
     case "rebased":
       return state.view === null || state.draft === null ? state : { ...state, issue: null, draft: { ...state.draft, baseVersion: state.view.version } };
     case "cancelled":
@@ -69,6 +80,11 @@ export function writingReducer(state: WritingState, action: WritingAction): Writ
 /** The saved requirements changed after this draft was started; saving needs the author's decision. */
 export function draftIsStale(state: WritingState): boolean {
   return state.draft !== null && state.view !== null && state.draft.baseVersion !== state.view.version;
+}
+
+/** Text can be added to this document's requirements: they were read and can be saved again. */
+export function canAddToWriting(state: WritingState, path: string | null): boolean {
+  return path !== null && state.path === path && state.view !== null && state.view.status !== "damaged" && !state.saving;
 }
 
 /** Why this text cannot be saved, or null. */

@@ -14,6 +14,8 @@ export interface WritingStore {
   /** Read the saved requirements again; also returns them, or null when they cannot be read. */
   refresh: () => Promise<WritingSpecDto | null>;
   edit: (text: string) => void;
+  /** Append text to the draft for this document; nothing is saved. Returns whether it was added. */
+  add: (path: string, text: string) => boolean;
   cancel: () => void;
   /** Keep the draft and let it replace the version shown now. */
   rebase: () => void;
@@ -74,6 +76,11 @@ export function createWritingStore(api: WritingApi): WritingStore {
     },
     refresh,
     edit: (text) => dispatch({ type: "edited", text }),
+    add: (path, text) => {
+      const before = state.added;
+      dispatch({ type: "added", path, text });
+      return state.added !== before;
+    },
     cancel: () => dispatch({ type: "cancelled" }),
     rebase: () => dispatch({ type: "rebased" }),
     saveDraft: async () => {

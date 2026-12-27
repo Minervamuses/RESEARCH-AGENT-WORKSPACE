@@ -9,7 +9,7 @@
 | 階段 | 狀態 | 證據 | 阻塞 | 下一步 |
 |---|---|---|---|---|
 | P1 | Complete | P1-S1、P1-S2 見下方事件 | — | 已完成 |
-| P2 | In progress | P2-S1 至 P2-S3 完成，見下方事件 | — | [P2-S4](build/phase-2-document.md) Add to Writing |
+| P2 | Complete | P2-S1 至 P2-S4 完成，見下方事件 | — | [P3-S1](build/phase-3-dialogue.md) 提出規格與試寫 |
 | P3 | Not started | — | — | P1、P2 完成後進入 [P3-S1](build/phase-3-proposal.md) |
 | P4 | Not started | — | — | P3 完成後進入 [P4-S1](build/phase-4-create.md) |
 | P5 | Not started | — | — | P3 完成後進入 [P5-S1](build/phase-5-suggestion.md) |
@@ -46,5 +46,6 @@
 | 2026-12-27 P2-S1 | 新增 `app/agent/desktop/writing_spec.py`，每份稿一個 JSON 檔，放在 `<historyDirectory>/writing/`。檔名由專案身分加專案內路徑雜湊而來，內容為路徑、原文、啟用狀態、遞增版次與保存指紋。新增 `document.get_writing`、`document.save_writing`、`document.clear_writing`，同步 `contract.json`、`fixtures.json`、分派、TS 型別與 API。`DocumentWorkspace.locate` 可查已不存在的目標位置，供 P4 使用。共用提示寫明不得用 `bash` 或其他工具改規格。檢查：本步 pytest 指令、完整 pytest、`npm test`、`npm run build`、`cargo test --locked` | 本步 pytest 365 過，`npm test` 309 過，建置成功，cargo 35 過。完整 pytest 1911 項，唯一失敗是新測試漏傳核准欄位，修正後該檔與本步指令全過。同名檔、重開、停用恢復、越界、過期版本、六種損壞、寫入中斷，以及 Ask／Bypass 下以 `bash` 新增、覆寫、刪除，都在 `test_writing_spec_store.py` | 做法的理由：停用、恢復沿用同一個保存方法，少一個方法也不會有兩套版本檢查。送往介面的版本是檔案位元組的雜湊，外部改動也會讓舊畫面失效。損壞的紀錄拒絕覆寫，作者須先清除。限制：指紋是一般雜湊，能擋一般的外部寫入，擋不住讀過程式碼後刻意照算的寫入。計劃明定不加沙箱，故不另加金鑰。規格上限 32 KiB | P2-S2 把啟用的規格放進送出的內容 |
 | 2026-12-27 P2-S2 | `submittedContext` 增加選填的 `writingSpec`（路徑、版本、文字），只能屬於送出的那份文件。第一次送出時核對保存指紋、啟用狀態、版本與文字，不符就拒絕並保留草稿。規格放在作者要求之後、文件快照之前，有自己的標頭與 JSON。`SYSTEM_PROMPT` 寫明三層順序、不適用的範圍，以及歷史內容不具現行效力。重播一律換成佔位，在判讀其他區塊之前先移除，損壞的區塊也不會漏出。前端送出前重讀規格，讀不到時照常送出但不帶規格。檢查：完整 pytest、`npm test`、`npm run build`、`cargo test --locked` | 完整 pytest 1929 過，`npm test` 314 過，建置成功，cargo 35 過。驗收表各列在 `test_writing_spec_turns.py`，重播與損壞區塊在 `test_document_history_replay.py`，舊紀錄在 `test_conversation_repository.py` 與 `test_a_retryable_turn_saved_without_the_field_stays_as_it_was` | 測試發現規格文字若引用快照標頭，會讓該回合被誤判為沒有快照。已改為先移除規格再判讀。舊文件回合缺少可寫快照時拒絕重試沿用既有測試。模型是否照三層順序寫，由 P6-S2 判斷 | P2-S3 在編輯區加入 `Writing` |
 | 2026-12-27 P2-S3 | 編輯區標題列加入 `Writing`，展開後可看、改、刪單項、取消、停用、恢復、清除本稿要求。狀態集中在 `writingStore.ts`，一次一個請求，只收目前文件的回覆。版本衝突時並列已存內容與草稿，由作者決定。每回合依送出紀錄標示 `Writing requirements: sent` 或 `not sent`，展開可看送出的文字。換檔與換專案前會先問未存的草稿。README、`for_agents/` 已更新。檢查：`npm test`、`npm run build`、步驟指定的 pytest，另以無頭 Chromium 跑真前端、真後端、替身模型 | `npm test` 324 過，建置成功，pytest 55 過。瀏覽器操作 21 項全過，含 Escape 與焦點、中文與 emoji、未存正文、停用、本機指令、外部改寫與刪除、版本衝突、換檔、窄畫面、關閉後重開 | 首版在版本衝突時訊息重複，已收成一則。瀏覽器用的是 Chromium，不是桌面的 WebKitGTK，原生視窗的寬窄畫面、焦點、Escape、中文輸入法貼入仍列入 P6-S1 | P2-S4 加入 Add to Writing |
+| 2026-12-27 P2-S4 | 對話選取旁加入 `Add to Writing`，與 `Comment on selection` 並列。按下後開啟 `Writing`，文字附加到這份文件的草稿並取得焦點，由作者先改再存。沒有開檔、有工作進行中、規格讀不到或損壞時不出現。開啟其他文件會清掉舊選取。保存沿用 P2-S3 的路徑與版本核對。檢查：`npm test`、`npm run build`、步驟指定的 pytest，另以無頭 Chromium 實際拖曳選取 | `npm test` 326 過，建置成功，pytest 54 過。瀏覽器操作 18 項全過，含模型請求零次、沒有新增留言、原留言功能不變、回合進行中與讀不到時隱藏、換檔前詢問、窄畫面不出界 | 無。桌面 WebKitGTK 的實際拖曳與按鈕位置列入 P6-S1 | P3-S1 提出規格與試寫 |
 
 沒有執行事件時表格保持空白。實際事件不得預填「通過」，亦不得貼入使用者正文、完整對話、金鑰或真實專案內容。遇到無法提交的情況，記明保留位置，續作先核對再提交。

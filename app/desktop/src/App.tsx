@@ -173,7 +173,7 @@ import {
   visibleMessageRange,
   type TranscriptView,
 } from "./lib/transcript.ts";
-import { writingForSubmission } from "./lib/writing.ts";
+import { canAddToWriting, writingForSubmission } from "./lib/writing.ts";
 import { createWritingStore } from "./lib/writingStore.ts";
 
 
@@ -483,6 +483,9 @@ export default function App() {
       const snapshot: DocumentContextDto = { ...opened, rootPath: openedRoot, editorRevision: opened.editorRevision ?? 0 };
       documentBaselineRef.current = { ...snapshot };
       updateDocument(snapshot);
+      // A passage chosen while another document was open is not meant for this one.
+      setChatSelection(null);
+      document.getSelection()?.removeAllRanges();
       setSidebarViewState((prev) => sidebarStateOnDocumentOpen(prev));
       setCitationRefresh((value) => value + 1);
       setDocumentConflict(null);
@@ -1076,6 +1079,19 @@ export default function App() {
       if (ownsOperation(owner, workspaceOperation.current)) setReferenceIssue(error instanceof Error ? error.message : "Could not capture the chat selection.");
     } finally { finishWorkspaceOperation(owner); }
   }, [applyConversation, beginWorkspaceOperation, chatSelection, finishWorkspaceOperation, ownsOperation]);
+
+  /** Put the selected message text into the open document's requirement draft; the author saves it there. */
+  const addChatToWriting = useCallback(() => {
+    const captured = chatSelection;
+    const selected = conversationRef.current.selected;
+    const path = documentRef.current?.path;
+    if (captured === null || path === undefined || selected === null || selected.projectId !== captured.projectId || selected.sessionId !== captured.sessionId ||
+        captured.owner.generation !== generationRef.current || captured.owner.projectEpoch !== projectEpochRef.current ||
+        !writingStore.add(path, captured.text)) return;
+    setWritingOpen(true);
+    setChatSelection(null);
+    document.getSelection()?.removeAllRanges();
+  }, [chatSelection, writingStore]);
 
   const stopTurn = useCallback(() => {
     const current = conversationRef.current;
@@ -1815,6 +1831,7 @@ export default function App() {
     onRemove: (referenceId) => applyConversation({ type: "reference-removed", referenceId,
       generation: conversation.backendGeneration, projectEpoch: conversation.projectEpoch }),
   }), [applyConversation, conversation.annotations, conversation.draftReferences, conversation.backendGeneration, conversation.projectEpoch, idle, chooserOpen]);
+  const selectionCanJoinWriting = canAddToWriting(writing, documentValue?.path ?? null);
   const canStart = idle && (state.snapshot === null || state.snapshot.lifecycle === "stopped");
   const stopScreen = stopScreenState(
     conversation,
@@ -2276,9 +2293,13 @@ export default function App() {
         onHistoryChange={setCandidateHistory} onDirtyChoiceChange={setDirtyChoice} onDiscardDraftChange={setDiscardDraft}
         onBrowse={() => void chooseProject("inspect", true)} onInspectHistory={() => void chooseProject("inspect")}
         onConfirm={(action) => void chooseProject(action)} onCancel={() => setChooserOpen(false)} />}
-      {chatSelection !== null && renderConversation && idle && !chooserOpen && deleteDialog === null && <button type="button" className="chat-reference-action"
-        style={{ position: "fixed", top: chatSelection.top, left: chatSelection.left }}
-        onPointerDown={(event) => event.preventDefault()} onClick={() => void addChatReference()}>Comment on selection</button>}
+      {chatSelection !== null && renderConversation && idle && !chooserOpen && deleteDialog === null && <div className="chat-selection-actions"
+        style={{ top: chatSelection.top, left: Math.max(8, Math.min(chatSelection.left, window.innerWidth - (selectionCanJoinWriting ? 330 : 180))) }}
+        onPointerDown={(event) => event.preventDefault()}>
+        <button type="button" className="chat-reference-action" onClick={() => void addChatReference()}>Comment on selection</button>
+        {selectionCanJoinWriting && <button type="button" className="chat-reference-action" title={`Add to the writing requirements for ${documentValue?.path.split("/").at(-1)}`}
+          onClick={addChatToWriting}>Add to Writing</button>}
+      </div>}
       {pendingApproval !== null && deleteDialog === null && <ApprovalDialog
         approval={pendingApproval}
         resolving={approvalResolving || conversation.stopRequest !== null}

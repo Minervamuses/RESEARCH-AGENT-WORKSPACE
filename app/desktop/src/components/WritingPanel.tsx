@@ -25,6 +25,13 @@ export function WritingPanel({ state, writing, disabled, onClose }: {
     else if (wasEditing.current) editRef.current?.focus();
     wasEditing.current = editing;
   }, [editing]);
+  useEffect(() => {
+    const input = inputRef.current;
+    if (state.added === 0 || input === null) return;
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+    input.scrollTop = input.scrollHeight;
+  }, [state.added]);
   const name = state.path?.split("/").at(-1) ?? "";
   const locked = disabled || state.saving;
   const clearable = view !== null && view.version !== null && (draft === null || view.status === "damaged");
