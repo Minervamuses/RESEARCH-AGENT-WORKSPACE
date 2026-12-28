@@ -97,7 +97,7 @@
 | `(absent)` | `pending` | `create` / `append_pending` | At most one `pending` turn per conversation; persisted before model/tool calls (`INV-006`) |
 | `pending` | `completed` | `complete_turn` | Requires non-blank `assistantOutput`, `failure=None`; idempotent on identical replay |
 | `pending` | `failed` | `fail_turn` | `failure.code` in `{"execution_failed", "persistence_failed"}`; `assistantOutput=None` |
-| `pending` | `interrupted` | `fail_turn` / `_recover_interrupted_turn` | On user Stop (`cancelled`) or session reload after crash (`interrupted`) |
+| `pending` | `interrupted` | `fail_turn` / `_recover_interrupted_turn` | On user Stop (`cancelled`) or when the app closes or restarts during the turn, or on reload after a crash (`interrupted`, can be sent again) |
 | `failed` / `interrupted` | `pending` | `retry_turn` | Explicit `retry=True` with identical `turnId`, text, `thinkingMode`, and `submittedContext` (`INV-026`) |
 | `completed` | *(any other)* | **Impossible** | Rejected by `_validate_document_update` (`InvalidTransitionError`) |
 
