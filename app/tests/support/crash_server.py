@@ -67,8 +67,8 @@ def before_prompt(original):
 
 if __name__ == "__main__":
     agent.graph.get_chat_model = lambda _config=None: ScriptedModel()
-    ConversationRepository._write_validated_temp = before_prompt(ConversationRepository._write_validated_temp)
-    after(ConversationRepository, "_write_validated_temp", lambda _path, _payload, document: (
+    ConversationRepository._write_temp = before_prompt(ConversationRepository._write_temp)
+    after(ConversationRepository, "_write_temp", lambda _path, _payload, document: (
         document.turns and document.turns[-1].state == "completed" and checkpoint("completed_temp_written")
     ))
     after(ConversationRepository, "complete_turn", lambda *_: checkpoint("after_completed_commit"))

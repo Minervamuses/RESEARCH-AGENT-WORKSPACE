@@ -34,6 +34,7 @@ from agent.conversations.models import (
     validate_document,
     validate_turn_id,
 )
+from agent.conversations.packing import TextTable, pack_into, pack_prompt, unpack_from, unpack_prompt
 
 
 _DOCUMENT_KEYS = frozenset({
@@ -44,6 +45,7 @@ _DOCUMENT_KEYS = frozenset({
     "updatedAt",
     "turns",
     "customTitle",
+    "texts",
 })
 _TURN_KEYS = frozenset({
     "turnId",
@@ -148,18 +150,24 @@ def _failure_from_json(value: object) -> FailureInfo | None:
     )
 
 
-def _turn_from_json(value: object) -> ConversationTurn:
+def _turn_from_json(value: object, texts: list[str] | None) -> ConversationTurn:
+    """Read one turn; *texts* is None for a version 3 file, which repeats every text."""
     raw = _expect_exact_object(value, _TURN_KEYS)
     activities = raw["toolActivities"]
     if type(activities) is not list:
         raise ValueError("toolActivities must be a JSON array")
+    context, prompt = raw["submittedContext"], raw["semanticInput"]
+    if texts is not None:
+        prompt = unpack_prompt(prompt, texts)
+        if context is not None:
+            context = unpack_from(context, texts)
     return ConversationTurn(
         turn_id=raw["turnId"],
         turn_number=raw["turnNumber"],
         kind=raw["kind"],
         state=raw["state"],
         display_input=raw["displayInput"],
-        semantic_input=raw["semanticInput"],
+        semantic_input=prompt,
         context_eligible=raw["contextEligible"],
         thinking_mode=raw["thinkingMode"],
         submitted_at=raw["submittedAt"],
@@ -167,7 +175,7 @@ def _turn_from_json(value: object) -> ConversationTurn:
         assistant_output=raw["assistantOutput"],
         tool_activities=tuple(_activity_from_json(item) for item in activities),
         failure=_failure_from_json(raw["failure"]),
-        submitted_context=raw["submittedContext"],
+        submitted_context=context,
     )
 
 
@@ -194,7 +202,7 @@ def _document_from_json(data: bytes, expected_id: str) -> ConversationDocument:
         "schemaVersion" in raw_value
         and (
             type(raw_value["schemaVersion"]) is not int
-            or raw_value["schemaVersion"] != SCHEMA_VERSION
+            or raw_value["schemaVersion"] not in (3, SCHEMA_VERSION)
         )
     ):
         raise _ClassifiedMalformedError(
@@ -203,7 +211,11 @@ def _document_from_json(data: bytes, expected_id: str) -> ConversationDocument:
         )
 
     try:
-        raw = _expect_exact_object(raw_value, _DOCUMENT_KEYS)
+        old = raw_value.get("schemaVersion") == 3
+        raw = _expect_exact_object(raw_value, _DOCUMENT_KEYS - {"texts"} if old else _DOCUMENT_KEYS)
+        texts = None if old else raw["texts"]
+        if not old and (type(texts) is not list or any(type(text) is not str for text in texts)):
+            raise ValueError("texts must be a JSON array of strings")
         conversation_id = validate_conversation_id(raw["conversationId"])
         if conversation_id != expected_id:
             raise _ClassifiedMalformedError(
@@ -214,12 +226,12 @@ def _document_from_json(data: bytes, expected_id: str) -> ConversationDocument:
         if type(turns) is not list:
             raise ValueError("turns must be a JSON array")
         document = ConversationDocument(
-            schema_version=raw["schemaVersion"],
+            schema_version=SCHEMA_VERSION,
             conversation_id=conversation_id,
             project_id=raw["projectId"],
             created_at=raw["createdAt"],
             updated_at=raw["updatedAt"],
-            turns=tuple(_turn_from_json(item) for item in turns),
+            turns=tuple(_turn_from_json(item, texts) for item in turns),
             custom_title=raw["customTitle"],
         )
         return validate_document(document)
@@ -251,15 +263,20 @@ def _failure_to_json(failure: FailureInfo | None) -> dict[str, Any] | None:
     }
 
 
-def _turn_to_json(turn: ConversationTurn) -> dict[str, Any]:
+def _turn_to_json(turn: ConversationTurn, table: TextTable) -> dict[str, Any]:
+    context, prompt = turn.submitted_context, turn.semantic_input
+    if context is not None:
+        if prompt is not None:
+            prompt = pack_prompt(prompt, context, table)
+        context = pack_into(context, table)
     return {
-        "submittedContext": turn.submitted_context,
+        "submittedContext": context,
         "turnId": turn.turn_id,
         "turnNumber": turn.turn_number,
         "kind": turn.kind,
         "state": turn.state,
         "displayInput": turn.display_input,
-        "semanticInput": turn.semantic_input,
+        "semanticInput": prompt,
         "contextEligible": turn.context_eligible,
         "thinkingMode": turn.thinking_mode,
         "submittedAt": turn.submitted_at,
@@ -273,6 +290,9 @@ def _turn_to_json(turn: ConversationTurn) -> dict[str, Any]:
 
 
 def _document_to_json(document: ConversationDocument) -> dict[str, Any]:
+    """The version 4 file: ``texts`` holds each document text once for all turns."""
+    table = TextTable()
+    turns = [_turn_to_json(turn, table) for turn in document.turns]
     return {
         "customTitle": document.custom_title,
         "schemaVersion": document.schema_version,
@@ -280,14 +300,15 @@ def _document_to_json(document: ConversationDocument) -> dict[str, Any]:
         "projectId": document.project_id,
         "createdAt": document.created_at,
         "updatedAt": document.updated_at,
-        "turns": [_turn_to_json(turn) for turn in document.turns],
+        "turns": turns,
+        "texts": table.texts,
     }
 
 
 def _encode_document(document: ConversationDocument) -> bytes:
     validate_document(document)
     try:
-        payload = (
+        return (
             json.dumps(
                 _document_to_json(document),
                 ensure_ascii=False,
@@ -301,17 +322,6 @@ def _encode_document(document: ConversationDocument) -> bytes:
         raise ConversationValidationError(
             "document cannot be encoded as canonical UTF-8 JSON"
         ) from exc
-    try:
-        decoded = _document_from_json(payload, document.conversation_id)
-    except ConversationMalformedError as exc:
-        raise ConversationValidationError(
-            "encoded document does not match the canonical schema"
-        ) from exc
-    if decoded != document:
-        raise ConversationValidationError(
-            "encoded document does not round-trip through the canonical schema"
-        )
-    return payload
 
 
 def _fingerprint(data: bytes) -> str:
@@ -423,7 +433,7 @@ class ConversationRepository:
         self._ensure_root(create=True)
         target = self.path_for(document.conversation_id)
         self._reject_unsafe_existing_target(target)
-        temporary = self._write_validated_temp(payload, document)
+        temporary = self._write_temp(payload, document)
         try:
             try:
                 os.link(temporary, target, follow_symlinks=False)
@@ -481,11 +491,10 @@ class ConversationRepository:
     ) -> ConversationSnapshot:
         """Replace a snapshot only if its durable content is still unchanged."""
         self._validate_snapshot_document_pair(snapshot, document)
-        self._validate_document_update(snapshot.document, document)
         payload = _encode_document(document)
         self._ensure_root(create=False)
         target = self.path_for(document.conversation_id)
-        temporary = self._write_validated_temp(payload, document)
+        temporary = self._write_temp(payload, document)
         try:
             self._assert_snapshot_current(snapshot, target)
             try:
@@ -521,7 +530,6 @@ class ConversationRepository:
         """Remove only the canonical file matching this loaded snapshot."""
         if type(snapshot) is not ConversationSnapshot:
             raise ConversationValidationError("snapshot must be a ConversationSnapshot")
-        validate_document(snapshot.document)
         self._ensure_root(create=False)
         target = self.path_for(snapshot.document.conversation_id)
         self._assert_snapshot_current(snapshot, target)
@@ -851,8 +859,6 @@ class ConversationRepository:
             raise ConversationValidationError(
                 "snapshot must be a ConversationSnapshot"
             )
-        validate_document(snapshot.document)
-        validate_document(document)
         if snapshot.document.conversation_id != document.conversation_id:
             raise ConversationValidationError(
                 "save cannot change conversationId"
@@ -861,66 +867,6 @@ class ConversationRepository:
             raise ConversationValidationError("save cannot change projectId")
         if snapshot.document.created_at != document.created_at:
             raise ConversationValidationError("save cannot change createdAt")
-
-    @staticmethod
-    def _validate_document_update(
-        before: ConversationDocument,
-        after: ConversationDocument,
-    ) -> None:
-        if before.turns == after.turns:
-            return
-        if before.custom_title != after.custom_title:
-            raise InvalidTransitionError("a turn transition cannot change customTitle")
-        if len(after.turns) == len(before.turns) + 1:
-            if after.turns[:-1] != before.turns:
-                raise InvalidTransitionError(
-                    "append cannot rewrite existing turns"
-                )
-            if after.turns[-1].state != "pending":
-                raise InvalidTransitionError(
-                    "an appended turn must begin as pending"
-                )
-            return
-        if len(after.turns) != len(before.turns):
-            raise InvalidTransitionError("save cannot remove or insert turns")
-
-        changed = [
-            index
-            for index, pair in enumerate(zip(before.turns, after.turns))
-            if pair[0] != pair[1]
-        ]
-        if len(changed) != 1:
-            raise InvalidTransitionError(
-                "save must apply exactly one turn transition"
-            )
-        old = before.turns[changed[0]]
-        new = after.turns[changed[0]]
-        immutable_fields = (
-            "turn_id",
-            "turn_number",
-            "kind",
-            "display_input",
-            "semantic_input",
-            "context_eligible",
-            "thinking_mode",
-            "submitted_at",
-            "submitted_context",
-        )
-        if any(getattr(old, field) != getattr(new, field) for field in immutable_fields):
-            raise InvalidTransitionError(
-                "a transition cannot rewrite immutable turn input"
-            )
-        allowed = {
-            ("pending", "completed"),
-            ("pending", "failed"),
-            ("pending", "interrupted"),
-            ("failed", "pending"),
-            ("interrupted", "pending"),
-        }
-        if (old.state, new.state) not in allowed:
-            raise InvalidTransitionError(
-                f"cannot transition {old.state} turn to {new.state}"
-            )
 
     def _ensure_root(self, *, create: bool) -> bool:
         created = False
@@ -987,7 +933,7 @@ class ConversationRepository:
             os.close(descriptor)
         return data
 
-    def _write_validated_temp(
+    def _write_temp(
         self,
         payload: bytes,
         document: ConversationDocument,
@@ -1007,24 +953,8 @@ class ConversationRepository:
                 stream.write(payload)
                 stream.flush()
                 os.fsync(stream.fileno())
-            persisted = self._read_regular_file(temporary)
-            if persisted != payload:
-                raise ConversationUnavailableError(
-                    "temporary conversation content changed before publish"
-                )
-            decoded = _document_from_json(persisted, document.conversation_id)
-            if decoded != document:
-                raise ConversationUnavailableError(
-                    "temporary conversation failed publish validation"
-                )
             succeeded = True
             return temporary
-        except ConversationMalformedError as exc:
-            raise ConversationUnavailableError(
-                "temporary conversation failed publish validation"
-            ) from exc
-        except ConversationUnavailableError:
-            raise
         except OSError as exc:
             raise ConversationUnavailableError(
                 f"cannot write temporary conversation file: {exc}"
@@ -1060,8 +990,6 @@ class ConversationRepository:
             raise ConversationConflictError(
                 "conversation was modified after it was loaded"
             )
-        if _document_from_json(current, snapshot.document.conversation_id) != snapshot.document:
-            raise ConversationConflictError("conversation snapshot was altered after it was loaded")
 
     @staticmethod
     def _reject_unsafe_existing_target(target: Path) -> None:

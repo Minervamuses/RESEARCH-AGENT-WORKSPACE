@@ -680,7 +680,8 @@ class ChatSession:
             "(`json.dumps(text, ensure_ascii=False)[1:-1]`), and shell-quote the phrase and the root "
             "each as one literal argument, with `/*.json` outside the quotes. Read at most 20 matches "
             "with read_file (for a large file start at offset_bytes=0 and follow next_offset); if "
-            "there is a 21st, ask for a more specific phrase instead. The current request is already "
+            "there is a 21st, ask for a more specific phrase instead. A file holds each document text once, "
+            "in `texts`: a `textRef`, or a number inside `semanticInput`, is an index into that list. The current request is already "
             "saved as a pending turn, so accept only an earlier completed turn. If nothing is found, "
             "say so; the project's search index does not hold conversations."
         ))

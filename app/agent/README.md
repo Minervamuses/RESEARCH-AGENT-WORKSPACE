@@ -8,7 +8,7 @@
 |---|---|
 | `adapters/` | 將 framework-neutral RAG API 轉成 LangChain tools |
 | `cli/` | Interactive chat、slash command parsing 與 local command handling |
-| `conversations/` | Canonical JSON transcript authority（只接受 schema v3）、validation 與 lifecycle transitions |
+| `conversations/` | Canonical JSON transcript authority（schema v4，每份文件全文只存一次；v3 檔案可讀，下次寫入時轉成 v4）、validation 與 lifecycle transitions |
 | `desktop/` | Python desktop protocol/server、`DesktopService`（dispatch 與生命週期，handler 依職責分在 `*_ops.py`、`approvals.py`、`transcript.py`、`turn_*.py`、`errors.py`）、專案 metadata 與歷史目錄（`project.py`）；`bibliography.*` 的邏輯在 `skills/citation`。測試用的 isolated fixture 在 `tests/support/` |
 | `extensions/` | Drop-in discovery、validation、registry、apply 與 startup loading |
 | `llm/` | App-layer model construction 與 text normalization |

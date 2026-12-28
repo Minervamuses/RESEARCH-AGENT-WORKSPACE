@@ -13,7 +13,7 @@ from uuid import RFC_4122, UUID
 from agent.document_context import utf16_length
 
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 LATEST_CONTEXT_TURNS = 10
 
 MAX_TURNS = 4_096
@@ -222,16 +222,15 @@ def _context_slice(source: str, start: int, end: int) -> tuple[str, int, int]:
     _context_integer(end, "endUtf16")
     if end < start:
         _invalid("submittedContext range is reversed")
-    boundaries = {0: 0}
-    offset = 0
-    for index, character in enumerate(source):
-        offset += 2 if ord(character) > 0xffff else 1
-        if offset in {start, end}:
-            boundaries[offset] = index + 1
-    if start not in boundaries or end not in boundaries:
-        _invalid("submittedContext range exceeds source text or splits a surrogate pair")
-    left, right = boundaries[start], boundaries[end]
-    return source[left:right], left, right
+    units = source.encode("utf-16-le")
+    if 2 * end > len(units):
+        _invalid("submittedContext range exceeds source text")
+    try:
+        left = len(units[: 2 * start].decode("utf-16-le"))
+        selected = units[2 * start : 2 * end].decode("utf-16-le")
+    except UnicodeDecodeError:
+        _invalid("submittedContext range splits a surrogate pair")
+    return selected, left, left + len(selected)
 
 
 def _context_document(value: object, root: str, *, selected: bool) -> dict[str, Any]:

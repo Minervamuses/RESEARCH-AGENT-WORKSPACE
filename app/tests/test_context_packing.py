@@ -6,7 +6,7 @@ import pytest
 
 from desktop_support import submitted_context
 from agent.conversations import ConversationValidationError
-from agent.conversations.packing import pack_context, unpack_context
+from agent.conversations.packing import TextTable, pack_context, pack_prompt, unpack_context, unpack_prompt
 from agent.desktop.protocol import PROTOCOL_DIR, ProtocolError, parse_line
 
 SHARED = json.loads((PROTOCOL_DIR / "packed_context.json").read_text(encoding="utf-8"))
@@ -52,3 +52,19 @@ def test_twenty_references_into_a_long_document_carry_its_text_once():
     assert unpack_context(message["params"]["submittedContext"]) == context
     with pytest.raises(ProtocolError, match="1 MiB input limit"):
         parse_line(_request_line("字" * 300_000, context))
+
+
+def test_a_stored_prompt_comes_back_character_by_character():
+    long = 'a"\\\n🙂\u2028' * 60
+    longer = long + "尾段"  # Contains the other document.
+    snapshot = {"rootPath": "/project", "path": "/project/a.md", "editorRevision": 1, "diskFingerprint": "a" * 64}
+    context = submitted_context(documentContext={**snapshot, "sourceText": long})
+    context["references"] = [{"document": {"snapshot": {**snapshot, "sourceText": longer}}}]
+    quoted, quoted_longer = (json.dumps(text, ensure_ascii=False)[1:-1] for text in (long, longer))
+    for prompt, copies in (
+        ("沒有引用文件", 0), (quoted, 1), (quoted + quoted, 2), (f"前{quoted_longer}中{quoted}後", 2), (long, 0), ("", 0),
+    ):
+        table = TextTable()
+        stored = json.loads(json.dumps(pack_prompt(prompt, context, table)))
+        assert unpack_prompt(stored, table.texts) == prompt
+        assert (sum(isinstance(piece, int) for piece in stored) if copies else stored == prompt) == (copies or True)

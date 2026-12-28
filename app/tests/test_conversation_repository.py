@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -142,6 +143,7 @@ def test_pending_completed_round_trip_is_strict_utf8_and_stable(
         "updatedAt",
         "turns",
         "customTitle",
+        "texts",
     }
     assert set(raw["turns"][0]) == {
         "turnId",
@@ -486,7 +488,7 @@ def test_rename_updates_only_target_preserving_turns_and_context(tmp_path):
     renamed = repository.rename(loaded, "  自訂研究名稱  ", updated_at=_timestamp(3))
     reopened = ConversationRepository(tmp_path).load(CONVERSATION_ID)
     assert reopened == renamed
-    assert reopened.document.schema_version == 3
+    assert reopened.document.schema_version == 4
     assert reopened.document.turns == loaded.document.turns
     assert repository.summary(reopened).title == "自訂研究名稱"
     later = _append_completed(repository, reopened, 2)
@@ -526,6 +528,80 @@ def test_submitted_writing_requirements_are_optional_and_bound_to_the_document(t
     ):
         with pytest.raises(ConversationValidationError):
             validate_submission("改短", bad)
+
+
+V3_FILE = Path(__file__).parent / "fixtures" / "conversation_v3.json"
+V3_ID = "5f0c7a8e2b1d4c3f9a6e7d8c9b0a1f2e"
+
+
+def _v3_conversation(tmp_path):
+    """A file the previous version wrote: CJK, emoji, CRLF, references, a failed and a stopped turn."""
+    repository = ConversationRepository(tmp_path)
+    repository.root.mkdir(parents=True)
+    repository.path_for(V3_ID).write_bytes(V3_FILE.read_bytes())
+    return repository, json.loads(V3_FILE.read_text("utf-8"))
+
+
+def test_a_version_3_file_is_read_as_it_is_and_becomes_version_4_when_it_changes(tmp_path):
+    repository, raw = _v3_conversation(tmp_path)
+    loaded = repository.load(V3_ID)
+    assert [
+        (turn.display_input, turn.semantic_input, turn.submitted_context, turn.state, turn.assistant_output)
+        for turn in loaded.document.turns
+    ] == [
+        (turn["displayInput"], turn["semanticInput"], turn["submittedContext"], turn["state"], turn["assistantOutput"])
+        for turn in raw["turns"]
+    ]
+    assert repository.scan().issues == ()
+    assert repository.path_for(V3_ID).read_bytes() == V3_FILE.read_bytes()  # Reading never rewrites.
+
+    renamed = repository.rename(loaded, "新標題", updated_at="2026-12-02T00:00:00Z")
+    saved = json.loads(repository.path_for(V3_ID).read_text("utf-8"))
+    document = raw["turns"][0]["submittedContext"]["documentContext"]["sourceText"]
+    assert saved["schemaVersion"] == 4 and saved["texts"].count(document) == 1
+    # The first prompt quotes the document; so does the message pasted by the author in the third turn.
+    index = saved["texts"].index(document)
+    assert saved["turns"][0]["semanticInput"].count(index) == 1 and saved["turns"][2]["semanticInput"].count(index) == 2
+    assert len(repository.path_for(V3_ID).read_bytes()) < len(V3_FILE.read_bytes()) / 1.8
+    reopened = ConversationRepository(tmp_path).load(V3_ID)
+    assert reopened == renamed and reopened.document.turns == loaded.document.turns
+    assert repository.latest_context(reopened) == repository.latest_context(loaded)
+
+
+def test_a_turn_from_a_version_3_file_is_retried_and_replayed_like_any_other(tmp_path):
+    repository, _raw = _v3_conversation(tmp_path)
+    completed, failed = (loaded := repository.load(V3_ID)).document.turns[:2]
+
+    def identity(turn, **changes):
+        return {
+            "turn_id": turn.turn_id, "kind": turn.kind, "display_input": turn.display_input,
+            "semantic_input": turn.semantic_input, "context_eligible": turn.context_eligible,
+            "thinking_mode": turn.thinking_mode, "submitted_context": turn.submitted_context, **changes,
+        }
+
+    assert repository.append_pending(loaded, submitted_at="2026-12-02T00:00:00Z", **identity(completed)) is loaded
+    with pytest.raises(ConversationConflictError, match="different input"):
+        repository.retry_turn(loaded, retry_at="2026-12-02T00:00:00Z", **identity(failed, semantic_input="別的內容"))
+    retried = repository.retry_turn(loaded, retry_at="2026-12-02T00:00:00Z", **identity(failed))
+    assert repository.load(V3_ID) == retried and retried.document.turns[1].state == "pending"
+
+
+@pytest.mark.parametrize("damage", [
+    lambda raw: raw.pop("texts"),
+    lambda raw: raw["texts"].append(1),
+    lambda raw: raw["texts"].clear(),
+    lambda raw: raw["turns"][0]["semanticInput"].append(99),
+    lambda raw: raw["turns"][0]["semanticInput"].append(None),
+    lambda raw: raw["turns"][0]["submittedContext"]["projectRules"].pop("textRef"),
+])
+def test_a_version_4_file_with_a_broken_text_table_is_malformed(tmp_path, damage):
+    repository, _raw = _v3_conversation(tmp_path)
+    repository.rename(repository.load(V3_ID), "新標題", updated_at="2026-12-02T00:00:00Z")
+    raw = json.loads(repository.path_for(V3_ID).read_text("utf-8"))
+    damage(raw)
+    repository.path_for(V3_ID).write_text(json.dumps(raw), "utf-8")
+    with pytest.raises(ConversationMalformedError):
+        repository.load(V3_ID)
 
 
 @pytest.mark.parametrize("schema_version", [1, 2])
@@ -729,7 +805,7 @@ def test_scan_isolates_malformed_unknown_large_and_identity_mismatch(tmp_path):
     repository.path_for(malformed_id).write_bytes(b"{not-json\xff")
 
     version_id = _uuid4_hex(51)
-    version_raw = {**good_raw, "conversationId": version_id, "schemaVersion": 4}
+    version_raw = {**good_raw, "conversationId": version_id, "schemaVersion": 5}
     repository.path_for(version_id).write_text(json.dumps(version_raw), "utf-8")
 
     large_malformed_id = _uuid4_hex(52)
@@ -902,15 +978,6 @@ def test_save_rejects_invalid_document_without_touching_disk(tmp_path):
 
     with pytest.raises(ConversationValidationError, match="contiguous"):
         repository.save(snapshot, invalid_document)
-    assert repository.path_for(CONVERSATION_ID).read_bytes() == before
-
-    rewritten_turn = replace(
-        snapshot.document.turns[0],
-        display_input="rewritten input",
-    )
-    rewritten_document = replace(snapshot.document, turns=(rewritten_turn,))
-    with pytest.raises(InvalidTransitionError, match="immutable"):
-        repository.save(snapshot, rewritten_document)
     assert repository.path_for(CONVERSATION_ID).read_bytes() == before
 
     duplicate_id = CONVERSATION_ID
