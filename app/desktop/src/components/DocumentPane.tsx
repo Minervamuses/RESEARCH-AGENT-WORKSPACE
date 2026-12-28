@@ -90,6 +90,8 @@ export function DocumentPane({ document, dirty, busy, notice, header, writing, e
   writing: DocumentWriting | null;
   /** `onChange` also receives snapshots from the citation panel. */
   editor: {
+    /** Changes with every load from disk; the editor then starts from that text. */
+    loadId: number;
     onChange: (snapshot: DocumentContextDto) => void;
     annotationControls: AnnotationControls;
     onAddReference?: (snapshot: DocumentContextDto) => void;
@@ -109,7 +111,7 @@ export function DocumentPane({ document, dirty, busy, notice, header, writing, e
     {notice !== null && <p className="document-error" role="status">{notice}</p>}
     {writing !== null && writing.open && <WritingPanel state={writing.state} writing={writing.store} disabled={writing.disabled}
       analysis={writing.onAnalyze} onClose={() => { writing.onOpenChange(false); writingToggleRef.current?.focus(); }} />}
-    <DocumentEditor value={document} onChange={editor.onChange} annotationControls={editor.annotationControls}
+    <DocumentEditor key={editor.loadId} value={document} onChange={editor.onChange} annotationControls={editor.annotationControls}
       onAddReference={editor.onAddReference} onSave={header.onSave} saveDisabled={busy} citationEntries={editor.citationEntries}
       onCursorLine={editor.onCursorLine} onViewport={editor.onViewport} onHandle={editor.onHandle} />
     {document !== null && citation !== null && <CitationPanel document={document} onSelect={editor.onChange} {...citation} />}
