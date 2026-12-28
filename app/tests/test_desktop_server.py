@@ -181,6 +181,12 @@ def test_reader_accepts_status_while_turn_is_active_and_lines_never_interleave()
     assert messages.index(status_result) < messages.index(turn_result)
     assert turn_result["data"]["text"].startswith("多行\nUnicode")
     assert "界" * 100 in turn_result["data"]["text"]
+    for request_id in {message["requestId"] for message in messages if "requestId" in message}:
+        sequences = [
+            message["sequence"] for message in messages
+            if message.get("requestId") == request_id and message["messageType"] == "event"
+        ]
+        assert sequences == list(range(1, len(sequences) + 1)) and sequences
 
 
 class _ApprovalRelayService(_Service):

@@ -15,7 +15,7 @@
   3. Register the handler in `app/agent/desktop/service.py::DesktopService.dispatch`. Check project operation/read classification and the refresh busy guard. Use the relevant mixin or a service handler such as `_research_status`. Map errors in `app/agent/desktop/errors.py::_ErrorMapping._map_exception`.
   4. `app/desktop/src/protocol.ts` — add the TypeScript params/result DTOs and register one entry in `MethodParams` and `MethodResults` (`ProtocolMethod` derives from `keyof MethodResults | MethodWithoutResultDto`).
   5. `app/desktop/src/api.ts::createApi` — expose a typed method (`call(...)` or `tracked(...)` when request-event correlation is needed). `verifyResultEcho` automatically checks `projectId`/`sessionId`/`turnId` declared in both params and result schemas.
-  6. `app/desktop/protocol/v1/fixtures.json` — add valid and invalid request/trace fixtures for the method.
+  6. `app/desktop/protocol/v1/fixtures.json` — add a valid and an invalid request under `messages` and valid result data under `results`.
 - **Keep in sync:** [Sync points](#sync-points) rows 1–3 (`contract.json` <-> `protocol.ts` DTOs, `fixtures.json`, and conditional rules in `protocol.py`).
 - **Tests:** `app/tests/test_desktop_protocol_contract.py`, `app/desktop/tests/protocol_types.test.ts`, `app/desktop/tests/api.test.ts`, plus the domain service test (`app/tests/test_desktop_service.py` or `test_desktop_bibliography.py`).
 - **Verify:** Focused protocol + `npm test` + `npm run build` ([verification](verification.md#commands)).

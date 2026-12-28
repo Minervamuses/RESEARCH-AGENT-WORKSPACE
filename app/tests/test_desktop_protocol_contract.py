@@ -1,19 +1,19 @@
 """Python checks for the shared desktop protocol v1 contract and fixtures.
 
 Python is the only schema validator (U1), so these tests are where the contract
-is exercised. Fixture convention: every contract method keeps at least one
-valid and one invalid case in `protocol/v1/fixtures.json` (a request message or
-a trace containing its request). TS runs only the request cases; Rust runs only
-the process-event origin cases.
+is exercised. Every method has a valid and an invalid request among the
+`messages` of `protocol/v1/fixtures.json`; `results` holds valid result data.
+TS runs only the request cases; Rust runs only the process-event origin cases.
+The order of messages is not checked here: `test_desktop_server.py` covers one
+terminal result per request, `backend.rs` the event sequence.
 """
 
 from __future__ import annotations
 
+import copy
 import json
 
 import pytest
-
-from protocol_trace_oracle import TraceValidator
 
 from agent.desktop.protocol import (
     CONTRACT,
@@ -153,19 +153,7 @@ def test_session_turn_failure_lifecycle_details_are_exact_and_bounded() -> None:
     }
 
 
-def test_extension_apply_uses_the_same_durable_result_and_error_correlation() -> None:
-    request = {
-        "protocolVersion": 1,
-        "messageType": "request",
-        "requestId": "00000000-0000-4000-8000-0000000000a1",
-        "method": "extensions.apply",
-        "params": {
-            "previewId": "extension-preview-opaque-1",
-            "approvedBindingHashes": [],
-            "turnId": "000000000000400080000000000000a1",
-            "retry": False,
-        },
-    }
+def test_extension_apply_returns_a_durable_result() -> None:
     result_data = {
         "sessionId": "0123456789abcdef0123456789abcdef",
         "turnId": "000000000000400080000000000000a1",
@@ -186,49 +174,6 @@ def test_extension_apply_uses_the_same_durable_result_and_error_correlation() ->
     incomplete = {**result_data, "state": "pending"}
     with pytest.raises(ProtocolError, match="unknown enum value"):
         validate_result_data("extensions.apply", incomplete)
-
-    tracker = TraceValidator()
-    tracker.accept(validate_message(request))
-    with pytest.raises(ProtocolError, match="data.turnId"):
-        tracker.accept(
-            validate_message(
-                {
-                    "protocolVersion": 1,
-                    "messageType": "result",
-                    "requestId": request["requestId"],
-                    "ok": True,
-                    "data": {
-                        **result_data,
-                        "turnId": "000000000000400080000000000000a2",
-                    },
-                }
-            )
-        )
-
-    tracker = TraceValidator()
-    tracker.accept(validate_message(request))
-    with pytest.raises(ProtocolError, match="error.details.turnId"):
-        tracker.accept(
-            validate_message(
-                {
-                    "protocolVersion": 1,
-                    "messageType": "result",
-                    "requestId": request["requestId"],
-                    "ok": False,
-                    "error": {
-                        "code": "EXTENSION_APPLY_FAILED",
-                        "message": "Extension apply failed.",
-                        "retryable": False,
-                        "details": {
-                            "turnId": "000000000000400080000000000000a2",
-                            "state": "failed",
-                            "accepted": True,
-                            "persisted": True,
-                        },
-                    },
-                }
-            )
-        )
 
 
 def test_session_summary_and_transcript_expose_complete_durable_lifecycle() -> None:
@@ -389,20 +334,67 @@ def test_shared_process_event_origin_fixture(case: dict) -> None:
         assert raised.value.code == case["errorCode"]
 
 
-@pytest.mark.parametrize("case", FIXTURES["traces"], ids=lambda case: case["name"])
-def test_shared_trace_fixture(case: dict) -> None:
-    tracker = TraceValidator()
+def test_every_method_has_a_valid_and_an_invalid_request() -> None:
+    requests = {
+        (case["message"].get("method"), case["valid"])
+        for case in FIXTURES["messages"] if case["message"].get("messageType") == "request"
+    }
+    assert {(name, valid) for name in METHODS for valid in (True, False)} <= requests
 
-    def run() -> None:
-        for value in case["messages"]:
-            tracker.accept(validate_message(value))
 
-    if case["valid"]:
-        run()
+@pytest.mark.parametrize("case", FIXTURES["results"], ids=lambda case: case["name"])
+def test_a_result_sample_is_accepted_and_unlisted_data_is_not(case: dict) -> None:
+    validate_result_data(case["method"], case["data"])
+    if case["method"] == "session.set_thinking":
+        return  # Its result is a line of text.
+    with pytest.raises(ProtocolError, match="unknown field: providerState"):
+        validate_result_data(case["method"], {**case["data"], "providerState": {}})
+
+
+_MISSING = object()
+
+
+@pytest.mark.parametrize(("name", "path", "value", "message"), [
+    ("session-transcript", ("items", 0, "toolActivities", 0, "status"), "running", "status contains an unknown enum"),
+    ("session-create", ("slashCommands",), _MISSING, "slashCommands is required"),
+    ("session-create", ("slashCommands",), True, "slashCommands must be an array"),
+    ("session-create", ("slashCommands",), [{"name": "status", "description": "d", "handler": "private"}], "unknown field: handler"),
+    ("session-create", ("slashCommands",), [{"name": "x" * 65, "description": "d"}], "name is too large"),
+    ("session-create", ("slashCommands",), [{"name": "status", "description": "界" * 400}], "description is too large"),
+    ("turn-completed-with-a-proposal", ("writingProposal", "inferred"), _MISSING, "inferred is required"),
+    ("turn-completed-with-an-analysis", ("writingAnalysis", "observations", 0, "evidence"), _MISSING, "evidence is required"),
+    ("turn-completed-with-a-new-document", ("writingDocument", "text"), _MISSING, "text is required"),
+    ("turn-completed-with-a-suggested-requirement", ("writingSuggestion", "path"), _MISSING, "path is required"),
+    ("document-writing-changed", ("status",), "adopted", "status contains an unknown enum"),
+    ("document-save-empty", ("rangeStartUtf16",), 1, "requires both UTF-16 range endpoints"),
+    ("session-stop-after-durable-cancellation", ("state",), "pending", "state contains an unknown enum"),
+    ("session-stop-after-durable-cancellation", ("persisted",), False, "must match its durable state"),
+    ("document-create", ("document",), _MISSING, "document is required"),
+    ("bibliography-inspect", ("libraryStatus",), "broken", "libraryStatus contains an unknown enum"),
+    ("bibliography-inspect", ("libraryFingerprint",), "not-a-hash", "libraryFingerprint has an invalid format"),
+    ("bibliography-inspect", ("entries", 0, "verification"), "verified", "unknown field: verification"),
+    ("bibliography-render", ("segments", 0, "text"), "", "text must be a non-empty string"),
+    ("bibliography-add", ("status",), "saved", "status contains an unknown enum"),
+    ("bibliography-export-docx", ("format",), "bib", "format contains an unknown enum"),
+    ("bibliography-export-docx", ("format",), "bime_docx", "returns audit exactly for bime_docx"),
+    ("bibliography-export-bime-docx", ("format",), "docx", "returns audit exactly for bime_docx"),
+    ("bibliography-export-bime-docx", ("audit", "errors"), -1, "errors is below its minimum"),
+    ("bibliography-export-bime-docx", ("audit", "stderr"), "raw", "unknown field: stderr"),
+    ("bibliography-export-bime-docx", ("audit", "layoutVerified"), "no", "layoutVerified must be a boolean"),
+])
+def test_a_damaged_result_is_refused(name: str, path: tuple, value: object, message: str) -> None:
+    case = next(case for case in FIXTURES["results"] if case["name"] == name)
+    data = copy.deepcopy(case["data"])
+    *parents, key = path
+    part = data
+    for step in parents:
+        part = part[step]
+    if value is _MISSING:
+        del part[key]
     else:
-        with pytest.raises(ProtocolError) as raised:
-            run()
-        assert raised.value.code == case["errorCode"]
+        part[key] = value
+    with pytest.raises(ProtocolError, match=message):
+        validate_result_data(case["method"], data)
 
 
 def test_protocol_line_limit_is_measured_in_utf8_bytes(monkeypatch) -> None:

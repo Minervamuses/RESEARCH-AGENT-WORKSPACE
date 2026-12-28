@@ -3341,6 +3341,124 @@
           "mode": "deep"
         }
       }
+    },
+    {
+      "name": "event-request-started",
+      "valid": true,
+      "message": {
+        "protocolVersion": 1,
+        "requestId": "00000000-0000-4000-8000-0000000000c1",
+        "messageType": "event",
+        "sequence": 1,
+        "event": "request.started",
+        "data": {
+          "stage": "session.turn"
+        }
+      }
+    },
+    {
+      "name": "event-stage-changed",
+      "valid": true,
+      "message": {
+        "protocolVersion": 1,
+        "requestId": "00000000-0000-4000-8000-0000000000c1",
+        "messageType": "event",
+        "sequence": 2,
+        "event": "stage.changed",
+        "data": {
+          "stage": "thinking"
+        }
+      }
+    },
+    {
+      "name": "research-cancel-request",
+      "valid": true,
+      "message": {
+        "protocolVersion": 1,
+        "requestId": "00000000-0000-4000-8000-0000000000c1",
+        "messageType": "request",
+        "method": "research.cancel",
+        "params": {}
+      }
+    },
+    {
+      "name": "research-cancel-rejects-extra-params",
+      "valid": false,
+      "errorCode": "PROTOCOL_INVALID",
+      "message": {
+        "protocolVersion": 1,
+        "requestId": "00000000-0000-4000-8000-0000000000c1",
+        "messageType": "request",
+        "method": "research.cancel",
+        "params": {
+          "sessionId": "x"
+        }
+      }
+    },
+    {
+      "name": "session-transcript-rejects-missing-session",
+      "valid": false,
+      "errorCode": "PROTOCOL_INVALID",
+      "message": {
+        "protocolVersion": 1,
+        "requestId": "00000000-0000-4000-8000-0000000000c1",
+        "messageType": "request",
+        "method": "session.transcript",
+        "params": {
+          "projectId": "local"
+        }
+      }
+    },
+    {
+      "name": "bibliography-inspect-rejects-a-path-of-the-wrong-type",
+      "valid": false,
+      "errorCode": "PROTOCOL_INVALID",
+      "message": {
+        "protocolVersion": 1,
+        "requestId": "00000000-0000-4000-8000-0000000000c1",
+        "messageType": "request",
+        "method": "bibliography.inspect",
+        "params": {
+          "path": 1
+        }
+      }
+    },
+    {
+      "name": "bibliography-add-rejects-missing-params",
+      "valid": false,
+      "errorCode": "PROTOCOL_INVALID",
+      "message": {
+        "protocolVersion": 1,
+        "requestId": "00000000-0000-4000-8000-0000000000c1",
+        "messageType": "request",
+        "method": "bibliography.add",
+        "params": {}
+      }
+    },
+    {
+      "name": "extensions-preview-request",
+      "valid": true,
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-000000000064",
+        "method": "extensions.preview",
+        "params": {}
+      }
+    },
+    {
+      "name": "extensions-preview-rejects-extra-params",
+      "valid": false,
+      "errorCode": "PROTOCOL_INVALID",
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-000000000064",
+        "method": "extensions.preview",
+        "params": {
+          "sessionId": "x"
+        }
+      }
     }
   ],
   "rawLines": [
@@ -3413,3707 +3531,685 @@
       "valid": true
     }
   ],
-  "traces": [
+  "results": [
     {
-      "name": "ordered-request-event-result",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000010",
-          "method": "session.set_thinking",
-          "params": {
-            "mode": "normal"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "event",
-          "requestId": "00000000-0000-4000-8000-000000000010",
-          "sequence": 1,
-          "event": "request.started",
-          "data": {
-            "stage": "diagnostics"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000010",
-          "ok": true,
-          "data": {}
-        }
-      ]
+      "name": "session-set-thinking",
+      "method": "session.set_thinking",
+      "data": {}
     },
     {
-      "name": "duplicate-pending-request-id",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000011",
-          "method": "session.set_thinking",
-          "params": {
-            "mode": "normal"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000011",
-          "method": "session.set_thinking",
-          "params": {
-            "mode": "normal"
-          }
-        }
-      ]
-    },
-    {
-      "name": "out-of-order-event",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000012",
-          "method": "session.turn",
-          "params": {
-            "text": "請摘要",
-            "turnId": "00000000000040008000000000000012",
-            "retry": false,
-            "submittedContext": {
-              "projectId": "local",
-              "rootPath": "/project",
-              "permissionMode": "ask",
-              "requestedThinkingMode": "normal",
-              "skillReferences": [],
-              "projectRules": {
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "textRef": 0
-              },
-              "references": [],
-              "texts": [
-                ""
-              ]
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "event",
-          "requestId": "00000000-0000-4000-8000-000000000012",
-          "sequence": 2,
-          "event": "stage.changed",
-          "data": {
-            "stage": "agent"
-          }
-        }
-      ]
-    },
-    {
-      "name": "post-terminal-event",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000013",
-          "method": "session.set_thinking",
-          "params": {
-            "mode": "normal"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000013",
-          "ok": true,
-          "data": {}
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "event",
-          "requestId": "00000000-0000-4000-8000-000000000013",
-          "sequence": 1,
-          "event": "stage.changed",
-          "data": {
-            "stage": "late"
-          }
-        }
-      ]
-    },
-    {
-      "name": "event-without-known-request",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "event",
-          "requestId": "00000000-0000-4000-8000-000000000014",
-          "sequence": 1,
-          "event": "stage.changed",
-          "data": {
-            "stage": "unknown"
-          }
-        }
-      ]
-    },
-    {
-      "name": "conversation-protocol-safe-dtos",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000078",
-          "method": "session.list",
-          "params": {
-            "projectId": "local",
-            "offset": 0,
-            "limit": 50
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000078",
-          "ok": true,
-          "data": {
-            "projectId": "local",
-            "status": "ready",
-            "issue": null,
-            "items": [
-              {
-                "sessionId": "0123456789abcdef0123456789abcdef",
-                "title": "研究摘要",
-                "turnCount": 4,
-                "createdAt": "2026-08-28T00:00:00Z",
-                "updatedAt": "2026-08-28T00:00:00Z",
-                "status": "ready",
-                "issue": null
-              }
-            ],
-            "total": 1,
-            "offset": 0,
-            "limit": 50,
-            "hasMore": false
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000079",
-          "method": "session.select",
-          "params": {
-            "projectId": "local",
-            "sessionId": "0123456789abcdef0123456789abcdef"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000079",
-          "ok": true,
-          "data": {
+      "name": "session-list",
+      "method": "session.list",
+      "data": {
+        "projectId": "local",
+        "status": "ready",
+        "issue": null,
+        "items": [
+          {
             "sessionId": "0123456789abcdef0123456789abcdef",
+            "title": "研究摘要",
             "turnCount": 4,
-            "graphRecursionLimit": 64,
-            "thinkingMode": "extended",
-            "permissionMode": "ask",
-            "slashCommands": [],
-            "loadedSkills": [],
-            "mcpFamilies": [],
-            "startupDiagnostics": [],
-            "extensionRevision": 2,
-            "projectId": "local"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-00000000007b",
-          "method": "session.transcript",
-          "params": {
-            "projectId": "local",
-            "sessionId": "0123456789abcdef0123456789abcdef"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-00000000007b",
-          "ok": true,
-          "data": {
-            "projectId": "local",
-            "sessionId": "0123456789abcdef0123456789abcdef",
+            "createdAt": "2026-08-28T00:00:00Z",
+            "updatedAt": "2026-08-28T00:00:00Z",
             "status": "ready",
-            "issue": null,
-            "items": [
-              {
-                "turnId": "00000000000040008000000000000081",
-                "turnNumber": 1,
-                "kind": "conversational",
-                "state": "completed",
-                "timestamp": "2026-08-28T00:00:00Z",
-                "userText": "請摘要",
-                "assistantText": "完成。",
-                "failureCode": null,
-                "failureMessage": null,
-                "failureRetryable": null,
-                "toolActivities": [
-                  {
-                    "callId": "call-1",
-                    "name": "rag_search",
-                    "arguments": "{\"query\":\"研究\"}",
-                    "result": "bounded local result",
-                    "status": "ok",
-                    "promptEligible": true
-                  }
-                ]
-              },
-              {
-                "turnId": "00000000000040008000000000000082",
-                "turnNumber": 2,
-                "kind": "display-only",
-                "state": "pending",
-                "timestamp": "2026-08-28T00:01:00Z",
-                "userText": "/help",
-                "assistantText": null,
-                "failureCode": null,
-                "failureMessage": null,
-                "failureRetryable": null,
-                "toolActivities": []
-              },
-              {
-                "turnId": "00000000000040008000000000000083",
-                "turnNumber": 3,
-                "kind": "conversational",
-                "state": "failed",
-                "timestamp": "2026-08-28T00:02:00Z",
-                "userText": "再試一次",
-                "assistantText": null,
-                "failureCode": "execution_failed",
-                "failureMessage": "Provider request failed.",
-                "failureRetryable": true,
-                "toolActivities": []
-              },
-              {
-                "turnId": "00000000000040008000000000000084",
-                "turnNumber": 4,
-                "kind": "display-only",
-                "state": "interrupted",
-                "timestamp": "2026-08-28T00:03:00Z",
-                "userText": "/extensions apply",
-                "assistantText": null,
-                "failureCode": "interrupted",
-                "failureMessage": "Turn interrupted before completion.",
-                "failureRetryable": true,
-                "toolActivities": []
-              }
-            ],
-            "total": 4,
-            "offset": 0,
-            "limit": 20,
-            "hasMore": false
+            "issue": null
           }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-00000000007c",
-          "method": "session.turn",
-          "params": {
-            "text": "請摘要",
-            "turnId": "0000000000004000800000000000007c",
-            "retry": false,
-            "submittedContext": {
-              "projectId": "local",
-              "rootPath": "/project",
-              "permissionMode": "ask",
-              "requestedThinkingMode": "normal",
-              "skillReferences": [],
-              "projectRules": {
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "textRef": 0
-              },
-              "references": [],
-              "texts": [
-                ""
-              ]
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-00000000007c",
-          "ok": true,
-          "data": {
-            "sessionId": "0123456789abcdef0123456789abcdef",
-            "turnId": "0000000000004000800000000000007c",
-            "turnNumber": 5,
-            "state": "completed",
-            "accepted": true,
-            "persisted": true,
-            "text": "完成。",
-            "validationErrors": [],
-            "toolSummaries": [],
-            "responseKind": "answer"
-          }
-        }
-      ]
+        ],
+        "total": 1,
+        "offset": 0,
+        "limit": 50,
+        "hasMore": false
+      }
     },
     {
-      "name": "transcript-rejects-unbounded-tool-status",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-00000000007d",
-          "method": "session.transcript",
-          "params": {
-            "projectId": "local",
-            "sessionId": "0123456789abcdef0123456789abcdef"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-00000000007d",
-          "ok": true,
-          "data": {
-            "projectId": "local",
-            "sessionId": "0123456789abcdef0123456789abcdef",
-            "status": "ready",
-            "issue": null,
-            "items": [
-              {
-                "turnId": "00000000000040008000000000000085",
-                "turnNumber": 1,
-                "kind": "conversational",
-                "state": "completed",
-                "timestamp": "2026-08-28T00:00:00Z",
-                "userText": "question",
-                "assistantText": "answer",
-                "failureCode": null,
-                "failureMessage": null,
-                "failureRetryable": null,
-                "toolActivities": [
-                  {
-                    "callId": null,
-                    "name": "legacy_tool",
-                    "arguments": "{}",
-                    "result": "display only",
-                    "status": "running",
-                    "promptEligible": false
-                  }
-                ]
-              }
-            ],
-            "total": 1,
-            "offset": 0,
-            "limit": 20,
-            "hasMore": false
-          }
-        }
-      ]
+      "name": "session-select",
+      "method": "session.select",
+      "data": {
+        "sessionId": "0123456789abcdef0123456789abcdef",
+        "turnCount": 4,
+        "graphRecursionLimit": 64,
+        "thinkingMode": "extended",
+        "permissionMode": "ask",
+        "slashCommands": [],
+        "loadedSkills": [],
+        "mcpFamilies": [],
+        "startupDiagnostics": [],
+        "extensionRevision": 2,
+        "projectId": "local"
+      }
     },
     {
-      "name": "session-create-safe-result-dto",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000066",
-          "method": "session.create",
-          "params": {
-            "loadMcp": false,
-            "graphRecursionLimit": 64
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000066",
-          "ok": true,
-          "data": {
-            "sessionId": "session-1",
-            "turnCount": 0,
-            "graphRecursionLimit": 64,
-            "thinkingMode": "normal",
-            "permissionMode": "ask",
-            "slashCommands": [
-              {
-                "name": "literature-review",
-                "description": "Review literature."
-              }
-            ],
-            "loadedSkills": [
-              "literature-review"
-            ],
-            "mcpFamilies": [],
-            "startupDiagnostics": [],
-            "extensionRevision": 2
-          }
-        }
-      ]
-    },
-    {
-      "name": "session-create-rejects-session-startup-object",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000067",
-          "method": "session.create",
-          "params": {}
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000067",
-          "ok": true,
-          "data": {
-            "sessionStartup": {
-              "extraTools": [],
-              "mcpFamilies": {},
-              "loadedSkills": []
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "diagnostics-safe-result-dto",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000060",
-          "method": "runtime.diagnostics",
-          "params": {}
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000060",
-          "ok": true,
-          "data": {
-            "backendState": "ready",
-            "platform": "linux",
-            "appRoot": "/workspace/app",
-            "workingDirectory": "/workspace/app",
-            "originalWorkingDirectory": "/workspace",
-            "pythonVersion": "3.13.14",
-            "sysPrefix": "/conda/envs/app",
-            "condaEnvironment": "app",
-            "condaPrefix": "/conda/envs/app",
-            "protocolVersion": 1,
-            "backendVersion": "0.1.0",
-            "model": "gemini:gemini-4-neon",
-            "modelKeyConfigured": false,
-            "openRouterConfigured": false,
-            "openAlexConfigured": false,
-            "storePath": "/workspace/app/store",
-            "mcpEnabled": false,
-            "mcpFamilies": [],
-            "mcpDiagnostics": []
-          }
-        }
-      ]
-    },
-    {
-      "name": "diagnostics-rejects-unlisted-result-data",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000061",
-          "method": "runtime.diagnostics",
-          "params": {}
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000061",
-          "ok": true,
-          "data": {
-            "backendState": "ready",
-            "platform": "linux",
-            "appRoot": "/workspace/app",
-            "workingDirectory": "/workspace/app",
-            "originalWorkingDirectory": "/workspace",
-            "pythonVersion": "3.13.14",
-            "sysPrefix": "/conda/envs/app",
-            "condaEnvironment": "app",
-            "condaPrefix": "/conda/envs/app",
-            "protocolVersion": 1,
-            "backendVersion": "0.1.0",
-            "model": "gemini:gemini-4-neon",
-            "modelKeyConfigured": false,
-            "openRouterConfigured": false,
-            "openAlexConfigured": false,
-            "storePath": "/workspace/app/store",
-            "mcpEnabled": false,
-            "mcpFamilies": [],
-            "mcpDiagnostics": [],
-            "providerState": {}
-          }
-        }
-      ]
-    },
-    {
-      "name": "turn-completed-safe-result-dto",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000062",
-          "method": "session.turn",
-          "params": {
-            "text": "/extensions",
-            "turnId": "00000000000040008000000000000062",
-            "retry": false,
-            "submittedContext": {
-              "projectId": "local",
-              "rootPath": "/project",
-              "permissionMode": "ask",
-              "requestedThinkingMode": "normal",
-              "skillReferences": [],
-              "projectRules": {
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "textRef": 0
-              },
-              "references": [],
-              "texts": [
-                ""
-              ]
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000062",
-          "ok": true,
-          "data": {
-            "sessionId": "session-1",
-            "turnId": "00000000000040008000000000000062",
+      "name": "session-transcript",
+      "method": "session.transcript",
+      "data": {
+        "projectId": "local",
+        "sessionId": "0123456789abcdef0123456789abcdef",
+        "status": "ready",
+        "issue": null,
+        "items": [
+          {
+            "turnId": "00000000000040008000000000000081",
             "turnNumber": 1,
+            "kind": "conversational",
             "state": "completed",
-            "accepted": true,
-            "persisted": true,
-            "text": "Extension preview ready.",
-            "validationErrors": [],
-            "toolSummaries": [],
-            "responseKind": "command",
-            "extensionAction": "preview"
+            "timestamp": "2026-08-28T00:00:00Z",
+            "userText": "請摘要",
+            "assistantText": "完成。",
+            "failureCode": null,
+            "failureMessage": null,
+            "failureRetryable": null,
+            "toolActivities": [
+              {
+                "callId": "call-1",
+                "name": "rag_search",
+                "arguments": "{\"query\":\"研究\"}",
+                "result": "bounded local result",
+                "status": "ok",
+                "promptEligible": true
+              }
+            ]
+          },
+          {
+            "turnId": "00000000000040008000000000000082",
+            "turnNumber": 2,
+            "kind": "display-only",
+            "state": "pending",
+            "timestamp": "2026-08-28T00:01:00Z",
+            "userText": "/help",
+            "assistantText": null,
+            "failureCode": null,
+            "failureMessage": null,
+            "failureRetryable": null,
+            "toolActivities": []
+          },
+          {
+            "turnId": "00000000000040008000000000000083",
+            "turnNumber": 3,
+            "kind": "conversational",
+            "state": "failed",
+            "timestamp": "2026-08-28T00:02:00Z",
+            "userText": "再試一次",
+            "assistantText": null,
+            "failureCode": "execution_failed",
+            "failureMessage": "Provider request failed.",
+            "failureRetryable": true,
+            "toolActivities": []
+          },
+          {
+            "turnId": "00000000000040008000000000000084",
+            "turnNumber": 4,
+            "kind": "display-only",
+            "state": "interrupted",
+            "timestamp": "2026-08-28T00:03:00Z",
+            "userText": "/extensions apply",
+            "assistantText": null,
+            "failureCode": "interrupted",
+            "failureMessage": "Turn interrupted before completion.",
+            "failureRetryable": true,
+            "toolActivities": []
           }
-        }
-      ]
+        ],
+        "total": 4,
+        "offset": 0,
+        "limit": 20,
+        "hasMore": false
+      }
+    },
+    {
+      "name": "session-turn",
+      "method": "session.turn",
+      "data": {
+        "sessionId": "0123456789abcdef0123456789abcdef",
+        "turnId": "0000000000004000800000000000007c",
+        "turnNumber": 5,
+        "state": "completed",
+        "accepted": true,
+        "persisted": true,
+        "text": "完成。",
+        "validationErrors": [],
+        "toolSummaries": [],
+        "responseKind": "answer"
+      }
+    },
+    {
+      "name": "session-create",
+      "method": "session.create",
+      "data": {
+        "sessionId": "session-1",
+        "turnCount": 0,
+        "graphRecursionLimit": 64,
+        "thinkingMode": "normal",
+        "permissionMode": "ask",
+        "slashCommands": [
+          {
+            "name": "literature-review",
+            "description": "Review literature."
+          }
+        ],
+        "loadedSkills": [
+          "literature-review"
+        ],
+        "mcpFamilies": [],
+        "startupDiagnostics": [],
+        "extensionRevision": 2
+      }
+    },
+    {
+      "name": "diagnostics",
+      "method": "runtime.diagnostics",
+      "data": {
+        "backendState": "ready",
+        "platform": "linux",
+        "appRoot": "/workspace/app",
+        "workingDirectory": "/workspace/app",
+        "originalWorkingDirectory": "/workspace",
+        "pythonVersion": "3.13.14",
+        "sysPrefix": "/conda/envs/app",
+        "condaEnvironment": "app",
+        "condaPrefix": "/conda/envs/app",
+        "protocolVersion": 1,
+        "backendVersion": "0.1.0",
+        "model": "gemini:gemini-4-neon",
+        "modelKeyConfigured": false,
+        "openRouterConfigured": false,
+        "openAlexConfigured": false,
+        "storePath": "/workspace/app/store",
+        "mcpEnabled": false,
+        "mcpFamilies": [],
+        "mcpDiagnostics": []
+      }
+    },
+    {
+      "name": "turn-completed",
+      "method": "session.turn",
+      "data": {
+        "sessionId": "session-1",
+        "turnId": "00000000000040008000000000000062",
+        "turnNumber": 1,
+        "state": "completed",
+        "accepted": true,
+        "persisted": true,
+        "text": "Extension preview ready.",
+        "validationErrors": [],
+        "toolSummaries": [],
+        "responseKind": "command",
+        "extensionAction": "preview"
+      }
     },
     {
       "name": "turn-completed-with-a-proposal",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000062",
-          "method": "session.turn",
-          "params": {
-            "text": "/extensions",
-            "turnId": "00000000000040008000000000000062",
-            "retry": false,
-            "submittedContext": {
-              "projectId": "local",
-              "rootPath": "/project",
-              "permissionMode": "ask",
-              "requestedThinkingMode": "normal",
-              "skillReferences": [],
-              "projectRules": {
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "textRef": 0
-              },
-              "references": [],
-              "texts": [
-                ""
-              ]
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000062",
-          "ok": true,
-          "data": {
-            "sessionId": "session-1",
-            "turnId": "00000000000040008000000000000062",
-            "turnNumber": 1,
-            "state": "completed",
-            "accepted": true,
-            "persisted": true,
-            "text": "整理如下。",
-            "validationErrors": [],
-            "toolSummaries": [],
-            "responseKind": "answer",
-            "writingProposal": {
-              "stated": [
-                "讀者是大學部學生🙂"
-              ],
-              "inferred": []
-            }
-          }
+      "method": "session.turn",
+      "data": {
+        "sessionId": "session-1",
+        "turnId": "00000000000040008000000000000062",
+        "turnNumber": 1,
+        "state": "completed",
+        "accepted": true,
+        "persisted": true,
+        "text": "整理如下。",
+        "validationErrors": [],
+        "toolSummaries": [],
+        "responseKind": "answer",
+        "writingProposal": {
+          "stated": [
+            "讀者是大學部學生🙂"
+          ],
+          "inferred": []
         }
-      ]
-    },
-    {
-      "name": "turn-completed-proposal-needs-both-lists",
-      "valid": false,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000062",
-          "method": "session.turn",
-          "params": {
-            "text": "/extensions",
-            "turnId": "00000000000040008000000000000062",
-            "retry": false,
-            "submittedContext": {
-              "projectId": "local",
-              "rootPath": "/project",
-              "permissionMode": "ask",
-              "requestedThinkingMode": "normal",
-              "skillReferences": [],
-              "projectRules": {
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "textRef": 0
-              },
-              "references": [],
-              "texts": [
-                ""
-              ]
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000062",
-          "ok": true,
-          "data": {
-            "sessionId": "session-1",
-            "turnId": "00000000000040008000000000000062",
-            "turnNumber": 1,
-            "state": "completed",
-            "accepted": true,
-            "persisted": true,
-            "text": "整理如下。",
-            "validationErrors": [],
-            "toolSummaries": [],
-            "responseKind": "answer",
-            "writingProposal": {
-              "stated": [
-                "讀者是大學部學生"
-              ]
-            }
-          }
-        }
-      ],
-      "errorCode": "PROTOCOL_INVALID"
+      }
     },
     {
       "name": "turn-completed-with-an-analysis",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000062",
-          "method": "session.turn",
-          "params": {
-            "text": "/extensions",
-            "turnId": "00000000000040008000000000000062",
-            "retry": false,
-            "submittedContext": {
-              "projectId": "local",
-              "rootPath": "/project",
-              "permissionMode": "ask",
-              "requestedThinkingMode": "normal",
-              "skillReferences": [],
-              "projectRules": {
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "textRef": 0
-              },
-              "references": [],
-              "texts": [
-                ""
-              ]
+      "method": "session.turn",
+      "data": {
+        "sessionId": "session-1",
+        "turnId": "00000000000040008000000000000062",
+        "turnNumber": 1,
+        "state": "completed",
+        "accepted": true,
+        "persisted": true,
+        "text": "整理如下。",
+        "validationErrors": [],
+        "toolSummaries": [],
+        "responseKind": "answer",
+        "writingAnalysis": {
+          "observations": [
+            {
+              "text": "先寫方法",
+              "evidence": "本研究尚未進行使用者實驗🙂",
+              "line": 7
             }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000062",
-          "ok": true,
-          "data": {
-            "sessionId": "session-1",
-            "turnId": "00000000000040008000000000000062",
-            "turnNumber": 1,
-            "state": "completed",
-            "accepted": true,
-            "persisted": true,
-            "text": "整理如下。",
-            "validationErrors": [],
-            "toolSummaries": [],
-            "responseKind": "answer",
-            "writingAnalysis": {
-              "observations": [
-                {
-                  "text": "先寫方法",
-                  "evidence": "本研究尚未進行使用者實驗🙂",
-                  "line": 7
-                }
-              ],
-              "inferred": [
-                "讀者可能是審查委員"
-              ],
-              "contradictions": [],
-              "worthChecking": [
-                {
-                  "text": "先寫方法",
-                  "evidence": "本研究尚未進行使用者實驗🙂",
-                  "line": 7
-                }
-              ],
-              "cannotTell": []
+          ],
+          "inferred": [
+            "讀者可能是審查委員"
+          ],
+          "contradictions": [],
+          "worthChecking": [
+            {
+              "text": "先寫方法",
+              "evidence": "本研究尚未進行使用者實驗🙂",
+              "line": 7
             }
-          }
+          ],
+          "cannotTell": []
         }
-      ]
-    },
-    {
-      "name": "turn-completed-analysis-needs-evidence",
-      "valid": false,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000062",
-          "method": "session.turn",
-          "params": {
-            "text": "/extensions",
-            "turnId": "00000000000040008000000000000062",
-            "retry": false,
-            "submittedContext": {
-              "projectId": "local",
-              "rootPath": "/project",
-              "permissionMode": "ask",
-              "requestedThinkingMode": "normal",
-              "skillReferences": [],
-              "projectRules": {
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "textRef": 0
-              },
-              "references": [],
-              "texts": [
-                ""
-              ]
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000062",
-          "ok": true,
-          "data": {
-            "sessionId": "session-1",
-            "turnId": "00000000000040008000000000000062",
-            "turnNumber": 1,
-            "state": "completed",
-            "accepted": true,
-            "persisted": true,
-            "text": "整理如下。",
-            "validationErrors": [],
-            "toolSummaries": [],
-            "responseKind": "answer",
-            "writingAnalysis": {
-              "observations": [
-                {
-                  "text": "先寫方法",
-                  "line": 7
-                }
-              ],
-              "inferred": [
-                "讀者可能是審查委員"
-              ],
-              "contradictions": [],
-              "worthChecking": [
-                {
-                  "text": "先寫方法",
-                  "evidence": "本研究尚未進行使用者實驗🙂",
-                  "line": 7
-                }
-              ],
-              "cannotTell": []
-            }
-          }
-        }
-      ],
-      "errorCode": "PROTOCOL_INVALID"
+      }
     },
     {
       "name": "turn-completed-with-a-new-document",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000062",
-          "method": "session.turn",
-          "params": {
-            "text": "/extensions",
-            "turnId": "00000000000040008000000000000062",
-            "retry": false,
-            "submittedContext": {
-              "projectId": "local",
-              "rootPath": "/project",
-              "permissionMode": "ask",
-              "requestedThinkingMode": "normal",
-              "skillReferences": [],
-              "projectRules": {
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "textRef": 0
-              },
-              "references": [],
-              "texts": [
-                ""
-              ]
-            }
-          }
+      "method": "session.turn",
+      "data": {
+        "sessionId": "session-1",
+        "turnId": "00000000000040008000000000000062",
+        "turnNumber": 1,
+        "state": "completed",
+        "accepted": true,
+        "persisted": true,
+        "text": "整理如下。",
+        "validationErrors": [],
+        "toolSummaries": [],
+        "responseKind": "answer",
+        "writingProposal": {
+          "stated": [
+            "讀者是大學部學生🙂"
+          ],
+          "inferred": []
         },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000062",
-          "ok": true,
-          "data": {
-            "sessionId": "session-1",
-            "turnId": "00000000000040008000000000000062",
-            "turnNumber": 1,
-            "state": "completed",
-            "accepted": true,
-            "persisted": true,
-            "text": "整理如下。",
-            "validationErrors": [],
-            "toolSummaries": [],
-            "responseKind": "answer",
-            "writingProposal": {
-              "stated": [
-                "讀者是大學部學生🙂"
-              ],
-              "inferred": []
-            },
-            "writingDocument": {
-              "fileName": "lecture.md",
-              "text": "# 第一課🙂\r\n"
-            }
-          }
+        "writingDocument": {
+          "fileName": "lecture.md",
+          "text": "# 第一課🙂\r\n"
         }
-      ]
-    },
-    {
-      "name": "turn-completed-new-document-needs-text",
-      "valid": false,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000062",
-          "method": "session.turn",
-          "params": {
-            "text": "/extensions",
-            "turnId": "00000000000040008000000000000062",
-            "retry": false,
-            "submittedContext": {
-              "projectId": "local",
-              "rootPath": "/project",
-              "permissionMode": "ask",
-              "requestedThinkingMode": "normal",
-              "skillReferences": [],
-              "projectRules": {
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "textRef": 0
-              },
-              "references": [],
-              "texts": [
-                ""
-              ]
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000062",
-          "ok": true,
-          "data": {
-            "sessionId": "session-1",
-            "turnId": "00000000000040008000000000000062",
-            "turnNumber": 1,
-            "state": "completed",
-            "accepted": true,
-            "persisted": true,
-            "text": "整理如下。",
-            "validationErrors": [],
-            "toolSummaries": [],
-            "responseKind": "answer",
-            "writingProposal": {
-              "stated": [
-                "讀者是大學部學生🙂"
-              ],
-              "inferred": []
-            },
-            "writingDocument": {
-              "fileName": "lecture.md"
-            }
-          }
-        }
-      ],
-      "errorCode": "PROTOCOL_INVALID"
+      }
     },
     {
       "name": "turn-completed-with-a-suggested-requirement",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000062",
-          "method": "session.turn",
-          "params": {
-            "text": "/extensions",
-            "turnId": "00000000000040008000000000000062",
-            "retry": false,
-            "submittedContext": {
-              "projectId": "local",
-              "rootPath": "/project",
-              "permissionMode": "ask",
-              "requestedThinkingMode": "normal",
-              "skillReferences": [],
-              "projectRules": {
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "textRef": 0
-              },
-              "references": [],
-              "texts": [
-                ""
-              ]
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000062",
-          "ok": true,
-          "data": {
-            "sessionId": "session-1",
-            "turnId": "00000000000040008000000000000062",
-            "turnNumber": 1,
-            "state": "completed",
-            "accepted": true,
-            "persisted": true,
-            "text": "整理如下。",
-            "validationErrors": [],
-            "toolSummaries": [],
-            "responseKind": "answer",
-            "writingSuggestion": {
-              "path": "/home/u/thesis/chapter.md",
-              "text": "例子都放附錄🙂",
-              "conflictsWith": "例子放在各節正文"
-            }
-          }
+      "method": "session.turn",
+      "data": {
+        "sessionId": "session-1",
+        "turnId": "00000000000040008000000000000062",
+        "turnNumber": 1,
+        "state": "completed",
+        "accepted": true,
+        "persisted": true,
+        "text": "整理如下。",
+        "validationErrors": [],
+        "toolSummaries": [],
+        "responseKind": "answer",
+        "writingSuggestion": {
+          "path": "/home/u/thesis/chapter.md",
+          "text": "例子都放附錄🙂",
+          "conflictsWith": "例子放在各節正文"
         }
-      ]
+      }
     },
     {
-      "name": "turn-completed-suggestion-needs-its-document",
-      "valid": false,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000062",
-          "method": "session.turn",
-          "params": {
-            "text": "/extensions",
-            "turnId": "00000000000040008000000000000062",
-            "retry": false,
-            "submittedContext": {
-              "projectId": "local",
-              "rootPath": "/project",
-              "permissionMode": "ask",
-              "requestedThinkingMode": "normal",
-              "skillReferences": [],
-              "projectRules": {
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "textRef": 0
-              },
-              "references": [],
-              "texts": [
-                ""
-              ]
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000062",
-          "ok": true,
-          "data": {
-            "sessionId": "session-1",
-            "turnId": "00000000000040008000000000000062",
-            "turnNumber": 1,
-            "state": "completed",
-            "accepted": true,
-            "persisted": true,
-            "text": "整理如下。",
-            "validationErrors": [],
-            "toolSummaries": [],
-            "responseKind": "answer",
-            "writingSuggestion": {
-              "text": "例子都放附錄"
-            }
-          }
-        }
-      ],
-      "errorCode": "PROTOCOL_INVALID"
-    },
-    {
-      "name": "turn-completed-rejects-unlisted-result-data",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000063",
-          "method": "session.turn",
-          "params": {
-            "text": "請摘要",
-            "turnId": "00000000000040008000000000000063",
-            "retry": false,
-            "submittedContext": {
-              "projectId": "local",
-              "rootPath": "/project",
-              "permissionMode": "ask",
-              "requestedThinkingMode": "normal",
-              "skillReferences": [],
-              "projectRules": {
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "textRef": 0
-              },
-              "references": [],
-              "texts": [
-                ""
-              ]
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000063",
-          "ok": true,
-          "data": {
-            "sessionId": "session-1",
-            "turnId": "00000000000040008000000000000063",
-            "turnNumber": 2,
-            "state": "completed",
-            "accepted": true,
-            "persisted": true,
-            "text": "完成的安全答案。",
-            "validationErrors": [],
-            "toolSummaries": [],
-            "providerState": {}
-          }
-        }
-      ]
-    },
-    {
-      "name": "turn-completed-rejects-mismatched-logical-id",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000066",
-          "method": "session.turn",
-          "params": {
-            "text": "請摘要",
-            "turnId": "00000000000040008000000000000066",
-            "retry": false,
-            "submittedContext": {
-              "projectId": "local",
-              "rootPath": "/project",
-              "permissionMode": "ask",
-              "requestedThinkingMode": "normal",
-              "skillReferences": [],
-              "projectRules": {
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "textRef": 0
-              },
-              "references": [],
-              "texts": [
-                ""
-              ]
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000066",
-          "ok": true,
-          "data": {
-            "sessionId": "session-1",
-            "turnId": "00000000000040008000000000000067",
-            "turnNumber": 1,
-            "state": "completed",
-            "accepted": true,
-            "persisted": true,
-            "text": "完成的安全答案。",
-            "validationErrors": [],
-            "toolSummaries": []
-          }
-        }
-      ]
-    },
-    {
-      "name": "turn-failure-safe-lifecycle-trace",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-00000000009a",
-          "method": "session.turn",
-          "params": {
-            "text": "請執行",
-            "turnId": "0000000000004000800000000000009a",
-            "retry": false,
-            "submittedContext": {
-              "projectId": "local",
-              "rootPath": "/project",
-              "permissionMode": "ask",
-              "requestedThinkingMode": "normal",
-              "skillReferences": [],
-              "projectRules": {
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "textRef": 0
-              },
-              "references": [],
-              "texts": [
-                ""
-              ]
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-00000000009a",
-          "ok": false,
-          "error": {
-            "code": "PROVIDER_REQUEST_FAILED",
-            "message": "Provider request failed.",
-            "retryable": true,
-            "details": {
-              "turnId": "0000000000004000800000000000009a",
-              "state": "failed",
-              "accepted": true,
-              "persisted": true
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "turn-failure-requires-lifecycle-details",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-00000000009b",
-          "method": "session.turn",
-          "params": {
-            "text": "請執行",
-            "turnId": "0000000000004000800000000000009b",
-            "retry": false,
-            "submittedContext": {
-              "projectId": "local",
-              "rootPath": "/project",
-              "permissionMode": "ask",
-              "requestedThinkingMode": "normal",
-              "skillReferences": [],
-              "projectRules": {
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "textRef": 0
-              },
-              "references": [],
-              "texts": [
-                ""
-              ]
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-00000000009b",
-          "ok": false,
-          "error": {
-            "code": "PROVIDER_REQUEST_FAILED",
-            "message": "Provider request failed.",
-            "retryable": true,
-            "details": {}
-          }
-        }
-      ]
-    },
-    {
-      "name": "turn-failure-rejects-mismatched-logical-id",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-00000000009c",
-          "method": "session.turn",
-          "params": {
-            "text": "請執行",
-            "turnId": "0000000000004000800000000000009c",
-            "retry": false,
-            "submittedContext": {
-              "projectId": "local",
-              "rootPath": "/project",
-              "permissionMode": "ask",
-              "requestedThinkingMode": "normal",
-              "skillReferences": [],
-              "projectRules": {
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "textRef": 0
-              },
-              "references": [],
-              "texts": [
-                ""
-              ]
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-00000000009c",
-          "ok": false,
-          "error": {
-            "code": "PROVIDER_REQUEST_FAILED",
-            "message": "Provider request failed.",
-            "retryable": true,
-            "details": {
-              "turnId": "0000000000004000800000000000009d",
-              "state": "failed",
-              "accepted": true,
-              "persisted": true
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "extension-preview-safe-result-dto",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000064",
-          "method": "extensions.preview",
-          "params": {}
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000064",
-          "ok": true,
-          "data": {
-            "previewId": "extension-preview-opaque-2",
-            "summary": "一項 MCP binding 等待核准。",
-            "proposedSkills": [
-              "literature-review"
+      "name": "extension-preview",
+      "method": "extensions.preview",
+      "data": {
+        "previewId": "extension-preview-opaque-2",
+        "summary": "一項 MCP binding 等待核准。",
+        "proposedSkills": [
+          "literature-review"
+        ],
+        "bindings": [
+          {
+            "name": "local-search",
+            "server": "local-search",
+            "bindingHash": "sha256:binding-2",
+            "requiresApproval": true,
+            "command": "/conda/envs/app/bin/python",
+            "arguments": [
+              "server.py",
+              "--safe"
             ],
-            "bindings": [
-              {
-                "name": "local-search",
-                "server": "local-search",
-                "bindingHash": "sha256:binding-2",
-                "requiresApproval": true,
-                "command": "/conda/envs/app/bin/python",
-                "arguments": [
-                  "server.py",
-                  "--safe"
-                ],
-                "workingDirectory": "/workspace/extensions/local-search",
-                "environmentNames": [
-                  "LOCAL_SEARCH_MODE"
-                ]
-              }
+            "workingDirectory": "/workspace/extensions/local-search",
+            "environmentNames": [
+              "LOCAL_SEARCH_MODE"
             ]
           }
-        }
-      ]
-    },
-    {
-      "name": "extension-preview-rejects-full-preview-object",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000065",
-          "method": "extensions.preview",
-          "params": {}
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000065",
-          "ok": true,
-          "data": {
-            "previewId": "extension-preview-opaque-3",
-            "summary": "摘要",
-            "proposedSkills": [],
-            "bindings": [],
-            "preview": {
-              "privateSkillHash": "must remain in Python"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "session-catalog-rejects-missing",
-      "valid": false,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000066",
-          "method": "session.create",
-          "params": {
-            "loadMcp": false,
-            "graphRecursionLimit": 64
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000066",
-          "ok": true,
-          "data": {
-            "sessionId": "session-1",
-            "turnCount": 0,
-            "graphRecursionLimit": 64,
-            "thinkingMode": "normal",
-            "permissionMode": "ask",
-            "loadedSkills": [
-              "literature-review"
-            ],
-            "mcpFamilies": [],
-            "startupDiagnostics": [],
-            "extensionRevision": 2
-          }
-        }
-      ],
-      "errorCode": "PROTOCOL_INVALID"
-    },
-    {
-      "name": "session-catalog-rejects-wrong-type",
-      "valid": false,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000066",
-          "method": "session.create",
-          "params": {
-            "loadMcp": false,
-            "graphRecursionLimit": 64
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000066",
-          "ok": true,
-          "data": {
-            "sessionId": "session-1",
-            "turnCount": 0,
-            "graphRecursionLimit": 64,
-            "thinkingMode": "normal",
-            "permissionMode": "ask",
-            "slashCommands": true,
-            "loadedSkills": [
-              "literature-review"
-            ],
-            "mcpFamilies": [],
-            "startupDiagnostics": [],
-            "extensionRevision": 2
-          }
-        }
-      ],
-      "errorCode": "PROTOCOL_INVALID"
-    },
-    {
-      "name": "session-catalog-rejects-nested-key",
-      "valid": false,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000066",
-          "method": "session.create",
-          "params": {
-            "loadMcp": false,
-            "graphRecursionLimit": 64
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000066",
-          "ok": true,
-          "data": {
-            "sessionId": "session-1",
-            "turnCount": 0,
-            "graphRecursionLimit": 64,
-            "thinkingMode": "normal",
-            "permissionMode": "ask",
-            "slashCommands": [
-              {
-                "name": "status",
-                "description": "Status",
-                "handler": "private"
-              }
-            ],
-            "loadedSkills": [
-              "literature-review"
-            ],
-            "mcpFamilies": [],
-            "startupDiagnostics": [],
-            "extensionRevision": 2
-          }
-        }
-      ],
-      "errorCode": "PROTOCOL_INVALID"
-    },
-    {
-      "name": "session-catalog-rejects-name-too-long",
-      "valid": false,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000066",
-          "method": "session.create",
-          "params": {
-            "loadMcp": false,
-            "graphRecursionLimit": 64
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000066",
-          "ok": true,
-          "data": {
-            "sessionId": "session-1",
-            "turnCount": 0,
-            "graphRecursionLimit": 64,
-            "thinkingMode": "normal",
-            "permissionMode": "ask",
-            "slashCommands": [
-              {
-                "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-                "description": "Status"
-              }
-            ],
-            "loadedSkills": [
-              "literature-review"
-            ],
-            "mcpFamilies": [],
-            "startupDiagnostics": [],
-            "extensionRevision": 2
-          }
-        }
-      ],
-      "errorCode": "PROTOCOL_INVALID"
-    },
-    {
-      "name": "session-catalog-rejects-description-too-long",
-      "valid": false,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000066",
-          "method": "session.create",
-          "params": {
-            "loadMcp": false,
-            "graphRecursionLimit": 64
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000066",
-          "ok": true,
-          "data": {
-            "sessionId": "session-1",
-            "turnCount": 0,
-            "graphRecursionLimit": 64,
-            "thinkingMode": "normal",
-            "permissionMode": "ask",
-            "slashCommands": [
-              {
-                "name": "status",
-                "description": "界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界"
-              }
-            ],
-            "loadedSkills": [
-              "literature-review"
-            ],
-            "mcpFamilies": [],
-            "startupDiagnostics": [],
-            "extensionRevision": 2
-          }
-        }
-      ],
-      "errorCode": "PROTOCOL_INVALID"
+        ]
+      }
     },
     {
       "name": "document-open-empty-file",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000061",
-          "method": "document.open",
-          "params": {
-            "path": "/tmp/research/稿.md"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000061",
-          "ok": true,
-          "data": {
-            "path": "/tmp/research/稿.md",
-            "sourceText": "",
-            "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
-          }
-        }
-      ]
+      "method": "document.open",
+      "data": {
+        "path": "/tmp/research/稿.md",
+        "sourceText": "",
+        "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
     },
     {
-      "name": "document-writing-saved-result",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000061",
-          "method": "document.save_writing",
-          "params": {
-            "path": "/tmp/research/稿.md",
-            "text": "每節先講結論🙂\n",
-            "enabled": true,
-            "expectedVersion": null
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000061",
-          "ok": true,
-          "data": {
-            "path": "/tmp/research/稿.md",
-            "status": "saved",
-            "text": "每節先講結論🙂\n",
-            "enabled": true,
-            "version": "1111111111111111111111111111111111111111111111111111111111111111"
-          }
-        }
-      ]
+      "name": "document-writing-saved",
+      "method": "document.save_writing",
+      "data": {
+        "path": "/tmp/research/稿.md",
+        "status": "saved",
+        "text": "每節先講結論🙂\n",
+        "enabled": true,
+        "version": "1111111111111111111111111111111111111111111111111111111111111111"
+      }
     },
     {
-      "name": "document-writing-none-result",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000061",
-          "method": "document.get_writing",
-          "params": {
-            "path": "/tmp/research/稿.md"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000061",
-          "ok": true,
-          "data": {
-            "path": "/tmp/research/稿.md",
-            "status": "none",
-            "text": null,
-            "enabled": null,
-            "version": null
-          }
-        }
-      ]
+      "name": "document-writing-none",
+      "method": "document.get_writing",
+      "data": {
+        "path": "/tmp/research/稿.md",
+        "status": "none",
+        "text": null,
+        "enabled": null,
+        "version": null
+      }
     },
     {
-      "name": "document-writing-changed-result",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000061",
-          "method": "document.get_writing",
-          "params": {
-            "path": "/tmp/research/稿.md"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000061",
-          "ok": true,
-          "data": {
-            "path": "/tmp/research/稿.md",
-            "status": "changed",
-            "text": "外部寫入",
-            "enabled": true,
-            "version": "1111111111111111111111111111111111111111111111111111111111111111",
-            "issue": "Changed outside Writing."
-          }
-        }
-      ]
+      "name": "document-writing-changed",
+      "method": "document.get_writing",
+      "data": {
+        "path": "/tmp/research/稿.md",
+        "status": "changed",
+        "text": "外部寫入",
+        "enabled": true,
+        "version": "1111111111111111111111111111111111111111111111111111111111111111",
+        "issue": "Changed outside Writing."
+      }
     },
     {
-      "name": "document-writing-rejects-an-unknown-status",
-      "valid": false,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000061",
-          "method": "document.get_writing",
-          "params": {
-            "path": "/tmp/research/稿.md"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000061",
-          "ok": true,
-          "data": {
-            "path": "/tmp/research/稿.md",
-            "status": "adopted",
-            "text": "外部寫入",
-            "enabled": true,
-            "version": "1111111111111111111111111111111111111111111111111111111111111111"
-          }
-        }
-      ],
-      "errorCode": "PROTOCOL_INVALID"
-    },
-    {
-      "name": "document-save-empty-result",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000061",
-          "method": "document.save",
-          "params": {
-            "documentContext": {
-              "rootPath": "/tmp/research",
-              "path": "/tmp/research/稿.md",
-              "editorRevision": 3,
-              "sourceText": "",
-              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
-              "rangeStartUtf16": 0,
-              "rangeEndUtf16": 0
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000061",
-          "ok": true,
-          "data": {
-            "path": "/tmp/research/稿.md",
-            "status": "saved",
-            "sourceText": "",
-            "diskFingerprint": "1111111111111111111111111111111111111111111111111111111111111111",
-            "savedFingerprint": "1111111111111111111111111111111111111111111111111111111111111111"
-          }
-        }
-      ]
+      "name": "document-save-empty",
+      "method": "document.save",
+      "data": {
+        "path": "/tmp/research/稿.md",
+        "status": "saved",
+        "sourceText": "",
+        "diskFingerprint": "1111111111111111111111111111111111111111111111111111111111111111",
+        "savedFingerprint": "1111111111111111111111111111111111111111111111111111111111111111"
+      }
     },
     {
       "name": "document-conflict-preserves-empty-disk",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000061",
-          "method": "document.apply",
-          "params": {
-            "documentContext": {
-              "rootPath": "/tmp/research",
-              "path": "/tmp/research/稿.md",
-              "editorRevision": 3,
-              "sourceText": "中文🙂\t\r\n\n相同\n相同\n",
-              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
-              "rangeStartUtf16": 10,
-              "rangeEndUtf16": 12
-            },
-            "turnId": "123e4567e89b42d3a456426614174000",
-            "callId": "doc-1"
-          }
+      "method": "document.apply",
+      "data": {
+        "path": "/tmp/research/稿.md",
+        "status": "conflict",
+        "candidateText": "",
+        "currentDiskText": "",
+        "expectedSnapshot": {
+          "rootPath": "/tmp/research",
+          "path": "/tmp/research/稿.md",
+          "editorRevision": 3,
+          "sourceText": "中文🙂\t\r\n\n相同\n相同\n",
+          "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+          "rangeStartUtf16": 10,
+          "rangeEndUtf16": 12
         },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000061",
-          "ok": true,
-          "data": {
-            "path": "/tmp/research/稿.md",
-            "status": "conflict",
-            "candidateText": "",
-            "currentDiskText": "",
-            "expectedSnapshot": {
-              "rootPath": "/tmp/research",
-              "path": "/tmp/research/稿.md",
-              "editorRevision": 3,
-              "sourceText": "中文🙂\t\r\n\n相同\n相同\n",
-              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
-              "rangeStartUtf16": 10,
-              "rangeEndUtf16": 12
-            },
-            "rangeStartUtf16": 10,
-            "rangeEndUtf16": 12,
-            "callId": "doc-1"
-          }
-        }
-      ]
+        "rangeStartUtf16": 10,
+        "rangeEndUtf16": 12,
+        "callId": "doc-1"
+      }
     },
     {
-      "name": "document-result-rejects-unknown-field",
-      "valid": false,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000061",
-          "method": "document.save",
-          "params": {
-            "documentContext": {
-              "rootPath": "/tmp/research",
-              "path": "/tmp/research/稿.md",
-              "editorRevision": 3,
-              "sourceText": "中文🙂\t\r\n\n相同\n相同\n",
-              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
-              "rangeStartUtf16": 10,
-              "rangeEndUtf16": 12
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000061",
-          "ok": true,
-          "data": {
-            "path": "/tmp/research/稿.md",
-            "status": "saved",
-            "arbitrary": "no"
-          }
-        }
-      ],
-      "errorCode": "PROTOCOL_INVALID"
-    },
-    {
-      "name": "document-result-rejects-unpaired-range",
-      "valid": false,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000061",
-          "method": "document.save",
-          "params": {
-            "documentContext": {
-              "rootPath": "/tmp/research",
-              "path": "/tmp/research/稿.md",
-              "editorRevision": 3,
-              "sourceText": "中文🙂\t\r\n\n相同\n相同\n",
-              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
-              "rangeStartUtf16": 10,
-              "rangeEndUtf16": 12
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000061",
-          "ok": true,
-          "data": {
-            "path": "/tmp/research/稿.md",
-            "status": "conflict",
-            "rangeStartUtf16": 1
-          }
-        }
-      ],
-      "errorCode": "PROTOCOL_INVALID"
-    },
-    {
-      "name": "document-proposed-rejects-other-turn",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000061",
-          "method": "session.turn",
-          "params": {
-            "text": "改寫",
-            "turnId": "123e4567e89b42d3a456426614174000",
-            "retry": false,
-            "submittedContext": {
-              "projectId": "local",
-              "rootPath": "/project",
-              "permissionMode": "ask",
-              "requestedThinkingMode": "normal",
-              "skillReferences": [],
-              "projectRules": {
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "textRef": 0
-              },
-              "references": [],
-              "texts": [
-                ""
-              ]
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "event",
-          "requestId": "00000000-0000-4000-8000-000000000061",
-          "sequence": 1,
-          "event": "document.proposed",
-          "data": {
-            "turnId": "223e4567e89b42d3a456426614174000",
-            "callId": "doc-1"
-          }
-        }
-      ]
-    },
-    {
-      "name": "document-open-real-context-result",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000062",
-          "method": "document.open",
-          "params": {
-            "path": "/tmp/research/paper.md"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000062",
-          "ok": true,
-          "data": {
-            "rootPath": "/tmp/research",
-            "path": "/tmp/research/paper.md",
-            "sourceText": "中文🙂\r\n",
-            "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
-            "editorRevision": 0
-          }
-        }
-      ]
+      "name": "document-open-real-context",
+      "method": "document.open",
+      "data": {
+        "rootPath": "/tmp/research",
+        "path": "/tmp/research/paper.md",
+        "sourceText": "中文🙂\r\n",
+        "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+        "editorRevision": 0
+      }
     },
     {
       "name": "session-stop-after-durable-cancellation",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000071",
-          "method": "session.turn",
-          "params": {
-            "text": "Wait for local work.",
-            "turnId": "123e4567e89b42d3a456426614174000",
-            "retry": false,
-            "submittedContext": {
-              "projectId": "local",
-              "rootPath": "/project",
-              "permissionMode": "ask",
-              "requestedThinkingMode": "normal",
-              "skillReferences": [],
-              "projectRules": {
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "textRef": 0
-              },
-              "references": [],
-              "texts": [
-                ""
-              ]
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000072",
-          "method": "session.stop",
-          "params": {
-            "sessionId": "28b222e0cc6543aa8d7bbdc423de99a7",
-            "turnId": "123e4567e89b42d3a456426614174000",
-            "parentRequestId": "00000000-0000-4000-8000-000000000071"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000071",
-          "ok": false,
-          "error": {
-            "code": "TURN_CANCELLED",
-            "message": "The turn was stopped.",
-            "retryable": false,
-            "details": {
-              "turnId": "123e4567e89b42d3a456426614174000",
-              "state": "interrupted",
-              "accepted": true,
-              "persisted": true
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000072",
-          "ok": true,
-          "data": {
-            "sessionId": "28b222e0cc6543aa8d7bbdc423de99a7",
-            "turnId": "123e4567e89b42d3a456426614174000",
-            "state": "interrupted",
-            "accepted": true,
-            "persisted": true
-          }
-        }
-      ]
+      "method": "session.stop",
+      "data": {
+        "sessionId": "28b222e0cc6543aa8d7bbdc423de99a7",
+        "turnId": "123e4567e89b42d3a456426614174000",
+        "state": "interrupted",
+        "accepted": true,
+        "persisted": true
+      }
     },
     {
       "name": "session-stop-before-prompt-acceptance",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000071",
-          "method": "session.turn",
-          "params": {
-            "text": "Wait for local work.",
-            "turnId": "123e4567e89b42d3a456426614174000",
-            "retry": false,
-            "submittedContext": {
-              "projectId": "local",
-              "rootPath": "/project",
-              "permissionMode": "ask",
-              "requestedThinkingMode": "normal",
-              "skillReferences": [],
-              "projectRules": {
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "textRef": 0
-              },
-              "references": [],
-              "texts": [
-                ""
-              ]
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000072",
-          "method": "session.stop",
-          "params": {
-            "sessionId": "28b222e0cc6543aa8d7bbdc423de99a7",
-            "turnId": "123e4567e89b42d3a456426614174000",
-            "parentRequestId": "00000000-0000-4000-8000-000000000071"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000071",
-          "ok": false,
-          "error": {
-            "code": "TURN_CANCELLED",
-            "message": "The turn was stopped.",
-            "retryable": false,
-            "details": {
-              "turnId": "123e4567e89b42d3a456426614174000",
-              "state": null,
-              "accepted": false,
-              "persisted": false
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000072",
-          "ok": true,
-          "data": {
-            "sessionId": "28b222e0cc6543aa8d7bbdc423de99a7",
-            "turnId": "123e4567e89b42d3a456426614174000",
-            "state": null,
-            "accepted": false,
-            "persisted": false
-          }
-        }
-      ]
+      "method": "session.stop",
+      "data": {
+        "sessionId": "28b222e0cc6543aa8d7bbdc423de99a7",
+        "turnId": "123e4567e89b42d3a456426614174000",
+        "state": null,
+        "accepted": false,
+        "persisted": false
+      }
     },
     {
       "name": "session-stop-completed-race",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000072",
-          "method": "session.stop",
-          "params": {
-            "sessionId": "28b222e0cc6543aa8d7bbdc423de99a7",
-            "turnId": "123e4567e89b42d3a456426614174000",
-            "parentRequestId": "00000000-0000-4000-8000-000000000071"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000072",
-          "ok": true,
-          "data": {
-            "sessionId": "28b222e0cc6543aa8d7bbdc423de99a7",
-            "turnId": "123e4567e89b42d3a456426614174000",
-            "state": "completed",
-            "accepted": true,
-            "persisted": true
-          }
-        }
-      ]
+      "method": "session.stop",
+      "data": {
+        "sessionId": "28b222e0cc6543aa8d7bbdc423de99a7",
+        "turnId": "123e4567e89b42d3a456426614174000",
+        "state": "completed",
+        "accepted": true,
+        "persisted": true
+      }
     },
     {
-      "name": "session-stop-error-keeps-original-request-independent",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000071",
-          "method": "session.turn",
-          "params": {
-            "text": "Wait for local work.",
-            "turnId": "123e4567e89b42d3a456426614174000",
-            "retry": false,
-            "submittedContext": {
-              "projectId": "local",
-              "rootPath": "/project",
-              "permissionMode": "ask",
-              "requestedThinkingMode": "normal",
-              "skillReferences": [],
-              "projectRules": {
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "textRef": 0
-              },
-              "references": [],
-              "texts": [
-                ""
-              ]
-            }
-          }
+      "name": "document-create",
+      "method": "document.create",
+      "data": {
+        "document": {
+          "rootPath": "/home/u/thesis",
+          "path": "/home/u/thesis/lecture.md",
+          "editorRevision": 0,
+          "sourceText": "# 第一課🙂\r\n",
+          "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         },
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000072",
-          "method": "session.stop",
-          "params": {
-            "sessionId": "28b222e0cc6543aa8d7bbdc423de99a7",
-            "turnId": "123e4567e89b42d3a456426614174000",
-            "parentRequestId": "00000000-0000-4000-8000-000000000071"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000072",
-          "ok": false,
-          "error": {
-            "code": "SESSION_NOT_READY",
-            "message": "The turn was stopped.",
-            "retryable": false,
-            "details": {}
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000071",
-          "ok": false,
-          "error": {
-            "code": "TURN_CANCELLED",
-            "message": "The turn was stopped.",
-            "retryable": false,
-            "details": {
-              "turnId": "123e4567e89b42d3a456426614174000",
-              "state": "interrupted",
-              "accepted": true,
-              "persisted": true
-            }
-          }
+        "writing": {
+          "path": "/home/u/thesis/lecture.md",
+          "status": "saved",
+          "text": "學生會 Python。\n每節附可執行範例。",
+          "enabled": true,
+          "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         }
-      ]
+      }
     },
     {
-      "name": "session-stop-rejects-pending-success",
-      "valid": false,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000072",
-          "method": "session.stop",
-          "params": {
-            "sessionId": "28b222e0cc6543aa8d7bbdc423de99a7",
-            "turnId": "123e4567e89b42d3a456426614174000",
-            "parentRequestId": "00000000-0000-4000-8000-000000000071"
-          }
+      "name": "document-create-without-saved-requirements",
+      "method": "document.create",
+      "data": {
+        "document": {
+          "rootPath": "/home/u/thesis",
+          "path": "/home/u/thesis/lecture.md",
+          "editorRevision": 0,
+          "sourceText": "# 第一課🙂\r\n",
+          "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000072",
-          "ok": true,
-          "data": {
-            "sessionId": "28b222e0cc6543aa8d7bbdc423de99a7",
-            "turnId": "123e4567e89b42d3a456426614174000",
-            "state": "pending",
-            "accepted": true,
-            "persisted": true
-          }
-        }
-      ],
-      "errorCode": "PROTOCOL_INVALID"
+        "issue": "The document was created, but its requirements were not saved."
+      }
     },
     {
-      "name": "session-stop-rejects-unpersisted-terminal",
-      "valid": false,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000072",
-          "method": "session.stop",
-          "params": {
-            "sessionId": "28b222e0cc6543aa8d7bbdc423de99a7",
-            "turnId": "123e4567e89b42d3a456426614174000",
-            "parentRequestId": "00000000-0000-4000-8000-000000000071"
+      "name": "bibliography-inspect",
+      "method": "bibliography.inspect",
+      "data": {
+        "libraryPath": "/home/u/thesis/references.json",
+        "libraryStatus": "ok",
+        "libraryFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "libraryErrorCode": null,
+        "libraryError": null,
+        "styleId": "bime-appendix17",
+        "styleConfigured": true,
+        "styles": [
+          {
+            "id": "apa",
+            "name": "APA 7th edition",
+            "kind": "author-date",
+            "origin": "csl-styles"
+          },
+          {
+            "id": "bime-appendix17",
+            "name": "NTU BIME Appendix 17 (author-year)",
+            "kind": "author-date",
+            "origin": "custom"
           }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000072",
-          "ok": true,
-          "data": {
-            "sessionId": "28b222e0cc6543aa8d7bbdc423de99a7",
-            "turnId": "123e4567e89b42d3a456426614174000",
-            "state": "interrupted",
-            "accepted": true,
-            "persisted": false
-          }
-        }
-      ],
-      "errorCode": "PROTOCOL_INVALID"
-    },
-    {
-      "name": "session-stop-rejects-other-session",
-      "valid": false,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000072",
-          "method": "session.stop",
-          "params": {
-            "sessionId": "28b222e0cc6543aa8d7bbdc423de99a7",
-            "turnId": "123e4567e89b42d3a456426614174000",
-            "parentRequestId": "00000000-0000-4000-8000-000000000071"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000072",
-          "ok": true,
-          "data": {
-            "sessionId": "f2ddf2369f994905afa0b85d8cca79b1",
-            "turnId": "123e4567e89b42d3a456426614174000",
-            "state": "interrupted",
-            "accepted": true,
-            "persisted": true
-          }
-        }
-      ],
-      "errorCode": "PROTOCOL_INVALID"
-    },
-    {
-      "name": "session-stop-rejects-other-turn",
-      "valid": false,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000072",
-          "method": "session.stop",
-          "params": {
-            "sessionId": "28b222e0cc6543aa8d7bbdc423de99a7",
-            "turnId": "123e4567e89b42d3a456426614174000",
-            "parentRequestId": "00000000-0000-4000-8000-000000000071"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000072",
-          "ok": true,
-          "data": {
-            "sessionId": "28b222e0cc6543aa8d7bbdc423de99a7",
-            "turnId": "223e4567e89b42d3a456426614174000",
-            "state": "interrupted",
-            "accepted": true,
-            "persisted": true
-          }
-        }
-      ],
-      "errorCode": "PROTOCOL_INVALID"
-    },
-    {
-      "name": "session-stop-does-not-allow-two-turn-terminals",
-      "valid": false,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000071",
-          "method": "session.turn",
-          "params": {
-            "text": "Wait for local work.",
-            "turnId": "123e4567e89b42d3a456426614174000",
-            "retry": false,
-            "submittedContext": {
-              "projectId": "local",
-              "rootPath": "/project",
-              "permissionMode": "ask",
-              "requestedThinkingMode": "normal",
-              "skillReferences": [],
-              "projectRules": {
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "textRef": 0
-              },
-              "references": [],
-              "texts": [
-                ""
-              ]
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000072",
-          "method": "session.stop",
-          "params": {
-            "sessionId": "28b222e0cc6543aa8d7bbdc423de99a7",
-            "turnId": "123e4567e89b42d3a456426614174000",
-            "parentRequestId": "00000000-0000-4000-8000-000000000071"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000071",
-          "ok": false,
-          "error": {
-            "code": "TURN_CANCELLED",
-            "message": "The turn was stopped.",
-            "retryable": false,
-            "details": {
-              "turnId": "123e4567e89b42d3a456426614174000",
-              "state": "interrupted",
-              "accepted": true,
-              "persisted": true
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000072",
-          "ok": true,
-          "data": {
-            "sessionId": "28b222e0cc6543aa8d7bbdc423de99a7",
-            "turnId": "123e4567e89b42d3a456426614174000",
-            "state": "interrupted",
-            "accepted": true,
-            "persisted": true
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000071",
-          "ok": false,
-          "error": {
-            "code": "TURN_CANCELLED",
-            "message": "The turn was stopped.",
-            "retryable": false,
-            "details": {
-              "turnId": "123e4567e89b42d3a456426614174000",
-              "state": "interrupted",
-              "accepted": true,
-              "persisted": true
-            }
-          }
-        }
-      ],
-      "errorCode": "PROTOCOL_INVALID"
-    },
-    {
-      "name": "turn-accepted-before-stopped-terminal",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000081",
-          "method": "session.turn",
-          "params": {
-            "text": "Explain the references",
-            "turnId": "123e4567e89b42d3a456426614174000",
-            "retry": false,
-            "submittedContext": {
-              "projectId": "local",
-              "rootPath": "/project",
-              "permissionMode": "ask",
-              "requestedThinkingMode": "normal",
-              "skillReferences": [],
-              "projectRules": {
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "textRef": 0
-              },
-              "references": [],
-              "texts": [
-                ""
-              ]
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "event",
-          "requestId": "00000000-0000-4000-8000-000000000081",
-          "sequence": 1,
-          "event": "request.started",
-          "data": {
-            "method": "session.turn"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "event",
-          "requestId": "00000000-0000-4000-8000-000000000081",
-          "sequence": 2,
-          "event": "turn.accepted",
-          "data": {
-            "sessionId": "28b222e0cc6543aa8d7bbdc423de99a7",
-            "turnId": "123e4567e89b42d3a456426614174000"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000081",
-          "ok": false,
-          "error": {
-            "code": "TURN_CANCELLED",
-            "message": "The accepted turn was stopped.",
-            "retryable": false,
-            "details": {
-              "turnId": "123e4567e89b42d3a456426614174000",
-              "state": "interrupted",
-              "accepted": true,
-              "persisted": true
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "turn-accepted-rejects-other-turn",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000081",
-          "method": "session.turn",
-          "params": {
-            "text": "Explain the references",
-            "turnId": "123e4567e89b42d3a456426614174000",
-            "retry": false,
-            "submittedContext": {
-              "projectId": "local",
-              "rootPath": "/project",
-              "permissionMode": "ask",
-              "requestedThinkingMode": "normal",
-              "skillReferences": [],
-              "projectRules": {
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "textRef": 0
-              },
-              "references": [],
-              "texts": [
-                ""
-              ]
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "event",
-          "requestId": "00000000-0000-4000-8000-000000000081",
-          "sequence": 1,
-          "event": "request.started",
-          "data": {
-            "method": "session.turn"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "event",
-          "requestId": "00000000-0000-4000-8000-000000000081",
-          "sequence": 2,
-          "event": "turn.accepted",
-          "data": {
-            "sessionId": "28b222e0cc6543aa8d7bbdc423de99a7",
-            "turnId": "223e4567e89b42d3a456426614174000"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000081",
-          "ok": false,
-          "error": {
-            "code": "TURN_CANCELLED",
-            "message": "The accepted turn was stopped.",
-            "retryable": false,
-            "details": {
-              "turnId": "123e4567e89b42d3a456426614174000",
-              "state": "interrupted",
-              "accepted": true,
-              "persisted": true
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "turn-accepted-rejects-other-method",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000081",
-          "method": "runtime.diagnostics",
-          "params": {}
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "event",
-          "requestId": "00000000-0000-4000-8000-000000000081",
-          "sequence": 1,
-          "event": "request.started",
-          "data": {
-            "method": "runtime.diagnostics"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "event",
-          "requestId": "00000000-0000-4000-8000-000000000081",
-          "sequence": 2,
-          "event": "turn.accepted",
-          "data": {
-            "sessionId": "28b222e0cc6543aa8d7bbdc423de99a7",
-            "turnId": "123e4567e89b42d3a456426614174000"
-          }
-        }
-      ]
-    },
-    {
-      "name": "bibliography-inspect-rejects-unknown-status",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000201",
-          "method": "bibliography.inspect",
-          "params": {
-            "documentContext": {
-              "rootPath": "/home/u/thesis",
-              "path": "/home/u/thesis/proposal.md",
-              "editorRevision": 3,
-              "sourceText": "Crops matter [@smith2020deep; @lee2019robot]. 🙂\n",
-              "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000201",
-          "ok": true,
-          "data": {
-            "libraryPath": "/home/u/thesis/references.json",
-            "libraryStatus": "broken",
-            "libraryFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "libraryErrorCode": null,
-            "libraryError": null,
-            "styleId": "bime-appendix17",
-            "styleConfigured": true,
-            "styles": [
-              {
-                "id": "apa",
-                "name": "APA 7th edition",
-                "kind": "author-date",
-                "origin": "csl-styles"
-              },
-              {
-                "id": "bime-appendix17",
-                "name": "NTU BIME Appendix 17 (author-year)",
-                "kind": "author-date",
-                "origin": "custom"
-              }
+        ],
+        "documentFormat": "markdown",
+        "entries": [
+          {
+            "key": "smith2020deep",
+            "authors": [
+              "Smith"
             ],
-            "documentFormat": "markdown",
-            "entries": [
-              {
-                "key": "smith2020deep",
-                "authors": [
-                  "Smith"
-                ],
-                "year": "2020",
-                "title": "Deep learning for crops",
-                "doi": "10.1000/abc",
-                "type": "article-journal",
-                "citedCount": 1
-              },
-              {
-                "key": "fao2021",
-                "authors": [],
-                "year": null,
-                "title": "",
-                "doi": null,
-                "type": "",
-                "citedCount": 0
-              }
-            ],
-            "uses": [
-              {
-                "key": "smith2020deep",
-                "start": 14,
-                "end": 28,
-                "line": 1,
-                "group": 0,
-                "known": true
-              },
-              {
-                "key": "lee2019robot",
-                "start": 30,
-                "end": 43,
-                "line": 1,
-                "group": 0,
-                "known": false
-              }
-            ],
-            "order": [
+            "year": "2020",
+            "title": "Deep learning for crops",
+            "doi": "10.1000/abc",
+            "type": "article-journal",
+            "citedCount": 1
+          },
+          {
+            "key": "fao2021",
+            "authors": [],
+            "year": null,
+            "title": "",
+            "doi": null,
+            "type": "",
+            "citedCount": 0
+          }
+        ],
+        "uses": [
+          {
+            "key": "smith2020deep",
+            "start": 14,
+            "end": 28,
+            "line": 1,
+            "group": 0,
+            "known": true
+          },
+          {
+            "key": "lee2019robot",
+            "start": 30,
+            "end": 43,
+            "line": 1,
+            "group": 0,
+            "known": false
+          }
+        ],
+        "order": [
+          "smith2020deep",
+          "lee2019robot"
+        ],
+        "missing": [
+          "lee2019robot"
+        ],
+        "uncited": [
+          "fao2021"
+        ],
+        "duplicateDois": [
+          {
+            "doi": "10.1000/abc",
+            "keys": [
+              "smith2020deep",
+              "smith2020deepa"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "bibliography-render",
+      "method": "bibliography.render",
+      "data": {
+        "styleId": "apa",
+        "citations": [
+          {
+            "index": 0,
+            "keys": [
               "smith2020deep",
               "lee2019robot"
             ],
-            "missing": [
-              "lee2019robot"
+            "start": 14,
+            "end": 43,
+            "text": "(Smith, 2020; lee2019robot?)"
+          },
+          {
+            "index": 1,
+            "keys": [
+              "x"
             ],
-            "uncited": [
-              "fao2021"
-            ],
-            "duplicateDois": [
-              {
-                "doi": "10.1000/abc",
-                "keys": [
-                  "smith2020deep",
-                  "smith2020deepa"
-                ]
-              }
-            ]
+            "text": ""
           }
-        }
-      ]
+        ],
+        "entries": [
+          {
+            "key": "smith2020deep",
+            "text": "Smith, J. (2020). Deep learning for crops. Journal of Agri, 12, 1–10."
+          }
+        ],
+        "segments": [
+          {
+            "entry": 0,
+            "text": "Smith, J. (2020). Deep learning for crops. ",
+            "italic": false,
+            "bold": false,
+            "url": null
+          },
+          {
+            "entry": 0,
+            "text": "Journal of Agri",
+            "italic": true,
+            "bold": false,
+            "url": null
+          },
+          {
+            "entry": 0,
+            "text": "https://doi.org/10.1000/abc",
+            "italic": false,
+            "bold": false,
+            "url": "https://doi.org/10.1000/abc"
+          }
+        ],
+        "missing": [
+          "lee2019robot"
+        ]
+      }
     },
     {
-      "name": "bibliography-inspect-rejects-bad-fingerprint",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000201",
-          "method": "bibliography.inspect",
-          "params": {
-            "documentContext": {
-              "rootPath": "/home/u/thesis",
-              "path": "/home/u/thesis/proposal.md",
-              "editorRevision": 3,
-              "sourceText": "Crops matter [@smith2020deep; @lee2019robot]. 🙂\n",
-              "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000201",
-          "ok": true,
-          "data": {
-            "libraryPath": "/home/u/thesis/references.json",
-            "libraryStatus": "ok",
-            "libraryFingerprint": "not-a-hash",
-            "libraryErrorCode": null,
-            "libraryError": null,
-            "styleId": "bime-appendix17",
-            "styleConfigured": true,
-            "styles": [
-              {
-                "id": "apa",
-                "name": "APA 7th edition",
-                "kind": "author-date",
-                "origin": "csl-styles"
-              },
-              {
-                "id": "bime-appendix17",
-                "name": "NTU BIME Appendix 17 (author-year)",
-                "kind": "author-date",
-                "origin": "custom"
-              }
-            ],
-            "documentFormat": "markdown",
-            "entries": [
-              {
-                "key": "smith2020deep",
-                "authors": [
-                  "Smith"
-                ],
-                "year": "2020",
-                "title": "Deep learning for crops",
-                "doi": "10.1000/abc",
-                "type": "article-journal",
-                "citedCount": 1
-              },
-              {
-                "key": "fao2021",
-                "authors": [],
-                "year": null,
-                "title": "",
-                "doi": null,
-                "type": "",
-                "citedCount": 0
-              }
-            ],
-            "uses": [
-              {
-                "key": "smith2020deep",
-                "start": 14,
-                "end": 28,
-                "line": 1,
-                "group": 0,
-                "known": true
-              },
-              {
-                "key": "lee2019robot",
-                "start": 30,
-                "end": 43,
-                "line": 1,
-                "group": 0,
-                "known": false
-              }
-            ],
-            "order": [
-              "smith2020deep",
-              "lee2019robot"
-            ],
-            "missing": [
-              "lee2019robot"
-            ],
-            "uncited": [
-              "fao2021"
-            ],
-            "duplicateDois": [
-              {
-                "doi": "10.1000/abc",
-                "keys": [
-                  "smith2020deep",
-                  "smith2020deepa"
-                ]
-              }
-            ]
-          }
-        }
-      ]
+      "name": "bibliography-add",
+      "method": "bibliography.add",
+      "data": {
+        "status": "added",
+        "key": "jumper2021highly",
+        "reasonCode": null,
+        "retraction": "not_checked",
+        "libraryFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
     },
     {
-      "name": "bibliography-inspect-rejects-extra-entry-field",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000201",
-          "method": "bibliography.inspect",
-          "params": {
-            "documentContext": {
-              "rootPath": "/home/u/thesis",
-              "path": "/home/u/thesis/proposal.md",
-              "editorRevision": 3,
-              "sourceText": "Crops matter [@smith2020deep; @lee2019robot]. 🙂\n",
-              "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000201",
-          "ok": true,
-          "data": {
-            "libraryPath": "/home/u/thesis/references.json",
-            "libraryStatus": "ok",
-            "libraryFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "libraryErrorCode": null,
-            "libraryError": null,
-            "styleId": "bime-appendix17",
-            "styleConfigured": true,
-            "styles": [
-              {
-                "id": "apa",
-                "name": "APA 7th edition",
-                "kind": "author-date",
-                "origin": "csl-styles"
-              },
-              {
-                "id": "bime-appendix17",
-                "name": "NTU BIME Appendix 17 (author-year)",
-                "kind": "author-date",
-                "origin": "custom"
-              }
-            ],
-            "documentFormat": "markdown",
-            "entries": [
-              {
-                "key": "smith2020deep",
-                "authors": [
-                  "Smith"
-                ],
-                "year": "2020",
-                "title": "Deep learning for crops",
-                "doi": "10.1000/abc",
-                "type": "article-journal",
-                "citedCount": 1,
-                "verification": "verified"
-              }
-            ],
-            "uses": [
-              {
-                "key": "smith2020deep",
-                "start": 14,
-                "end": 28,
-                "line": 1,
-                "group": 0,
-                "known": true
-              },
-              {
-                "key": "lee2019robot",
-                "start": 30,
-                "end": 43,
-                "line": 1,
-                "group": 0,
-                "known": false
-              }
-            ],
-            "order": [
-              "smith2020deep",
-              "lee2019robot"
-            ],
-            "missing": [
-              "lee2019robot"
-            ],
-            "uncited": [
-              "fao2021"
-            ],
-            "duplicateDois": [
-              {
-                "doi": "10.1000/abc",
-                "keys": [
-                  "smith2020deep",
-                  "smith2020deepa"
-                ]
-              }
-            ]
-          }
-        }
-      ]
+      "name": "bibliography-export-docx",
+      "method": "bibliography.export",
+      "data": {
+        "format": "docx",
+        "path": "/home/u/thesis/proposal.apa.docx"
+      }
     },
     {
-      "name": "bibliography-render-rejects-empty-segment",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000203",
-          "method": "bibliography.render",
-          "params": {
-            "documentContext": {
-              "rootPath": "/home/u/thesis",
-              "path": "/home/u/thesis/proposal.md",
-              "editorRevision": 3,
-              "sourceText": "Crops matter [@smith2020deep; @lee2019robot]. 🙂\n",
-              "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            },
-            "styleId": "apa"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000203",
-          "ok": true,
-          "data": {
-            "styleId": "apa",
-            "citations": [
-              {
-                "index": 0,
-                "keys": [
-                  "smith2020deep",
-                  "lee2019robot"
-                ],
-                "start": 14,
-                "end": 43,
-                "text": "(Smith, 2020; lee2019robot?)"
-              },
-              {
-                "index": 1,
-                "keys": [
-                  "x"
-                ],
-                "text": ""
-              }
-            ],
-            "entries": [
-              {
-                "key": "smith2020deep",
-                "text": "Smith, J. (2020). Deep learning for crops. Journal of Agri, 12, 1–10."
-              }
-            ],
-            "segments": [
-              {
-                "entry": 0,
-                "text": "",
-                "italic": false,
-                "bold": false,
-                "url": null
-              }
-            ],
-            "missing": [
-              "lee2019robot"
-            ]
-          }
-        }
-      ]
+      "name": "bibliography-export-markdown",
+      "method": "bibliography.export",
+      "data": {
+        "format": "markdown",
+        "path": "/home/u/thesis/proposal.apa.md"
+      }
     },
     {
-      "name": "document-create-result",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000301",
-          "method": "document.create",
-          "params": {
-            "operationId": "00000000000000000000000000000001",
-            "path": "lecture.md",
-            "text": "# 第一課🙂\r\n",
-            "requirements": "學生會 Python。\n每節附可執行範例。"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000301",
-          "ok": true,
-          "data": {
-            "document": {
-              "rootPath": "/home/u/thesis",
-              "path": "/home/u/thesis/lecture.md",
-              "editorRevision": 0,
-              "sourceText": "# 第一課🙂\r\n",
-              "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            },
-            "writing": {
-              "path": "/home/u/thesis/lecture.md",
-              "status": "saved",
-              "text": "學生會 Python。\n每節附可執行範例。",
-              "enabled": true,
-              "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            }
-          }
+      "name": "bibliography-export-bime-docx",
+      "method": "bibliography.export",
+      "data": {
+        "format": "bime_docx",
+        "path": "/home/u/thesis/proposal.bime.docx",
+        "audit": {
+          "errors": 0,
+          "warnings": 2,
+          "manualChecks": 11,
+          "reportPath": "/home/u/thesis/proposal.bime.audit.md",
+          "layoutVerified": false
         }
-      ]
-    },
-    {
-      "name": "document-create-result-without-saved-requirements",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000301",
-          "method": "document.create",
-          "params": {
-            "operationId": "00000000000000000000000000000001",
-            "path": "lecture.md",
-            "text": "# 第一課🙂\r\n",
-            "requirements": "學生會 Python。\n每節附可執行範例。"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000301",
-          "ok": true,
-          "data": {
-            "document": {
-              "rootPath": "/home/u/thesis",
-              "path": "/home/u/thesis/lecture.md",
-              "editorRevision": 0,
-              "sourceText": "# 第一課🙂\r\n",
-              "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            },
-            "issue": "The document was created, but its requirements were not saved."
-          }
-        }
-      ]
-    },
-    {
-      "name": "document-create-result-needs-the-document",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000301",
-          "method": "document.create",
-          "params": {
-            "operationId": "00000000000000000000000000000001",
-            "path": "lecture.md",
-            "text": "# 第一課🙂\r\n",
-            "requirements": "學生會 Python。\n每節附可執行範例。"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000301",
-          "ok": true,
-          "data": {
-            "issue": "x"
-          }
-        }
-      ]
-    },
-    {
-      "name": "bibliography-add-rejects-unknown-status",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000206",
-          "method": "bibliography.add",
-          "params": {
-            "identifier": "10.1038/s41586-021-03819-2"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000206",
-          "ok": true,
-          "data": {
-            "status": "saved",
-            "key": "k",
-            "reasonCode": null,
-            "retraction": "not_checked",
-            "libraryFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-          }
-        }
-      ]
-    },
-    {
-      "name": "bibliography-inspect-trace",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000201",
-          "method": "bibliography.inspect",
-          "params": {
-            "documentContext": {
-              "rootPath": "/home/u/thesis",
-              "path": "/home/u/thesis/proposal.md",
-              "editorRevision": 3,
-              "sourceText": "Crops matter [@smith2020deep; @lee2019robot]. 🙂\n",
-              "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            }
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000201",
-          "ok": true,
-          "data": {
-            "libraryPath": "/home/u/thesis/references.json",
-            "libraryStatus": "ok",
-            "libraryFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "libraryErrorCode": null,
-            "libraryError": null,
-            "styleId": "bime-appendix17",
-            "styleConfigured": true,
-            "styles": [
-              {
-                "id": "apa",
-                "name": "APA 7th edition",
-                "kind": "author-date",
-                "origin": "csl-styles"
-              },
-              {
-                "id": "bime-appendix17",
-                "name": "NTU BIME Appendix 17 (author-year)",
-                "kind": "author-date",
-                "origin": "custom"
-              }
-            ],
-            "documentFormat": "markdown",
-            "entries": [
-              {
-                "key": "smith2020deep",
-                "authors": [
-                  "Smith"
-                ],
-                "year": "2020",
-                "title": "Deep learning for crops",
-                "doi": "10.1000/abc",
-                "type": "article-journal",
-                "citedCount": 1
-              },
-              {
-                "key": "fao2021",
-                "authors": [],
-                "year": null,
-                "title": "",
-                "doi": null,
-                "type": "",
-                "citedCount": 0
-              }
-            ],
-            "uses": [
-              {
-                "key": "smith2020deep",
-                "start": 14,
-                "end": 28,
-                "line": 1,
-                "group": 0,
-                "known": true
-              },
-              {
-                "key": "lee2019robot",
-                "start": 30,
-                "end": 43,
-                "line": 1,
-                "group": 0,
-                "known": false
-              }
-            ],
-            "order": [
-              "smith2020deep",
-              "lee2019robot"
-            ],
-            "missing": [
-              "lee2019robot"
-            ],
-            "uncited": [
-              "fao2021"
-            ],
-            "duplicateDois": [
-              {
-                "doi": "10.1000/abc",
-                "keys": [
-                  "smith2020deep",
-                  "smith2020deepa"
-                ]
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "bibliography-render-trace",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000203",
-          "method": "bibliography.render",
-          "params": {
-            "documentContext": {
-              "rootPath": "/home/u/thesis",
-              "path": "/home/u/thesis/proposal.md",
-              "editorRevision": 3,
-              "sourceText": "Crops matter [@smith2020deep; @lee2019robot]. 🙂\n",
-              "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            },
-            "styleId": "apa"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000203",
-          "ok": true,
-          "data": {
-            "styleId": "apa",
-            "citations": [
-              {
-                "index": 0,
-                "keys": [
-                  "smith2020deep",
-                  "lee2019robot"
-                ],
-                "start": 14,
-                "end": 43,
-                "text": "(Smith, 2020; lee2019robot?)"
-              },
-              {
-                "index": 1,
-                "keys": [
-                  "x"
-                ],
-                "text": ""
-              }
-            ],
-            "entries": [
-              {
-                "key": "smith2020deep",
-                "text": "Smith, J. (2020). Deep learning for crops. Journal of Agri, 12, 1–10."
-              }
-            ],
-            "segments": [
-              {
-                "entry": 0,
-                "text": "Smith, J. (2020). Deep learning for crops. ",
-                "italic": false,
-                "bold": false,
-                "url": null
-              },
-              {
-                "entry": 0,
-                "text": "Journal of Agri",
-                "italic": true,
-                "bold": false,
-                "url": null
-              },
-              {
-                "entry": 0,
-                "text": "https://doi.org/10.1000/abc",
-                "italic": false,
-                "bold": false,
-                "url": "https://doi.org/10.1000/abc"
-              }
-            ],
-            "missing": [
-              "lee2019robot"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "bibliography-add-trace",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000206",
-          "method": "bibliography.add",
-          "params": {
-            "identifier": "10.1038/s41586-021-03819-2"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000206",
-          "ok": true,
-          "data": {
-            "status": "added",
-            "key": "jumper2021highly",
-            "reasonCode": null,
-            "retraction": "not_checked",
-            "libraryFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-          }
-        }
-      ]
-    },
-    {
-      "name": "bibliography-export-docx-trace",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000209",
-          "method": "bibliography.export",
-          "params": {
-            "documentContext": {
-              "rootPath": "/home/u/thesis",
-              "path": "/home/u/thesis/proposal.md",
-              "editorRevision": 3,
-              "sourceText": "Crops matter [@smith2020deep]. 🙂\n",
-              "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            },
-            "format": "docx",
-            "styleId": "apa"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000209",
-          "ok": true,
-          "data": {
-            "format": "docx",
-            "path": "/home/u/thesis/proposal.apa.docx"
-          }
-        }
-      ]
-    },
-    {
-      "name": "bibliography-export-markdown-trace",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000210",
-          "method": "bibliography.export",
-          "params": {
-            "documentContext": {
-              "rootPath": "/home/u/thesis",
-              "path": "/home/u/thesis/proposal.md",
-              "editorRevision": 3,
-              "sourceText": "Crops matter [@smith2020deep]. 🙂\n",
-              "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            },
-            "format": "markdown",
-            "styleId": "apa"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000210",
-          "ok": true,
-          "data": {
-            "format": "markdown",
-            "path": "/home/u/thesis/proposal.apa.md"
-          }
-        }
-      ]
-    },
-    {
-      "name": "bibliography-export-rejects-bib-result",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000211",
-          "method": "bibliography.export",
-          "params": {
-            "documentContext": {
-              "rootPath": "/home/u/thesis",
-              "path": "/home/u/thesis/proposal.md",
-              "editorRevision": 3,
-              "sourceText": "Crops matter [@smith2020deep]. 🙂\n",
-              "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            },
-            "format": "docx",
-            "styleId": "apa"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000211",
-          "ok": true,
-          "data": {
-            "format": "bib",
-            "path": "/home/u/thesis/references.bib"
-          }
-        }
-      ]
-    },
-    {
-      "name": "bibliography-export-bime-docx-trace",
-      "valid": true,
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000213",
-          "method": "bibliography.export",
-          "params": {
-            "documentContext": {
-              "rootPath": "/home/u/thesis",
-              "path": "/home/u/thesis/proposal.md",
-              "editorRevision": 3,
-              "sourceText": "Crops matter [@smith2020deep]. 🙂\n",
-              "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            },
-            "format": "bime_docx"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000213",
-          "ok": true,
-          "data": {
-            "format": "bime_docx",
-            "path": "/home/u/thesis/proposal.bime.docx",
-            "audit": {
-              "errors": 0,
-              "warnings": 2,
-              "manualChecks": 11,
-              "reportPath": "/home/u/thesis/proposal.bime.audit.md",
-              "layoutVerified": false
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "bibliography-export-bime-docx-rejects-missing-audit",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000214",
-          "method": "bibliography.export",
-          "params": {
-            "documentContext": {
-              "rootPath": "/home/u/thesis",
-              "path": "/home/u/thesis/proposal.md",
-              "editorRevision": 3,
-              "sourceText": "Crops matter [@smith2020deep]. 🙂\n",
-              "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            },
-            "format": "bime_docx"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000214",
-          "ok": true,
-          "data": {
-            "format": "bime_docx",
-            "path": "/home/u/thesis/proposal.bime.docx"
-          }
-        }
-      ]
-    },
-    {
-      "name": "bibliography-export-docx-rejects-audit",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000215",
-          "method": "bibliography.export",
-          "params": {
-            "documentContext": {
-              "rootPath": "/home/u/thesis",
-              "path": "/home/u/thesis/proposal.md",
-              "editorRevision": 3,
-              "sourceText": "Crops matter [@smith2020deep]. 🙂\n",
-              "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            },
-            "format": "docx",
-            "styleId": "apa"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000215",
-          "ok": true,
-          "data": {
-            "format": "docx",
-            "path": "/home/u/thesis/proposal.apa.docx",
-            "audit": {
-              "errors": 0,
-              "warnings": 2,
-              "manualChecks": 11,
-              "reportPath": "/home/u/thesis/proposal.bime.audit.md",
-              "layoutVerified": false
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "bibliography-export-bime-docx-rejects-negative-count",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000216",
-          "method": "bibliography.export",
-          "params": {
-            "documentContext": {
-              "rootPath": "/home/u/thesis",
-              "path": "/home/u/thesis/proposal.md",
-              "editorRevision": 3,
-              "sourceText": "Crops matter [@smith2020deep]. 🙂\n",
-              "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            },
-            "format": "bime_docx"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000216",
-          "ok": true,
-          "data": {
-            "format": "bime_docx",
-            "path": "/home/u/thesis/proposal.bime.docx",
-            "audit": {
-              "errors": -1,
-              "warnings": 2,
-              "manualChecks": 11,
-              "reportPath": "/home/u/thesis/proposal.bime.audit.md",
-              "layoutVerified": false
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "bibliography-export-bime-docx-rejects-extra-audit-field",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000217",
-          "method": "bibliography.export",
-          "params": {
-            "documentContext": {
-              "rootPath": "/home/u/thesis",
-              "path": "/home/u/thesis/proposal.md",
-              "editorRevision": 3,
-              "sourceText": "Crops matter [@smith2020deep]. 🙂\n",
-              "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            },
-            "format": "bime_docx"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000217",
-          "ok": true,
-          "data": {
-            "format": "bime_docx",
-            "path": "/home/u/thesis/proposal.bime.docx",
-            "audit": {
-              "errors": 0,
-              "warnings": 2,
-              "manualChecks": 11,
-              "reportPath": "/home/u/thesis/proposal.bime.audit.md",
-              "layoutVerified": false,
-              "stderr": "raw"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "bibliography-export-bime-docx-rejects-string-layout",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "messages": [
-        {
-          "protocolVersion": 1,
-          "messageType": "request",
-          "requestId": "00000000-0000-4000-8000-000000000218",
-          "method": "bibliography.export",
-          "params": {
-            "documentContext": {
-              "rootPath": "/home/u/thesis",
-              "path": "/home/u/thesis/proposal.md",
-              "editorRevision": 3,
-              "sourceText": "Crops matter [@smith2020deep]. 🙂\n",
-              "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            },
-            "format": "bime_docx"
-          }
-        },
-        {
-          "protocolVersion": 1,
-          "messageType": "result",
-          "requestId": "00000000-0000-4000-8000-000000000218",
-          "ok": true,
-          "data": {
-            "format": "bime_docx",
-            "path": "/home/u/thesis/proposal.bime.docx",
-            "audit": {
-              "errors": 0,
-              "warnings": 2,
-              "manualChecks": 11,
-              "reportPath": "/home/u/thesis/proposal.bime.audit.md",
-              "layoutVerified": "no"
-            }
-          }
-        }
-      ]
+      }
     }
   ]
 }

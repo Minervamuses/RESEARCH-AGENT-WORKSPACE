@@ -1623,6 +1623,10 @@ for raw in sys.stdin:
         send({{'protocolVersion':1,'messageType':'event','requestId':request_id,'sequence':1,'event':'stage.changed','data':{{'stage':'x','apiKey':'leak'}}}})
         time.sleep(5)
         continue
+    if MODE == 'skipped_event':
+        send({{'protocolVersion':1,'messageType':'event','requestId':request_id,'sequence':2,'event':'stage.changed','data':{{'stage':'x'}}}})
+        time.sleep(5)
+        continue
     if MODE == 'wrong_id':
         send({{'protocolVersion':1,'messageType':'result','requestId':'123e4567-e89b-42d3-a456-426614174001','ok':True,'data':{{}}}})
         time.sleep(5)
@@ -1941,6 +1945,7 @@ if MODE == 'slow_graceful':
         for mode in [
             "malformed",
             "forbidden_event",
+            "skipped_event",
             "wrong_id",
         ] {
             let (supervisor, _script, _events) = supervisor(mode);
