@@ -52,6 +52,8 @@ export interface CitationPanelProps {
   requestAdd: (identifier: string) => Promise<BibliographyAddDto>;
   /** Writes are disabled while a turn or document operation runs. */
   writesDisabled: boolean;
+  /** Runs one write to the bibliography or an export while other work waits. */
+  runWrite: <T>(write: () => Promise<T>) => Promise<T>;
 }
 
 function UseButtons({ item, onJump }: { item: { key: string; uses: UseLocation[] }; onJump: (use: UseLocation) => void }) {
@@ -126,7 +128,7 @@ export function UncitedRow({ entry, onRemove, disabled }: {
 }
 
 export function CitationPanel({
-  document, refreshToken, api, contextPayload, onSelect, onEntries, requestAdd, writesDisabled,
+  document, refreshToken, api, contextPayload, onSelect, onEntries, requestAdd, writesDisabled, runWrite,
 }: CitationPanelProps) {
   const [inspect, setInspect] = useState<BibliographyInspectDto | null>(null);
   const [inspectedText, setInspectedText] = useState("");
@@ -189,13 +191,13 @@ export function CitationPanel({
     if (inspect === null || fingerprint === null || fingerprint === undefined || writesDisabled) return;
     if (!window.confirm(removeConfirmation(key, inspect.libraryPath))) return;
     try {
-      await api.bibliographyRemove({ key, libraryFingerprint: fingerprint });
+      await runWrite(() => api.bibliographyRemove({ key, libraryFingerprint: fingerprint }));
       setNotice(`Removed ${key} from the bibliography.`);
       await refresh();
     } catch (error) {
       setNotice(removeErrorMessage(error));
     }
-  }, [inspect, refresh, api, writesDisabled]);
+  }, [inspect, refresh, api, runWrite, writesDisabled]);
 
   const add = useCallback(async () => {
     const value = identifier.trim();
@@ -203,7 +205,7 @@ export function CitationPanel({
     setAdding(true);
     setAdded(null);
     try {
-      const outcome = addOutcome(await requestAdd(value));
+      const outcome = addOutcome(await runWrite(() => requestAdd(value)));
       setAdded(outcome);
       if (outcome.kind !== "failed") setIdentifier("");
       await refresh();
@@ -212,7 +214,7 @@ export function CitationPanel({
     } finally {
       setAdding(false);
     }
-  }, [identifier, refresh, requestAdd, writesDisabled]);
+  }, [identifier, refresh, requestAdd, runWrite, writesDisabled]);
 
   const [preview, setPreview] = useState<BibliographyRenderDto | null>(null);
   const [working, setWorking] = useState<string | null>(null);
@@ -223,7 +225,7 @@ export function CitationPanel({
     if (params === null) return;
     setWorking("Saving style…");
     try {
-      await api.bibliographySetStyle(params);
+      await runWrite(() => api.bibliographySetStyle(params));
       setPreview(null);
       await refresh();
     } catch (error) {
@@ -231,7 +233,7 @@ export function CitationPanel({
     } finally {
       setWorking(null);
     }
-  }, [inspect, refresh, api, writesDisabled]);
+  }, [inspect, refresh, api, runWrite, writesDisabled]);
 
   const renderPreview = useCallback(async () => {
     if (inspect === null) return;
@@ -254,17 +256,17 @@ export function CitationPanel({
     setWorking("Exporting…");
     setExported(null);
     try {
-      const data = await api.bibliographyExport({
+      const data = await runWrite(() => api.bibliographyExport({
         documentContext: contextPayload(documentRef.current), format: exportFormat,
         ...(exportFormat === "bime_docx" ? {} : { styleId: inspect.styleId }),
-      });
+      }));
       setExported(exportSummary(data));
     } catch (error) {
       setNotice(removeErrorMessage(error));
     } finally {
       setWorking(null);
     }
-  }, [contextPayload, inspect, api, writesDisabled]);
+  }, [contextPayload, inspect, api, runWrite, writesDisabled]);
 
   const model = inspect === null ? null : buildPanelModel(inspect);
   const problems = model === null ? 0 : problemCount(model);
@@ -299,7 +301,7 @@ export function CitationPanel({
           Bibliography: <code>{model.libraryPath}</code>
           {model.libraryStatus === "missing" && " — not created yet. Save a source with /citation or add one below."}
         </p>
-        {writesDisabled && <p className="citation-empty">Style changes, edits and exports wait until the current turn or document operation finishes.</p>}
+        {writesDisabled && <p className="citation-empty">Style changes, edits and exports wait until the current operation finishes.</p>}
         {preview !== null && <details open className="citation-section citation-preview">
           <summary>Preview ({preview.styleId})</summary>
           <ol className="citation-list">

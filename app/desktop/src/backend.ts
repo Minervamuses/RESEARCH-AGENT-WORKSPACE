@@ -242,7 +242,7 @@ export function backendReducer(state: BackendUiState, action: BackendUiAction): 
     return state;
   }
   if (action.type === "action-started") {
-    if (state.activeAction !== null) {
+    if (state.activeAction !== null && action.action !== "restart") {
       return state;
     }
     const phase =

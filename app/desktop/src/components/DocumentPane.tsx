@@ -59,7 +59,7 @@ function DocumentHeader({ path, dirty, busy, writing, writingToggleRef, openDisa
   </header>;
 }
 
-type CitationProps = Pick<ComponentProps<typeof CitationPanel>, "refreshToken" | "api" | "contextPayload" | "onEntries" | "requestAdd" | "writesDisabled">;
+type CitationProps = Pick<ComponentProps<typeof CitationPanel>, "refreshToken" | "api" | "contextPayload" | "onEntries" | "requestAdd" | "writesDisabled" | "runWrite">;
 
 function DocumentConflictPanel({ conflict, document, busy, onResolve }: {
   conflict: DocumentConflict; document: DocumentContextDto | null; busy: boolean;

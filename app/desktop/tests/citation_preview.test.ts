@@ -141,7 +141,7 @@ test("a newly rendered panel is only the collapsed summary bar", async () => {
       bibliographyRender: () => never(), bibliographyExport: () => never(),
     },
     contextPayload: () => snapshot,
-    onSelect: () => undefined, requestAdd: () => new Promise<BibliographyAddDto>(() => undefined), writesDisabled: false,
+    onSelect: () => undefined, requestAdd: () => new Promise<BibliographyAddDto>(() => undefined), writesDisabled: false, runWrite: (write) => write(),
   }));
   assert.match(html, /<h3>Citations<\/h3>/);
   assert.match(html, /<button[^>]*aria-expanded="false"[^>]*>Expand ▾<\/button>/);

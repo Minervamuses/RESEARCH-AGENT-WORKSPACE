@@ -29,7 +29,7 @@ export function StopFailureNotice({ error, pendingMessage, restart, onRetryStop 
   error: string | null;
   /** The unsent message to show, or `null` when the Stop screen does not offer it. */
   pendingMessage: string | null;
-  restart: NoticeAction | null;
+  restart: NoticeAction;
   onRetryStop: () => void;
 }) {
   return <section className="notice notice-error" role="alert">
@@ -39,7 +39,7 @@ export function StopFailureNotice({ error, pendingMessage, restart, onRetryStop 
       {pendingMessage !== null && <details><summary>Your message</summary><SafeContent content={pendingMessage} /></details>}
       <div className="action-row">
         <button type="button" onClick={onRetryStop}>Retry Stop</button>
-        {restart && <button type="button" disabled={restart.disabled} onClick={restart.onClick}>Restart backend</button>}
+        <button type="button" disabled={restart.disabled} onClick={restart.onClick}>Restart backend</button>
       </div>
     </div>
   </section>;

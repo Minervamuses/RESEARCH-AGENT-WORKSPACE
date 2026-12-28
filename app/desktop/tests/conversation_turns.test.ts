@@ -750,28 +750,26 @@ test("an uncertain send reconciles its durable turn ID after reconnect without r
   assert.equal(turnSubmissionText(state), "new question");
 });
 
-test("Stop screen: Stopping, Retry Stop panel and Restart offer follow the stop request and turn state", () => {
-  const quiet = true;
-  assert.deepEqual(stopScreenState(activeState(), quiet, "question"), {
-    stopping: false, stopRecovery: false, showStopFailure: false, showPendingMessage: false, showRestartInPanel: false,
+test("Stop screen: Stopping and the Retry Stop panel follow the stop request and turn state", () => {
+  assert.deepEqual(stopScreenState(activeState(), "question"), {
+    stopping: false, showStopFailure: false, showPendingMessage: false,
   });
   let state = conversationReducer(activeState(), { type: "stop-requested", generation: 1, projectEpoch: 0 });
-  assert.equal(stopScreenState(state, quiet, null).stopping, true);
+  assert.equal(stopScreenState(state, null).stopping, true);
   state = conversationReducer(state, {
     type: "stop-failed", generation: 1, projectEpoch: 0, projectId, sessionId, requestId, turnId, message: "Still stopping.",
   });
-  // Failed while the turn still runs: Retry Stop shows, but no message preview and no Restart yet.
-  const running = stopScreenState(state, quiet, "question");
-  assert.deepEqual(running, { stopping: false, stopRecovery: false, showStopFailure: true, showPendingMessage: false, showRestartInPanel: false });
-  // The turn ended afterwards: the unsent message and Restart appear; Restart is allowed only when nothing else is busy.
+  // Failed while the turn still runs: Retry Stop shows, but no message preview yet.
+  const running = stopScreenState(state, "question");
+  assert.deepEqual(running, { stopping: false, showStopFailure: true, showPendingMessage: false });
+  // The turn ended afterwards: the unsent message appears.
   const ended = succeed(state);
-  assert.deepEqual(stopScreenState(ended, quiet, "question"), { stopping: false, stopRecovery: true, showStopFailure: true, showPendingMessage: true, showRestartInPanel: true });
-  assert.equal(stopScreenState(ended, false, "question").stopRecovery, false);
-  assert.equal(stopScreenState(ended, quiet, null).showPendingMessage, false);
+  assert.deepEqual(stopScreenState(ended, "question"), { stopping: false, showStopFailure: true, showPendingMessage: true });
+  assert.equal(stopScreenState(ended, null).showPendingMessage, false);
   // Retrying Stop returns to "Stopping…" and hides the failure panel.
   const retrying = conversationReducer(ended, { type: "stop-requested", generation: 1, projectEpoch: 0 });
-  assert.equal(stopScreenState(retrying, quiet, "question").stopping, true);
-  assert.equal(stopScreenState(retrying, quiet, "question").showStopFailure, false);
+  assert.equal(stopScreenState(retrying, "question").stopping, true);
+  assert.equal(stopScreenState(retrying, "question").showStopFailure, false);
 });
 
 const owner = (generation: number, projectEpoch: number, token = Symbol("op")): WorkspaceOperationOwner => ({ generation, projectEpoch, token });

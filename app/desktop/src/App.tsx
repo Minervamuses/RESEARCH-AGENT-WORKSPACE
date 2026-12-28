@@ -177,6 +177,7 @@ import {
   visibleMessageRange,
   type TranscriptView,
 } from "./lib/transcript.ts";
+import { isIdle, RESTART_QUESTION, restartChoice } from "./lib/admission.ts";
 import { closeQuestion, unsavedWork } from "./lib/unsaved.ts";
 import { canAddToWriting, writingForSubmission } from "./lib/writing.ts";
 import { createWritingStore } from "./lib/writingStore.ts";
@@ -303,6 +304,8 @@ export default function App() {
   const [citationRefresh, setCitationRefresh] = useState(0);
   const [citationEntries, setCitationEntries] = useState<readonly BibliographyEntryDto[]>([]);
   const inFlight = useRef(false);
+  const citationWriting = useRef(false);
+  const [citationBusy, setCitationBusy] = useState(false);
   const exclusiveOwnerRef = useRef<WorkspaceOperationOwner | null>(null);
   const historyLoading = useRef<WorkspaceOperationOwner | null>(null);
   const diagnosticsAttempt = useRef<number | null>(null);
@@ -370,10 +373,15 @@ export default function App() {
     commitApproval(result.state);
   }, [captureOwner, commitApproval]);
 
+  /** The refs behind `idle`, for handlers that run before React renders again. */
+  const isIdleNow = useCallback(() => isIdle({
+    action: inFlight.current, workspace: workspaceOperation.current !== null, document: documentBusyRef.current,
+    citation: citationWriting.current, approval: approvalRef.current.pending !== null,
+    turn: conversationInteractionState(conversationRef.current).turnActive,
+  }), []);
+
   const beginWorkspaceOperation = useCallback((label: string): WorkspaceOperationOwner | null => {
-    if (workspaceOperation.current !== null || inFlight.current || documentBusyRef.current ||
-        approvalRef.current.pending !== null || conversationRef.current.activeTurn !== null ||
-        conversationRef.current.stopRequest !== null) return null;
+    if (!isIdleNow()) return null;
     const owner = captureOwner(label);
     workspaceOperation.current = owner;
     turnOwnerRef.current = null;
@@ -382,7 +390,7 @@ export default function App() {
     setWorkspaceIssue(null);
     setConversationMenu(null);
     return owner;
-  }, [captureOwner]);
+  }, [captureOwner, isIdleNow]);
 
   const finishWorkspaceOperation = useCallback((owner: WorkspaceOperationOwner) => {
     if (!ownsOperation(owner, workspaceOperation.current)) return;
@@ -481,6 +489,17 @@ export default function App() {
     return pending;
   }, [beginDocumentOperation, commitApproval, endDocumentOperation, ownsOperation, receiveDocumentResult]);
 
+  const runCitationWrite = useCallback(async <T,>(write: () => Promise<T>): Promise<T> => {
+    citationWriting.current = true;
+    setCitationBusy(true);
+    try {
+      return await write();
+    } finally {
+      citationWriting.current = false;
+      setCitationBusy(false);
+    }
+  }, []);
+
   const requestCitationAdd = useCallback(async (identifier: string): Promise<BibliographyAddDto> => {
     const tracked = api.bibliographyAddTracked({ identifier });
     commitApproval(registerApprovalRequest(approvalRef.current, "citation", tracked.requestId));
@@ -516,8 +535,7 @@ export default function App() {
 
   /** Open the given file, or the one the author picks. */
   const openDocument = useCallback(async (known?: string): Promise<boolean> => {
-    if (projectRef.current === null || bindingGenerationRef.current !== generationRef.current || workspaceOperation.current !== null ||
-        conversationRef.current.activeTurn !== null || conversationRef.current.stopRequest !== null || documentBusyRef.current || approvalRef.current.pending !== null) return false;
+    if (projectRef.current === null || bindingGenerationRef.current !== generationRef.current || !isIdleNow()) return false;
     const owner = beginDocumentOperation("document.open");
     try {
       const path = known ?? await api.pickDocument(projectRef.current.rootPath);
@@ -542,9 +560,7 @@ export default function App() {
    */
   const createDocument = useCallback(async () => {
     const proposal = writingProposal, draft = proposal?.document ?? null;
-    if (proposal === null || draft === null || projectRef.current === null || bindingGenerationRef.current !== generationRef.current ||
-        workspaceOperation.current !== null || conversationRef.current.activeTurn !== null || conversationRef.current.stopRequest !== null ||
-        documentBusyRef.current || approvalRef.current.pending !== null) return;
+    if (proposal === null || draft === null || projectRef.current === null || bindingGenerationRef.current !== generationRef.current || !isIdleNow()) return;
     const attempt = draft.createdPath !== null ? draft.attempt : creationAttempt(proposal, newLogicalTurnId);
     if (attempt === null || (draft.createdPath === null && !mayLeaveDocument(null))) return;
     const before = documentRef.current, requirementsBefore = writingStore.getState().draft;
@@ -785,7 +801,8 @@ export default function App() {
   }, [acceptApproval, applyBackendSnapshot, applyConversation, applyDocumentOperation, commitApproval, invalidateOperations, ownsOperation]);
 
   const runExclusive = useCallback(async (action: BackendActionName, operation: (owner: WorkspaceOperationOwner) => Promise<void>) => {
-    if (inFlight.current) return;
+    // Restart ends whatever is still waiting, so it also takes over from it.
+    if (inFlight.current && action !== "restart") return;
     const owner = captureOwner(action);
     exclusiveOwnerRef.current = owner;
     inFlight.current = true;
@@ -802,11 +819,14 @@ export default function App() {
     }
   }, [captureOwner, ownsOperation]);
 
+  const restart = restartChoice({
+    activeAction: state.activeAction, turnRunning: conversation.activeTurn !== null,
+    backendExists: state.phase === "crashed" || state.phase === "degraded" || state.snapshot?.childRunning === true,
+  });
   const runLifecycle = useCallback((action: "start" | "restart" | "shutdown") => {
-    const current = conversationRef.current;
-    const stopRecovery = action === "restart" && current.stopRequest?.status === "failed" && current.activeTurn === null;
-    if (workspaceOperation.current !== null || documentBusyRef.current || approvalRef.current.pending !== null ||
-        current.activeTurn !== null || (current.stopRequest !== null && !stopRecovery)) return;
+    if (action === "restart") {
+      if (restart === "unavailable" || (restart === "confirm" && !window.confirm(RESTART_QUESTION))) return;
+    } else if (!isIdleNow()) return;
     setSlashCatalogOwner(null);
     if (action === "restart") {
       resumeSelectionRef.current = conversationRef.current.selected;
@@ -824,7 +844,7 @@ export default function App() {
       })) return;
       applyBackendSnapshot(snapshot, action);
     });
-  }, [applyBackendSnapshot, runExclusive]);
+  }, [applyBackendSnapshot, isIdleNow, restart, runExclusive]);
 
   const loadDiagnostics = useCallback((force: boolean) => {
     const generation = state.snapshot?.generation;
@@ -1036,8 +1056,7 @@ export default function App() {
   }, [applyConversation, beginWorkspaceOperation, candidate, candidateHistory, candidateRoot, dirtyChoice, discardDraft, documentConflict, finishWorkspaceOperation, loadHistory, ownsOperation, loadResearchStatus, saveDocument, setHistoryGeneration, updateDocument]);
 
   const showProjectChooser = useCallback(() => {
-    if (conversationRef.current.activeTurn !== null || conversationRef.current.stopRequest !== null || approvalRef.current.pending !== null ||
-        documentBusyRef.current || workspaceOperation.current !== null || inFlight.current) return;
+    if (!isIdleNow()) return;
     if (documentConflict !== null) {
       setWorkspaceIssue({ code: "DOCUMENT_CONFLICT", message: "Resolve or cancel the document conflict before switching projects.", retryable: false, source: "business" });
       return;
@@ -1556,8 +1575,7 @@ export default function App() {
     const selectedProject = projectRef.current;
     const session = state.session;
     if (selected === null || selectedProject === null || session === null || (!submission.retry && draft.length === 0 && !hasDraftRequest(conversationRef.current)) ||
-        conversationRef.current.activeTurn !== null || conversationRef.current.stopRequest !== null || workspaceOperation.current !== null || inFlight.current ||
-        documentBusyRef.current || approvalRef.current.pending !== null || bindingGenerationRef.current !== generationRef.current ||
+        !isIdleNow() || bindingGenerationRef.current !== generationRef.current ||
         selectedProject.projectId !== selected.projectId || writingStore.getState().saving) return;
     if (submission.retry && !retrySettingsMatch(conversationRef.current.submittedContext, session.permissionMode, session.thinkingMode)) {
       setReferenceIssue("The saved turn uses different Permission or Thinking settings. Send a new turn with the current settings, or restore those settings explicitly before retrying.");
@@ -1967,7 +1985,10 @@ export default function App() {
   // A selected session with a saved prompt is already in the list (or will be after the next refresh).
   const selectedSaved = (state.session?.turnCount ?? 0) > 0;
   const interaction = conversationInteractionState(conversation);
-  const idle = state.activeAction === null && !interaction.turnActive && workspaceBusy === null && !documentBusy && pendingApproval === null;
+  const idle = isIdle({
+    action: state.activeAction !== null, workspace: workspaceBusy !== null, document: documentBusy,
+    citation: citationBusy, approval: pendingApproval !== null, turn: interaction.turnActive,
+  });
   const annotationControls = useMemo<AnnotationControls>(() => ({
     annotations: conversation.annotations, references: conversation.draftReferences, disabled: !idle || chooserOpen,
     onChange: (referenceId, comment) => applyConversation({ type: "annotation-changed", referenceId, comment,
@@ -1979,15 +2000,11 @@ export default function App() {
   }), [applyConversation, conversation.annotations, conversation.draftReferences, conversation.backendGeneration, conversation.projectEpoch, idle, chooserOpen]);
   const selectionCanJoinWriting = canAddToWriting(writing, documentValue?.path ?? null);
   const canStart = idle && (state.snapshot === null || state.snapshot.lifecycle === "stopped");
-  const stopScreen = stopScreenState(
-    conversation,
-    state.activeAction === null && workspaceBusy === null && !documentBusy && pendingApproval === null,
-    pendingUserText,
-  );
-  const { stopRecovery, stopping } = stopScreen;
-  const canRestart = (idle || stopRecovery) && (state.phase === "crashed" || state.phase === "degraded" || state.snapshot?.childRunning === true);
+  const stopScreen = stopScreenState(conversation, pendingUserText);
+  const { stopping } = stopScreen;
+  const canRestart = restart !== "unavailable";
   const canShutdown = idle && state.snapshot?.childRunning === true;
-  const canCreateSession = idle && workspaceBusy === null && state.snapshot?.lifecycle === "ready" && state.diagnostics !== null && activeProjectId !== null;
+  const canCreateSession = idle && state.snapshot?.lifecycle === "ready" && state.diagnostics !== null && activeProjectId !== null;
   const canManageConversations = idle && !chooserOpen && state.snapshot?.lifecycle === "ready" &&
     state.diagnostics !== null && bindingGenerationRef.current === generationRef.current;
   const menuTargetsRunningConversation = conversationMenu !== null && sameSelection(
@@ -2044,7 +2061,6 @@ export default function App() {
     return () => { void listener.then((remove) => remove(), () => undefined); };
   }, [hasUnsaved]);
   const chooserVisible = chooserOpen && state.snapshot?.lifecycle === "ready" && state.diagnostics !== null;
-  const lifecycleBlocked = interaction.turnActive || documentBusy || pendingApproval !== null || workspaceBusy !== null;
   const lifecycleReady = state.snapshot?.lifecycle === "ready";
   const writingActionsReady = renderConversation && conversation.selected !== null && lifecycleReady && idle && !writing.saving;
 
@@ -2264,9 +2280,9 @@ export default function App() {
           <Sidebar
             inert={deleteDialog !== null} phase={state.phase} snapshot={state.snapshot} hasError={state.error !== null}
             project={project} list={openedList} selected={conversation.selected} selectedSaved={selectedSaved} historyLoaded={historyGeneration !== null}
-            newConversationDisabled={!canCreateSession || interaction.turnActive}
+            newConversationDisabled={!canCreateSession}
             chooserDisabled={!idle || !lifecycleReady || state.diagnostics === null}
-            selectionDisabled={lifecycleBlocked}
+            selectionDisabled={!idle}
             canStart={canStart} canRestart={canRestart} canShutdown={canShutdown}
             onCreateConversation={createSession} onShowChooser={showProjectChooser}
             onSelectConversation={(projectId, session) => void selectConversation(projectId, session)}
@@ -2304,9 +2320,9 @@ export default function App() {
           <DocumentPane
             document={documentValue} dirty={documentDirty} busy={documentBusy} notice={documentNotice}
             header={{
-              openDisabled: activeProjectId === null || workspaceBusy !== null || interaction.turnActive || documentBusy || rootPath.trim() === "" || !lifecycleReady,
+              openDisabled: activeProjectId === null || !idle || rootPath.trim() === "" || !lifecycleReady,
               saveDisabled: documentValue === null || documentBusy || !lifecycleReady,
-              undoDisabled: lastDocumentAction === null || documentBusy || interaction.turnActive,
+              undoDisabled: lastDocumentAction === null || !idle,
               onOpen: () => void openDocument(),
               onSave: () => void saveDocument(),
               onUndo: () => lastDocumentAction !== null && void applyDocumentOperation({ turnId: lastDocumentAction.turnId, undoOfCallId: lastDocumentAction.callId }),
@@ -2325,7 +2341,7 @@ export default function App() {
             }}
             citation={lifecycleReady ? {
               refreshToken: citationRefresh, api, contextPayload: documentContextPayload, onEntries: setCitationEntries,
-              requestAdd: requestCitationAdd, writesDisabled: interaction.turnActive || documentBusy || pendingApproval !== null,
+              requestAdd: requestCitationAdd, writesDisabled: !idle, runWrite: runCitationWrite,
             } : null}
             conflict={documentConflict} onResolveConflict={(resolution) => void resolveDocumentConflict(resolution)}
           />
@@ -2345,7 +2361,7 @@ export default function App() {
         <div className={`workspace-body${(renderConversation || selectionPreview !== null) ? " conversation-workspace-body" : ""}`}>
           {extensionFlow !== null && <ExtensionPanel
             flow={extensionFlow}
-            busy={workspaceBusy !== null || state.activeAction !== null || interaction.turnActive}
+            busy={!idle}
             canRestart={canRestart}
             permissionMode={state.session?.permissionMode ?? "ask"}
             onPreview={previewExtensions}
@@ -2359,7 +2375,7 @@ export default function App() {
             message={conversation.failure?.message ?? (workspaceIssue ?? state.error)?.message}
             actions={{
               retryTurn: conversation.failure?.retryable && (conversation.failure.draftPreserved || conversation.submittedTurn?.turnId === conversation.failure.turnId)
-                ? { onClick: () => void sendTurn(), disabled: interaction.turnActive || workspaceBusy !== null || !retryControlsMatch } : undefined,
+                ? { onClick: () => void sendTurn(), disabled: !idle || !retryControlsMatch } : undefined,
               retryRuntime: lifecycleReady && state.diagnostics === null ? { onClick: () => loadDiagnostics(true), disabled: !idle } : undefined,
               restart: state.phase === "crashed" || state.phase === "degraded" ? { onClick: () => runLifecycle("restart"), disabled: !canRestart } : undefined,
               start: canStart ? { onClick: () => runLifecycle("start") } : undefined,
@@ -2368,11 +2384,11 @@ export default function App() {
           {stopScreen.showStopFailure && conversation.stopRequest !== null && <StopFailureNotice
             error={conversation.stopRequest.error}
             pendingMessage={stopScreen.showPendingMessage ? pendingUserText : null}
-            restart={stopScreen.showRestartInPanel ? { disabled: !canRestart, onClick: () => runLifecycle("restart") } : null}
+            restart={{ disabled: !canRestart, onClick: () => runLifecycle("restart") }}
             onRetryStop={stopTurn}
           />}
           {selectionPreview === null && historyIssue !== null && <HistoryNotice issue={historyIssue}
-            disabled={interaction.turnActive || workspaceBusy !== null} onRefresh={refreshSavedConversation} />}
+            disabled={!idle} onRefresh={refreshSavedConversation} />}
           {(state.phase === "starting" || (state.snapshot === null && state.error === null)) && <PreparingState />}
           {state.phase === "stopped" && state.snapshot !== null && state.error === null && <StoppedState
             canStart={canStart} shutdownMessage={shutdownMessage} onStart={() => runLifecycle("start")} />}
@@ -2413,7 +2429,7 @@ export default function App() {
               annotationControls={annotationControls}
               thinkingMode={activeSession.thinkingMode} permissionMode={activeSession.permissionMode}
               turnActive={interaction.turnActive} stopping={stopping} onStop={stopTurn}
-              controlsDisabled={lifecycleBlocked}
+              controlsDisabled={!idle}
               onThinkingChange={(mode) => void updateThinkingMode(mode)}
               onPermissionChange={(mode) => void updatePermissionMode(mode)}
               turnHint={conversation.activeTurn === null || conversation.submittedContext?.requestedThinkingMode !== "extended" ? undefined
@@ -2427,7 +2443,7 @@ export default function App() {
               commands={composerSlashCommands(state.session, conversation.selected, state.snapshot?.generation, slashCatalogOwner,
                 lifecycleReady && state.phase === "session-ready" && idle)}
               disabled={conversation.selected === null || interaction.turnActive || workspaceBusy !== null}
-              sendDisabled={interaction.sendDisabled || documentBusy || writing.saving || pendingApproval !== null || workspaceBusy !== null || (conversation.failure !== null && !conversation.failure.cancelled && !retryControlsMatch)}
+              sendDisabled={interaction.sendDisabled || !idle || writing.saving || (conversation.failure !== null && !conversation.failure.cancelled && !retryControlsMatch)}
               onChange={(draft) => applyConversation({ type: "draft-changed", draft })}
               onSubmit={() => void sendTurn()}
             />

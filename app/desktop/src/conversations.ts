@@ -262,25 +262,18 @@ export function lifecycleResultIsStale(input: {
 export interface StopScreenState {
   /** The Stop button shows "Stopping…". */
   stopping: boolean;
-  /** Backend Restart is offered even though a failed Stop keeps the turn locked. */
-  stopRecovery: boolean;
   /** "The turn could not finish stopping" with Retry Stop. */
   showStopFailure: boolean;
-  /** Inside that panel: the unsent message and Restart backend, only once the turn itself ended. */
+  /** Inside that panel: the unsent message, only once the turn itself ended. */
   showPendingMessage: boolean;
-  showRestartInPanel: boolean;
 }
 
-/** `quiet` is true when no lifecycle action, workspace operation, document operation or approval is in progress. */
-export function stopScreenState(state: ConversationState, quiet: boolean, pendingUserText: string | null): StopScreenState {
+export function stopScreenState(state: ConversationState, pendingUserText: string | null): StopScreenState {
   const failed = state.stopRequest?.status === "failed";
-  const turnEnded = state.activeTurn === null;
   return {
     stopping: state.stopRequest !== null && state.stopRequest.status !== "failed",
-    stopRecovery: failed && turnEnded && quiet,
     showStopFailure: failed,
-    showPendingMessage: failed && turnEnded && pendingUserText !== null,
-    showRestartInPanel: failed && turnEnded,
+    showPendingMessage: failed && state.activeTurn === null && pendingUserText !== null,
   };
 }
 
