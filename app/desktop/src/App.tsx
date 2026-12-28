@@ -44,7 +44,6 @@ import {
 } from "./conversations.ts";
 import type {
   DocumentContextDto,
-  DocumentResultDto,
   PermissionMode,
   ProjectWorkspaceDto,
   SessionListDto,
@@ -121,17 +120,9 @@ import {
   type SlashCatalogOwner,
 } from "./lib/composer.ts";
 import {
-  advanceWorkingDocumentSources,
   backgroundDocumentContext,
   documentContextPayload,
-  documentOperationContext,
   documentReference,
-  submittedDocumentSource,
-  planConflictResolution,
-  planDocumentResult,
-  type DocumentAction,
-  type DocumentConflict,
-  type WorkingDocumentSources,
 } from "./lib/documents.ts";
 import { protocolMismatch, workspaceError } from "./lib/errors.ts";
 import { api, eventData, listenBackendEvents, listenCloseRequested } from "./api.ts";
@@ -162,6 +153,7 @@ import { isIdle, RESTART_QUESTION, restartChoice } from "./lib/admission.ts";
 import { closeQuestion, unsavedWork } from "./lib/unsaved.ts";
 import { canAddToWriting, writingForSubmission } from "./lib/writing.ts";
 import { createWritingStore } from "./lib/writingStore.ts";
+import { createDocumentSession, documentIsDirty } from "./lib/documentSession.ts";
 import { createResearchStore } from "./lib/researchStore.ts";
 import {
   WRITING_ACTION_TEXT, afterCreation, creationAttempt, draftAction, linesToAdd, proposalFromTurn, proposalUnusable, replacesWork,
@@ -207,7 +199,6 @@ export default function App() {
   const [chooserIssue, setChooserIssue] = useState<string | null>(null);
   const [discardDraft, setDiscardDraft] = useState(false);
   const [dirtyChoice, setDirtyChoice] = useState<"save" | "discard">("save");
-  const documentBaselineRef = useRef<DocumentContextDto | null>(null);
   const [researchStore] = useState(() => createResearchStore(api));
   const research = useSyncExternalStore(researchStore.subscribe, researchStore.getState);
   const [sessionList, setSessionList] = useState<SessionListDto | null>(null);
@@ -243,25 +234,23 @@ export default function App() {
     updateFor: updateExtensionsFor,
   } = useExtensions();
   const [approval, setApproval] = useState(() => initialApprovalOwnerState<WorkspaceOperationOwner>());
-  const [documentValue, setDocumentValue] = useState<DocumentContextDto | null>(null);
-  const documentRef = useRef<DocumentContextDto | null>(null);
-  const [documentLoadId, setDocumentLoadId] = useState(0);
   const [rootPath, setRootPath] = useState("");
-  const [documentBusy, setDocumentBusy] = useState(false);
-  const documentBusyRef = useRef(false);
-  const [documentNotice, setDocumentNotice] = useState<string | null>(null);
-  const [documentConflict, setDocumentConflict] = useState<DocumentConflict | null>(null);
-  const [lastDocumentAction, setLastDocumentAction] = useState<DocumentAction | null>(null);
-  const documentRequestRef = useRef<{ requestId: string; turnId: string | null; context?: DocumentContextDto } | null>(null);
-  const documentApplyPromiseRef = useRef<Promise<void> | null>(null);
-  const workingDocumentSourcesRef = useRef<WorkingDocumentSources | null>(null);
-  const submittedDocumentRef = useRef<DocumentContextDto | null>(null);
   const selectedSkillNamesRef = useRef(new Set<string>());
   useEffect(() => { selectedSkillNamesRef.current.clear(); }, [conversation.selected?.projectId, conversation.selected?.sessionId]);
-  const updateDocument = useCallback((value: DocumentContextDto | null) => {
-    documentRef.current = value;
-    setDocumentValue(value);
-  }, []);
+  const [documentSession] = useState(() => createDocumentSession(api, {
+    ready: () => bindingGenerationRef.current === generationRef.current && workspaceOperation.current === null,
+    onRequest: (requestId, running) => commitApproval(running
+      ? registerApprovalRequest(approvalRef.current, "document", requestId)
+      : finishApprovalRequest(approvalRef.current, "document", requestId)),
+    onShow: () => {
+      // A passage chosen while another document was open is not meant for this one.
+      setChatSelection(null);
+      document.getSelection()?.removeAllRanges();
+      setSidebarViewState((prev) => sidebarStateOnDocumentOpen(prev));
+    },
+  }));
+  const documentState = useSyncExternalStore(documentSession.subscribe, documentSession.getState);
+  const documentValue = documentState.document, documentDirty = documentIsDirty(documentState);
   // Requirements are read again when a turn ends: the agent's tools can change files.
   const [writingStore] = useState(() => createWritingStore(api));
   const writing = useSyncExternalStore(writingStore.subscribe, writingStore.getState);
@@ -277,8 +266,8 @@ export default function App() {
   // One suggested requirement of the last turn; gone with the next message, document or conversation.
   const [writingSuggestion, setWritingSuggestion] = useState<WritingSuggestion | null>(null);
   const suggestedRef = useRef(new Set<string>());
-  // Bumped when the document is saved or a turn ends, so the citation panel checks again.
-  const [citationRefresh, setCitationRefresh] = useState(0);
+  // Counts ended turns: their tools can change the bibliography.
+  const [turnsEnded, setTurnsEnded] = useState(0);
   const [citationEntries, setCitationEntries] = useState<readonly BibliographyEntryDto[]>([]);
   const inFlight = useRef(false);
   const citationWriting = useRef(false);
@@ -294,7 +283,6 @@ export default function App() {
   const transcriptRef = useRef<HTMLDivElement>(null);
   const transcriptEndRef = useRef<HTMLDivElement>(null);
   const workspaceOperation = useRef<WorkspaceOperationOwner | null>(null);
-  const documentOperationRef = useRef<WorkspaceOperationOwner | null>(null);
   const frameOwnerRef = useRef<WorkspaceOperationOwner | null>(null);
   const turnOwnerRef = useRef<WorkspaceOperationOwner | null>(null);
   const stopPromiseRef = useRef<Promise<void> | null>(null);
@@ -320,25 +308,6 @@ export default function App() {
   const ownsOperation = useCallback((owner: WorkspaceOperationOwner, current: WorkspaceOperationOwner | null) =>
     ownsWorkspaceOperation(owner, current, generationRef.current, projectEpochRef.current), []);
 
-  /** Claim the single document operation slot and mark the editor busy. */
-  const beginDocumentOperation = useCallback((label: string): WorkspaceOperationOwner => {
-    const owner = captureOwner(label);
-    documentOperationRef.current = owner;
-    frameOwnerRef.current = null;
-    documentBusyRef.current = true;
-    setDocumentBusy(true);
-    return owner;
-  }, [captureOwner]);
-
-  /** Release the slot if *owner* still holds it; returns whether it did. */
-  const endDocumentOperation = useCallback((owner: WorkspaceOperationOwner): boolean => {
-    if (!ownsOperation(owner, documentOperationRef.current)) return false;
-    documentOperationRef.current = null;
-    documentBusyRef.current = false;
-    setDocumentBusy(false);
-    return true;
-  }, [ownsOperation]);
-
   /** Route an `approval.required` through the owner module; a newly shown approval resets the pending frame owner. */
   const acceptApproval = useCallback((generation: number, requestId: string, turnRequestId: string | null,
       data: Parameters<typeof receiveApprovalEvent>[1]["data"]) => {
@@ -352,7 +321,7 @@ export default function App() {
 
   /** The refs behind `idle`, for handlers that run before React renders again. */
   const isIdleNow = useCallback(() => isIdle({
-    action: inFlight.current, workspace: workspaceOperation.current !== null, document: documentBusyRef.current,
+    action: inFlight.current, workspace: workspaceOperation.current !== null, document: documentSession.getState().busy,
     citation: citationWriting.current, approval: approvalRef.current.pending !== null,
     turn: conversationInteractionState(conversationRef.current).turnActive,
   }), []);
@@ -385,84 +354,24 @@ export default function App() {
 
   const invalidateOperations = useCallback(() => {
     workspaceOperation.current = null;
-    documentOperationRef.current = null;
+    documentSession.interrupt();
     researchStore.interrupt();
     historyLoading.current = null;
     commitApproval(forgetApprovalRequest(dropApprovalOwner(approvalRef.current), "document"));
     frameOwnerRef.current = null;
     turnOwnerRef.current = null;
-    documentRequestRef.current = null;
-    documentApplyPromiseRef.current = null;
-    workingDocumentSourcesRef.current = null;
-    submittedDocumentRef.current = null;
     stopPromiseRef.current = null;
     turnSettlementPromiseRef.current = null;
     deleteOwnerRef.current = null;
-    documentBusyRef.current = false;
-    setDocumentBusy(false);
     setWorkspaceBusy(null);
     setConversationMenu(null);
     setRenameDialog(null);
     setDeleteDialog(null);
-  }, [commitApproval, researchStore]);
+  }, [commitApproval, documentSession, researchStore]);
 
   useEffect(() => {
     if (conversationMenu !== null) conversationMenuRef.current?.focus();
   }, [conversationMenu]);
-
-  const receiveDocumentResult = useCallback((result: DocumentResultDto, captured: DocumentContextDto, action: DocumentAction | null) => {
-    const plan = planDocumentResult(result, captured, documentRef.current, action, submittedDocumentRef.current);
-    if (plan.kind === "ignore") return;
-    if (plan.kind === "mismatch") throw protocolMismatch("The backend returned a document result for a different source.");
-    if (plan.kind === "saved") {
-      setCitationRefresh((value) => value + 1);
-      if (plan.advanceSources && action?.sourceSnapshot !== undefined) {
-        workingDocumentSourcesRef.current = advanceWorkingDocumentSources(workingDocumentSourcesRef.current, action.sourceSnapshot, result);
-      }
-      documentBaselineRef.current = plan.baseline;
-      updateDocument(plan.document);
-      setDocumentNotice(null);
-      setDocumentConflict(null);
-      if (plan.lastAction !== null) setLastDocumentAction(plan.lastAction.set);
-    } else if (plan.kind === "cancelled") {
-      setDocumentNotice(plan.notice);
-      setDocumentConflict(null);
-    } else {
-      setDocumentConflict(plan.conflict);
-      setDocumentNotice(plan.notice);
-    }
-  }, [updateDocument]);
-
-  const applyDocumentOperation = useCallback((action: DocumentAction, resolution?: "keep" | "use" | "cancel", expectedSnapshot?: DocumentContextDto): Promise<void> => {
-    const current = documentRef.current;
-    if (current === null || documentBusyRef.current || workspaceOperation.current !== null ||
-        bindingGenerationRef.current !== generationRef.current) return Promise.resolve();
-    const captured = documentOperationContext(current, action.sourceSnapshot);
-    const pending = (async () => {
-      const owner = beginDocumentOperation("document.apply");
-      try {
-        const { sourceSnapshot: _sourceSnapshot, ...requestAction } = action;
-        const tracked = api.documentApplyTracked({
-          ...requestAction, documentContext: documentContextPayload(captured), ...(resolution === undefined ? {} : { resolution }),
-          ...(expectedSnapshot === undefined ? {} : { expectedSnapshot }),
-        });
-        documentRequestRef.current = { requestId: tracked.requestId, turnId: action.turnId, context: captured };
-        commitApproval(registerApprovalRequest(approvalRef.current, "document", tracked.requestId));
-        const result = await tracked.result;
-        if (ownsOperation(owner, documentOperationRef.current)) receiveDocumentResult(result, captured, action);
-      } catch (error) {
-        if (ownsOperation(owner, documentOperationRef.current)) setDocumentNotice(workspaceError(error).message + " Your text is retained; check disk before retrying.");
-      } finally {
-        if (endDocumentOperation(owner)) {
-          const requestId = documentRequestRef.current?.requestId;
-          documentRequestRef.current = null;
-          commitApproval(finishApprovalRequest(approvalRef.current, "document", requestId));
-        }
-      }
-    })().finally(() => { if (documentApplyPromiseRef.current === pending) documentApplyPromiseRef.current = null; });
-    documentApplyPromiseRef.current = pending;
-    return pending;
-  }, [beginDocumentOperation, commitApproval, endDocumentOperation, ownsOperation, receiveDocumentResult]);
 
   const runCitationWrite = useCallback(async <T,>(write: () => Promise<T>): Promise<T> => {
     citationWriting.current = true;
@@ -487,86 +396,40 @@ export default function App() {
 
   /** Whether the author lets go of unsaved text before the editor shows another file. */
   const mayLeaveDocument = useCallback((path: string | null): boolean => {
-    if (documentRef.current !== null && documentRef.current.sourceText !== documentBaselineRef.current?.sourceText &&
-        !window.confirm("Discard unsaved document changes and open another file?")) return false;
-    return writingStore.getState().draft === null || path === documentRef.current?.path ||
+    if (documentIsDirty(documentSession.getState()) && !window.confirm("Discard unsaved document changes and open another file?")) return false;
+    return writingStore.getState().draft === null || path === documentSession.getState().document?.path ||
       window.confirm("Discard unsaved writing requirements and open another file?");
-  }, [writingStore]);
-
-  /** Make a file read from disk the open document. */
-  const showDocument = useCallback((snapshot: DocumentContextDto) => {
-    documentBaselineRef.current = { ...snapshot };
-    setDocumentLoadId((value) => value + 1);
-    updateDocument(snapshot);
-    // A passage chosen while another document was open is not meant for this one.
-    setChatSelection(null);
-    document.getSelection()?.removeAllRanges();
-    setSidebarViewState((prev) => sidebarStateOnDocumentOpen(prev));
-    setCitationRefresh((value) => value + 1);
-    setDocumentConflict(null);
-    setLastDocumentAction(null);
-    setDocumentNotice(null);
-  }, [updateDocument]);
+  }, [documentSession, writingStore]);
 
   /** Open the given file, or the one the author picks. */
   const openDocument = useCallback(async (known?: string): Promise<boolean> => {
-    if (projectRef.current === null || bindingGenerationRef.current !== generationRef.current || !isIdleNow()) return false;
-    const owner = beginDocumentOperation("document.open");
-    try {
-      const path = known ?? await api.pickDocument(projectRef.current.rootPath);
-      if (path === null || !ownsOperation(owner, documentOperationRef.current) || !mayLeaveDocument(path)) return false;
-      const opened = await api.documentOpen({ path });
-      if (!ownsOperation(owner, documentOperationRef.current)) return false;
-      const openedRoot = opened.rootPath;
-      if (openedRoot === undefined || openedRoot !== projectRef.current?.rootPath) throw protocolMismatch("The backend opened a document from a different project.");
-      showDocument({ ...opened, rootPath: openedRoot, editorRevision: opened.editorRevision ?? 0 });
-      return true;
-    } catch (error) {
-      if (ownsOperation(owner, documentOperationRef.current)) setDocumentNotice(workspaceError(error).message);
-      return false;
-    } finally {
-      endDocumentOperation(owner);
-    }
-  }, [beginDocumentOperation, endDocumentOperation, mayLeaveDocument, ownsOperation, showDocument]);
+    const root = projectRef.current?.rootPath;
+    if (root === undefined || bindingGenerationRef.current !== generationRef.current || !isIdleNow()) return false;
+    return documentSession.open(root, async () => known ?? await api.pickDocument(root), mayLeaveDocument);
+  }, [documentSession, isIdleNow, mayLeaveDocument]);
 
   /**
    * Create the new document the author sees in the proposal, with its requirements, and open it.
    * Once the file exists this only saves requirements that are still missing, as confirmed then.
    */
   const createDocument = useCallback(async () => {
-    const proposal = writingProposal, draft = proposal?.document ?? null;
-    if (proposal === null || draft === null || projectRef.current === null || bindingGenerationRef.current !== generationRef.current || !isIdleNow()) return;
-    const attempt = draft.createdPath !== null ? draft.attempt : creationAttempt(proposal, newLogicalTurnId);
-    if (attempt === null || (draft.createdPath === null && !mayLeaveDocument(null))) return;
-    const before = documentRef.current, requirementsBefore = writingStore.getState().draft;
-    const owner = beginDocumentOperation("document.create");
+    const proposal = writingProposal, draft = proposal?.document ?? null, root = projectRef.current?.rootPath;
+    if (proposal === null || draft === null || root === undefined || bindingGenerationRef.current !== generationRef.current || !isIdleNow()) return;
+    const isNew = draft.createdPath === null;
+    const attempt = isNew ? creationAttempt(proposal, newLogicalTurnId) : draft.attempt;
+    if (attempt === null || (isNew && !mayLeaveDocument(null))) return;
+    const requirementsBefore = writingStore.getState().draft;
     const attempted: WritingProposal = { ...proposal, document: { ...draft, attempt, issue: null } };
     setWritingProposal(attempted);
-    const tracked = api.documentCreateTracked(attempt);
-    documentRequestRef.current = { requestId: tracked.requestId, turnId: null };
-    commitApproval(registerApprovalRequest(approvalRef.current, "document", tracked.requestId));
     try {
-      const result = await tracked.result;
-      if (!ownsOperation(owner, documentOperationRef.current)) return;
-      if (result.document.rootPath !== projectRef.current?.rootPath) throw protocolMismatch("The backend created a document in a different project.");
-      // The author agreed to leave the document as it was then, not text typed while the approval was open.
-      if (draft.createdPath === null && documentRef.current === before && writingStore.getState().draft === requirementsBefore) {
-        showDocument(result.document);
-      }
-      const opened = documentRef.current?.path === result.document.path;
-      if (draft.createdPath !== null && opened) void writingStore.refresh();
-      setWritingProposal(afterCreation(attempted, result.document.path, opened, result.issue ?? null));
+      const created = await documentSession.create(attempt, root, () => isNew && writingStore.getState().draft === requirementsBefore);
+      if (created === null) return;
+      if (!isNew && created.opened) void writingStore.refresh();
+      setWritingProposal(afterCreation(attempted, created.path, created.opened, created.issue));
     } catch (error) {
-      if (ownsOperation(owner, documentOperationRef.current)) {
-        setWritingProposal({ ...attempted, document: { ...draft, attempt, issue: workspaceError(error).message } });
-      }
-    } finally {
-      if (endDocumentOperation(owner)) {
-        documentRequestRef.current = null;
-        commitApproval(finishApprovalRequest(approvalRef.current, "document", tracked.requestId));
-      }
+      setWritingProposal({ ...attempted, document: { ...draft, attempt, issue: workspaceError(error).message } });
     }
-  }, [beginDocumentOperation, commitApproval, endDocumentOperation, mayLeaveDocument, ownsOperation, showDocument, writingProposal, writingStore]);
+  }, [documentSession, isIdleNow, mayLeaveDocument, writingProposal, writingStore]);
 
   /** Open a created document that could not be shown at once. */
   const openCreatedDocument = useCallback(async () => {
@@ -574,44 +437,6 @@ export default function App() {
     if (writingProposal === null || path === null || !await openDocument(path)) return;
     setWritingProposal(afterCreation(writingProposal, path, true, writingProposal.document?.issue ?? null));
   }, [openDocument, writingProposal]);
-
-  const saveDocument = useCallback(async (parentOperation: WorkspaceOperationOwner | null = null) => {
-    const captured = documentRef.current;
-    if (captured === null || documentBusyRef.current || bindingGenerationRef.current !== generationRef.current ||
-        (workspaceOperation.current !== null && workspaceOperation.current !== parentOperation)) return false;
-    const owner = beginDocumentOperation("document.save");
-    try {
-      const result = await api.documentSave({ documentContext: documentContextPayload(captured) });
-      if (!ownsOperation(owner, documentOperationRef.current)) return false;
-      receiveDocumentResult(result, captured, null);
-      return result.status === "saved" && documentRef.current?.sourceText === documentBaselineRef.current?.sourceText;
-    } catch (error) {
-      if (ownsOperation(owner, documentOperationRef.current)) setDocumentNotice(workspaceError(error).message + " Your editor text is retained.");
-      return false;
-    } finally {
-      endDocumentOperation(owner);
-    }
-  }, [beginDocumentOperation, endDocumentOperation, ownsOperation, receiveDocumentResult]);
-
-  const resolveDocumentConflict = useCallback(async (resolution: "keep" | "use" | "cancel") => {
-    if (documentConflict === null) return;
-    const plan = planConflictResolution(documentConflict, resolution, documentRef.current);
-    if (plan.kind === "apply") {
-      await applyDocumentOperation(plan.action, resolution, plan.expectedSnapshot);
-    } else if (plan.kind === "no-document") {
-      return;
-    } else if (plan.kind === "editor-changed") {
-      setDocumentNotice(plan.notice);
-    } else if (plan.kind === "save-again") {
-      const current = documentRef.current;
-      if (current === null) return;
-      updateDocument({ ...current, diskFingerprint: plan.diskFingerprint });
-      await saveDocument();
-    } else {
-      setDocumentConflict(null);
-      setDocumentNotice(null);
-    }
-  }, [documentConflict, applyDocumentOperation, saveDocument, updateDocument]);
 
   const applyBackendSnapshot = useCallback((
     snapshot: BackendSnapshot,
@@ -688,8 +513,7 @@ export default function App() {
             if (message.messageType !== "event" || !("requestId" in message)) return;
             if (researchStore.receive(message.requestId, message.event, message.data)) return;
             const active = conversationRef.current.activeTurn;
-            const documentRequest = documentRequestRef.current;
-            const citationRequest = approvalRef.current.citationRequestId;
+            const { documentRequestId: documentRequest, citationRequestId: citationRequest } = approvalRef.current;
             if (active === null && documentRequest === null && citationRequest === null) return;
             if (citationRequest !== null && message.requestId === citationRequest) {
               // bibliography.add runs outside a turn; its citation.save approval uses the shared approval UI.
@@ -701,7 +525,6 @@ export default function App() {
             if (active === null && documentRequest === null) return;
             const generation = generationRef.current;
             if (turnEventIsStale(active, generation, projectEpochRef.current)) return;
-            if (documentRequest !== null && (documentOperationRef.current === null || !ownsOperation(documentOperationRef.current, documentOperationRef.current))) return;
             if (message.event === "turn.accepted" && active !== null && turnOwnerRef.current !== null &&
                 ownsOperation(turnOwnerRef.current, turnOwnerRef.current) && typeof message.data.sessionId === "string" && typeof message.data.turnId === "string") {
               applyConversation({ type: "turn-accepted", generation, projectEpoch: active.projectEpoch,
@@ -713,19 +536,12 @@ export default function App() {
             if (message.event === "document.proposed" && active !== null && message.requestId === active.requestId && message.data.turnId === active.turnId && typeof message.data.callId === "string") {
               const owner = turnOwnerRef.current;
               if (owner === null) return;
-              const callId = message.data.callId;
-              const referenceId = typeof message.data.referenceId === "string" ? message.data.referenceId : undefined;
-              void (async () => {
-                await documentApplyPromiseRef.current;
-                const current = conversationRef.current.activeTurn;
-                if (disposed || !ownsOperation(owner, turnOwnerRef.current) || current === null ||
-                    current.requestId !== active.requestId || current.turnId !== active.turnId || current.sessionId !== active.sessionId ||
-                    conversationRef.current.stopRequest !== null) return;
-                const sourceSnapshot = submittedDocumentSource(workingDocumentSourcesRef.current, referenceId);
-                await applyDocumentOperation({ turnId: current.turnId, callId, parentRequestId: current.requestId, sourceSnapshot });
-              })().catch((error: unknown) => {
-                if (ownsOperation(owner, turnOwnerRef.current)) setDocumentNotice(workspaceError(error).message);
-              });
+              const { callId, referenceId } = message.data;
+              void documentSession.propose({
+                turnId: active.turnId, callId, parentRequestId: active.requestId,
+                ...(typeof referenceId === "string" ? { referenceId } : {}),
+              }, () => !disposed && ownsOperation(owner, turnOwnerRef.current) &&
+                conversationRef.current.activeTurn?.requestId === active.requestId && conversationRef.current.stopRequest === null);
               return;
             }
             if (message.event === "approval.required") {
@@ -766,7 +582,7 @@ export default function App() {
       }
     })();
     return () => { disposed = true; removeListener?.(); };
-  }, [acceptApproval, applyBackendSnapshot, applyConversation, applyDocumentOperation, commitApproval, invalidateOperations, ownsOperation, researchStore]);
+  }, [acceptApproval, applyBackendSnapshot, applyConversation, commitApproval, documentSession, invalidateOperations, ownsOperation, researchStore]);
 
   const runExclusive = useCallback(async (action: BackendActionName, operation: (owner: WorkspaceOperationOwner) => Promise<void>) => {
     // Restart ends whatever is still waiting, so it also takes over from it.
@@ -881,13 +697,22 @@ export default function App() {
   }, [beginWorkspaceOperation, finishWorkspaceOperation, ownsOperation, renameDialog, sessionList, state.activeAction, state.snapshot?.lifecycle]);
 
   const chooseProject = useCallback(async (action: "inspect" | "open" | "initialize", browse = false) => {
-    if (conversationRef.current.activeTurn !== null || approvalRef.current.pending !== null ||
-        documentBusyRef.current || documentConflict !== null) return;
+    if (!isIdleNow() || documentSession.getState().conflict !== null) return;
+    setChooserIssue(null);
+    if (action !== "inspect") {
+      if ((conversationRef.current.draft.length > 0 || conversationRef.current.draftReferences.length > 0 || writingStore.getState().draft !== null) && !discardDraft) {
+        setChooserIssue("Confirm discarding the unsent draft, references and unsaved writing requirements, or cancel to keep them.");
+        return;
+      }
+      if (dirtyChoice === "save" && documentIsDirty(documentSession.getState()) && !await documentSession.save()) {
+        setChooserIssue("The document was not saved. Resolve the save issue before switching.");
+        return;
+      }
+    }
     const operation = beginWorkspaceOperation(action === "inspect" ? "Inspecting project" : "Opening project");
     if (operation === null) return;
     const generation = operation.generation;
     const isCurrent = () => ownsOperation(operation, workspaceOperation.current);
-    setChooserIssue(null);
     try {
       let selectedRoot = candidate?.rootPath ?? candidateRoot;
       if (browse) {
@@ -896,20 +721,6 @@ export default function App() {
         selectedRoot = picked;
         setCandidateRoot(picked);
         setCandidate(null);
-      }
-      if (action !== "inspect") {
-        if ((conversationRef.current.draft.length > 0 || conversationRef.current.draftReferences.length > 0 || writingStore.getState().draft !== null) && !discardDraft) {
-          setChooserIssue("Confirm discarding the unsent draft, references and unsaved writing requirements, or cancel to keep them.");
-          return;
-        }
-        if (documentRef.current !== null && documentRef.current.sourceText !== documentBaselineRef.current?.sourceText && dirtyChoice === "save") {
-          const saved = await saveDocument(operation);
-          if (!isCurrent()) return;
-          if (!saved) {
-            setChooserIssue("The document was not saved. Resolve the save issue before switching.");
-            return;
-          }
-        }
       }
       if (!isCurrent()) return;
       if (action === "initialize" && candidate?.status === "needs_configuration" && candidateHistory !== candidate.historyDirectory) {
@@ -950,16 +761,11 @@ export default function App() {
       setHistoryIssue(null);
       resetExtensions();
       commitApproval(clearApproval(approvalRef.current));
-      updateDocument(null);
+      documentSession.close();
       setSidebarViewState((prev) => sidebarStateOnDocumentCleared(prev));
-      documentBaselineRef.current = null;
-      submittedDocumentRef.current = null;
       selectedSkillNamesRef.current.clear();
       resumeSelectionRef.current = null;
       resumeDraftRef.current = null;
-      setDocumentConflict(null);
-      setLastDocumentAction(null);
-      setDocumentNotice(null);
       setWorkspaceIssue(null);
       setChooserOpen(false);
       setChatSelection(null);
@@ -973,11 +779,11 @@ export default function App() {
         setChooserIssue(workspaceError(error).message);
       }
     } finally { finishWorkspaceOperation(operation); }
-  }, [applyConversation, beginWorkspaceOperation, candidate, candidateHistory, candidateRoot, dirtyChoice, discardDraft, documentConflict, finishWorkspaceOperation, loadHistory, ownsOperation, researchStore, saveDocument, setHistoryGeneration, updateDocument]);
+  }, [applyConversation, beginWorkspaceOperation, candidate, candidateHistory, candidateRoot, dirtyChoice, discardDraft, documentSession, finishWorkspaceOperation, isIdleNow, loadHistory, ownsOperation, researchStore, setHistoryGeneration, writingStore]);
 
   const showProjectChooser = useCallback(() => {
     if (!isIdleNow()) return;
-    if (documentConflict !== null) {
+    if (documentSession.getState().conflict !== null) {
       setWorkspaceIssue({ code: "DOCUMENT_CONFLICT", message: "Resolve or cancel the document conflict before switching projects.", retryable: false, source: "business" });
       return;
     }
@@ -988,7 +794,7 @@ export default function App() {
     setDiscardDraft(false);
     setDirtyChoice("save");
     setChooserOpen(true);
-  }, [documentConflict]);
+  }, [documentSession, isIdleNow]);
 
   const loadMoreSessions = useCallback(() => {
     const current = sessionList;
@@ -1123,7 +929,7 @@ export default function App() {
   const addChatToWriting = useCallback(() => {
     const captured = chatSelection;
     const selected = conversationRef.current.selected;
-    const path = documentRef.current?.path;
+    const path = documentSession.getState().document?.path;
     if (captured === null || path === undefined || selected === null || selected.projectId !== captured.projectId || selected.sessionId !== captured.sessionId ||
         captured.owner.generation !== generationRef.current || captured.owner.projectEpoch !== projectEpochRef.current ||
         !writingStore.add(path, captured.text)) return;
@@ -1133,10 +939,10 @@ export default function App() {
   }, [chatSelection, writingStore]);
 
   /** What is open right now, for deciding whether a proposal still fits it. */
-  const proposalTarget = useCallback((): ProposalTarget => ({
-    path: documentRef.current?.path ?? null, sourceText: documentRef.current?.sourceText ?? null,
-    specVersion: writingStore.getState().view?.version ?? null,
-  }), [writingStore]);
+  const proposalTarget = useCallback((): ProposalTarget => {
+    const { document } = documentSession.getState();
+    return { path: document?.path ?? null, sourceText: document?.sourceText ?? null, specVersion: writingStore.getState().view?.version ?? null };
+  }, [documentSession, writingStore]);
 
   /** Put the author's version of a proposal into the requirement draft of its document; the author saves it there. */
   const addProposalToWriting = useCallback(() => {
@@ -1168,7 +974,7 @@ export default function App() {
     const correlation = { generation, projectEpoch, projectId: target.projectId, sessionId: target.sessionId,
       requestId: target.requestId, turnId: target.turnId };
     applyConversation({ type: "stop-requested", generation, projectEpoch });
-    workingDocumentSourcesRef.current = null;
+    documentSession.endTurn();
     const pending = Promise.resolve().then(() => api.sessionStop({
       sessionId: target.sessionId, turnId: target.turnId, parentRequestId: target.requestId,
     })).then(async () => {
@@ -1226,7 +1032,7 @@ export default function App() {
       }
       await settlement;
       if (!isCurrent()) return;
-      await documentApplyPromiseRef.current;
+      await documentSession.settled();
       if (!isCurrent()) return;
       if (conversationRef.current.activeTurn !== null || conversationRef.current.stopRequest !== null) {
         throw new Error("The conversation has not finished stopping. Retry deletion after it stops.");
@@ -1260,8 +1066,6 @@ export default function App() {
         resetExtensions();
         setChatSelection(null);
         setReferenceIssue(null);
-        submittedDocumentRef.current = null;
-        workingDocumentSourcesRef.current = null;
       }
       await loadHistory(owner.generation);
       if (!isCurrent()) return;
@@ -1283,14 +1087,14 @@ export default function App() {
     const isCurrent = () => ownsOperation(owner, approvalRef.current.owner) &&
       approvalRef.current.pending?.approvalId === resolving.approvalId;
     commitApproval(beginApprovalResolve(approvalRef.current));
+    const documentContext = resolving.operation === "document.apply" || resolving.operation === "document.undo"
+      ? documentSession.approvalContext(resolving.turnId) : undefined;
     void api.approvalResolve({
       approvalId: resolving.approvalId,
       parentRequestId: resolving.parentRequestId,
       turnId: resolving.turnId,
       approved,
-      ...((resolving.operation === "document.apply" || resolving.operation === "document.undo") && documentRef.current !== null ? { documentContext: documentContextPayload(
-        documentOperationContext(documentRef.current, documentRequestRef.current?.turnId === resolving.turnId ? documentRequestRef.current.context : undefined),
-      ) } : {}),
+      ...(documentContext === undefined ? {} : { documentContext }),
     }).catch((error: unknown) => {
       if (isCurrent()) setWorkspaceIssue(workspaceError(error));
     }).finally(() => {
@@ -1325,7 +1129,7 @@ export default function App() {
 
   const selectConversation = useCallback(async (projectId: string, session: SessionSummaryDto) => {
     if (conversationRef.current.activeTurn !== null || projectRef.current?.projectId !== projectId ||
-        bindingGenerationRef.current !== generationRef.current || documentBusyRef.current || approvalRef.current.pending !== null) return;
+        bindingGenerationRef.current !== generationRef.current || documentSession.getState().busy || approvalRef.current.pending !== null) return;
     if (sameSelection(conversationRef.current.selected, { projectId, sessionId: session.sessionId })) {
       focusComposer();
       return;
@@ -1427,7 +1231,7 @@ export default function App() {
   const activeProjectId = bindingGenerationRef.current === state.snapshot?.generation ? project?.projectId ?? null : null;
 
   const createSession = useCallback(() => {
-    if (activeProjectId === null || conversationRef.current.activeTurn !== null || documentBusyRef.current || approvalRef.current.pending !== null) return;
+    if (activeProjectId === null || conversationRef.current.activeTurn !== null || documentSession.getState().busy || approvalRef.current.pending !== null) return;
     if (resumeDraftRef.current === null && (conversationRef.current.draft.length > 0 || conversationRef.current.draftReferences.length > 0) &&
         !window.confirm("Discard the unsent draft and references and create a new conversation?")) return;
     const operation = beginWorkspaceOperation("Creating conversation");
@@ -1508,7 +1312,7 @@ export default function App() {
     const turnId = submission.turnId;
     const references = commentedReferences(conversationRef.current);
     // A new document is drafted without the open one, whose text and requirements are not meant for it.
-    const background = writingAction?.kind === "draft" ? undefined : backgroundDocumentContext(documentRef.current);
+    const background = writingAction?.kind === "draft" ? undefined : backgroundDocumentContext(documentSession.getState().document);
     let submittedContext = submission.retry ? structuredClone(conversationRef.current.submittedContext) : null;
     let tracked;
     try {
@@ -1541,10 +1345,7 @@ export default function App() {
       tracked = api.sessionTurnTracked({
         text: draft, turnId, retry: submission.retry, submittedContext,
       });
-      submittedDocumentRef.current = submittedDocumentSource(submittedContext) ?? null;
-      workingDocumentSourcesRef.current = structuredClone({
-        documentContext: submittedContext.documentContext, references: submittedContext.references,
-      });
+      documentSession.beginTurn(submittedContext);
       setReferenceIssue(null);
     } catch (error) {
       if (ownsOperation(owner, workspaceOperation.current)) {
@@ -1565,7 +1366,7 @@ export default function App() {
     applyConversation({ type: "turn-started", generation, projectEpoch: owner.projectEpoch, text: draft, submittedContext, requestId: tracked.requestId, turnId, projectId: selected.projectId, sessionId: selected.sessionId });
     const settlement = tracked.result.then(async (result) => {
       if (!isCurrent()) return;
-      workingDocumentSourcesRef.current = null;
+      documentSession.endTurn();
       const next = applyConversation({ type: "turn-succeeded", generation, projectEpoch: owner.projectEpoch, requestId: tracked.requestId, projectId: selected.projectId, result });
       const answer = next.latestAnswer;
       if (answer === null || answer.requestId !== tracked.requestId) {
@@ -1591,7 +1392,7 @@ export default function App() {
       }));
       setPendingUserText(null);
       setWritingProposal((current) => proposalFromTurn(submittedContext, result, specVersion, current) ?? current);
-      setWritingSuggestion(suggestionFromTurn(result, documentRef.current?.path ?? null, suggestedRef.current));
+      setWritingSuggestion(suggestionFromTurn(result, documentSession.getState().document?.path ?? null, suggestedRef.current));
       commitApproval(clearApproval(approvalRef.current));
       if (result.extensionAction === "preview") {
         startExtensions(result.turnId);
@@ -1614,7 +1415,7 @@ export default function App() {
       focusComposer(owner);
     }).catch(async (error: unknown) => {
       if (!isCurrent()) return;
-      workingDocumentSourcesRef.current = null;
+      documentSession.endTurn();
       const safe = workspaceError(error);
       const next = applyConversation({
         type: "turn-failed",
@@ -1891,11 +1692,10 @@ export default function App() {
   const selectedSaved = (state.session?.turnCount ?? 0) > 0;
   const interaction = conversationInteractionState(conversation);
   const idle = isIdle({
-    action: state.activeAction !== null, workspace: workspaceBusy !== null, document: documentBusy,
+    action: state.activeAction !== null, workspace: workspaceBusy !== null, document: documentState.busy,
     citation: citationBusy, approval: pendingApproval !== null, turn: interaction.turnActive,
   });
-  // A turn can change the bibliography through its tools.
-  useEffect(() => { if (!interaction.turnActive) setCitationRefresh((value) => value + 1); }, [interaction.turnActive]);
+  useEffect(() => { if (!interaction.turnActive) setTurnsEnded((value) => value + 1); }, [interaction.turnActive]);
   const annotationControls = useMemo<AnnotationControls>(() => ({
     annotations: conversation.annotations, references: conversation.draftReferences, disabled: !idle || chooserOpen,
     onChange: (referenceId, comment) => applyConversation({ type: "annotation-changed", referenceId, comment,
@@ -1948,7 +1748,6 @@ export default function App() {
   ), [conversation.activeTurn, liveTurns, pendingUserText, selectionPreview, visibleTranscript]);
   const renderConversation = activeProjectId !== null && state.phase === "session-ready" && state.session !== null && conversation.selected?.projectId === activeProjectId;
   const retryControlsMatch = retrySettingsMatch(conversation.submittedContext, state.session?.permissionMode ?? "ask", state.session?.thinkingMode ?? "normal");
-  const documentDirty = documentValue !== null && documentValue.sourceText !== documentBaselineRef.current?.sourceText;
   const activeSession = renderConversation ? state.session : null;
 
   const retryDraftReady = hasDraftRequest(conversation);
@@ -2005,7 +1804,7 @@ export default function App() {
     editorOutlineHandleRef.current = handle;
   }, []);
   const handleSelectOutlineNode = useCallback((node: OutlineNode) => {
-    const currentDoc = documentRef.current;
+    const currentDoc = documentSession.getState().document;
     performOutlineClick({
       clickedNode: node,
       outline: documentOutline,
@@ -2084,14 +1883,14 @@ export default function App() {
         <header className="workspace-header"><div><p className="eyebrow">CURRENT CONVERSATION</p><h2>{selectionPreview?.title ?? selectedSummary?.title ?? (conversation.selected === null ? "Start a local research conversation" : "New conversation")}</h2></div><span className="header-status" role="status" aria-live="polite">{workspaceBusy ?? phaseLabels[state.phase]}</span></header>
         <div className="writing-workspace" ref={documentColumn.ref} style={documentColumn.style}>
           <DocumentPane
-            document={documentValue} dirty={documentDirty} busy={documentBusy} notice={documentNotice}
+            document={documentValue} dirty={documentDirty} busy={documentState.busy} notice={documentState.notice}
             header={{
               openDisabled: activeProjectId === null || !idle || rootPath.trim() === "" || !lifecycleReady,
-              saveDisabled: documentValue === null || documentBusy || !lifecycleReady,
-              undoDisabled: lastDocumentAction === null || !idle,
+              saveDisabled: documentValue === null || documentState.busy || !lifecycleReady,
+              undoDisabled: documentState.lastAction === null || !idle,
               onOpen: () => void openDocument(),
-              onSave: () => void saveDocument(),
-              onUndo: () => lastDocumentAction !== null && void applyDocumentOperation({ turnId: lastDocumentAction.turnId, undoOfCallId: lastDocumentAction.callId }),
+              onSave: () => void documentSession.save(),
+              onUndo: () => void documentSession.undo(),
             }}
             writing={documentValue === null ? null : {
               state: writing, store: writingStore, open: writingOpen, onOpenChange: setWritingOpen,
@@ -2099,17 +1898,17 @@ export default function App() {
               onAnalyze: writingActionsReady && !conversation.draft.trimStart().startsWith("/") ? () => startWritingAction("analyze") : null,
             }}
             editor={{
-              loadId: documentLoadId, onChange: updateDocument, annotationControls, citationEntries,
+              loadId: documentState.loadId, onChange: documentSession.edit, annotationControls, citationEntries,
               onAddReference: renderConversation && idle && !chooserOpen ? addDocumentReference : undefined,
               onCursorLine: handleOutlineCursorLine,
               onViewport: handleOutlineViewport,
               onHandle: handleEditorOutlineHandle,
             }}
             citation={lifecycleReady ? {
-              refreshToken: citationRefresh, api, contextPayload: documentContextPayload, onEntries: setCitationEntries,
+              refreshToken: turnsEnded + documentState.diskChanges, api, contextPayload: documentContextPayload, onEntries: setCitationEntries,
               requestAdd: requestCitationAdd, writesDisabled: !idle, runWrite: runCitationWrite,
             } : null}
-            conflict={documentConflict} onResolveConflict={(resolution) => void resolveDocumentConflict(resolution)}
+            conflict={documentState.conflict} onResolveConflict={(choice) => void documentSession.resolveConflict(choice)}
           />
           <ColumnResizer
             className="column-resizer-workspace"
