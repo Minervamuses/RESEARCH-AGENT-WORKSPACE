@@ -349,6 +349,8 @@
       "overview": {"type": "string", "required": true, "allowEmpty": true},
       "updatedAt": {"type": "nullableString", "required": true, "maxBytes": 64},
       "skipped": {"type": "stringArray", "required": true},
+      "pendingTurns": {"type": "integer", "required": true, "minimum": 0, "maximum": 4294967295},
+      "edited": {"type": "boolean", "required": true},
       "items": {"type": "objectArray", "required": true, "items": {
         "name": {"type": "string", "required": true},
         "history": {"type": "objectArray", "required": true, "items": {
@@ -620,6 +622,9 @@
       "accepted": {"type": "boolean", "required": true},
       "persisted": {"type": "boolean", "required": true}
     },
+    "research.cancel": {
+      "status": {"type": "string", "required": true, "enum": ["stopped"]}
+    },
     "runtime.shutdown": {
       "status": {"type": "string", "required": true, "enum": ["stopped", "no_session"]}
     },
@@ -880,6 +885,7 @@
         "refresh": {"type": "boolean", "required": true}
       }
     },
+    {"name": "research.cancel", "params": {}},
     {
       "name": "document.open",
       "params": {

@@ -110,6 +110,7 @@ export function createApi(backend: ApiBackend, nativeInvoke: NativeInvoke) {
     runtimeDiagnostics: () => call("runtime.diagnostics", {}),
     workspaceSelect: (params: MethodParams["workspace.select"]) => call("workspace.select", params),
     researchStatusTracked: (params: MethodParams["research.status"]) => tracked("research.status", params),
+    researchCancel: () => call("research.cancel", {}),
 
     // Documents.
     documentOpen: (params: MethodParams["document.open"]) => call("document.open", params),

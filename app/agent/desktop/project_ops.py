@@ -107,6 +107,7 @@ class _ProjectOps:
                 repository = self._injected_repository
             if self.lifecycle != "ready":
                 raise DesktopServiceError("SESSION_NOT_READY", "The backend changed state while opening the project.")
+            await self._cancel_research()
             # Cleanup may fail; commit the new binding only after it succeeds.
             await self._shutdown_session()
             self._documents = documents

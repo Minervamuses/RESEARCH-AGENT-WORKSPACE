@@ -11,7 +11,7 @@ from agent.conversations import FailureInfo, ToolActivitySummary
 from agent.desktop import research_status as status
 from agent.desktop.errors import DesktopServiceError
 from agent.desktop.protocol import encode_success_result, request_event
-from agent.desktop.project import ProjectConflictError, ProjectError, ProjectUnavailableError
+from agent.desktop.project import ProjectConflictError, ProjectUnavailableError
 from desktop_support import _open_test_project, _service
 
 
@@ -53,7 +53,7 @@ def test_project_turns_use_full_history_and_preserve_ownership_errors(tmp_path):
         ("舊問題", "舊答案"), ("第二則", "待確認"), ("更正", "已改"),
     ]
     assert through == {first: 2, other: 1}
-    assert len(skipped) == 1 and pending in skipped[0]
+    assert skipped == [] and gaps == {pending: [1]}
     assert not status.new_turns(repo, key, through, gaps)[0]
     foreign = _turn(repo, {"projectId": "foreign"}, "2026-12-12", "其他", "答案")
     with pytest.raises(ProjectConflictError, match="ownership"):
@@ -92,7 +92,8 @@ def test_sequential_batches_and_requested_lookback(tmp_path, monkeypatch):
         status.BatchResult(overview="修改方法章", changes=[], lookback=[1]),
         status.BatchResult(overview="等確認", changes=[_change("進行中", "待確認")]),
     )
-    asyncio.run(status.summarize(report, turns, repo, service.config))
+    asyncio.run(status.update_status(project, repo, service.config))
+    report, _text, _edited = status.read_report(tmp_path / "paper", project["projectId"])
     calls = [json.loads(call.args[0][1].content) for call in model.ainvoke.call_args_list]
     assert len(calls) == 3
     assert "private" not in str(calls)
@@ -104,10 +105,6 @@ def test_sequential_batches_and_requested_lookback(tmp_path, monkeypatch):
     parts = [t for batch in status._batches([long]) for t in batch]
     assert "".join(t.user for t in parts) == long.user
     assert "".join(t.assistant for t in parts) == long.assistant
-    with pytest.raises(ProjectError, match="quote"):
-        status._apply(report, turns, status.BatchResult(
-            overview="完成", changes=[_change("已完成", "完成", quote="已改", source=2)],
-        ))
 
 
 def test_project_first_build_confirmation_and_noop(tmp_path, monkeypatch):
@@ -125,11 +122,14 @@ def test_project_first_build_confirmation_and_noop(tmp_path, monkeypatch):
         ]),
     )
 
-    def run(refresh=True):
-        return asyncio.run(status.research_status(project, repo, service.config, refresh=refresh))
-
     file = tmp_path / "paper" / "RESEARCH-STATUS.md"
-    assert run(False).updatedAt is None and not file.exists()
+
+    def run():
+        asyncio.run(status.update_status(project, repo, service.config))
+        return status.read_report(file.parent, project["projectId"])[0]
+
+    unread = status.read_status(project, repo)
+    assert (unread["updatedAt"], unread["pendingTurns"]) == (None, 2) and not file.exists()
     initial = run()
     assert list(initial.items) == ["修改方法章"]
     assert initial.items["修改方法章"][-1].status == "進行中"
@@ -142,7 +142,7 @@ def test_project_first_build_confirmation_and_noop(tmp_path, monkeypatch):
     assert history[-1].status == "已完成" and history[-1].quote == "順序正確"
     assert len(json.loads(model.ainvoke.call_args.args[0][1].content)["turns"]) == 1
     saved = file.read_bytes()
-    assert run() == run(False) == done
+    assert run() == done and status.read_status(project, repo)["pendingTurns"] == 0
     assert file.read_bytes() == saved and model.ainvoke.await_count == 2
     assert len(repo.scan().summaries) == 2 and service.session is None
 
@@ -160,12 +160,14 @@ def test_skips_retry_and_failed_update_leave_file_and_cursors_intact(tmp_path, m
     ])
     model = _model(monkeypatch, done, RuntimeError("offline"), corrected, corrected)
 
-    def refresh():
-        return asyncio.run(status.research_status(project, repo, service.config, refresh=True))
-
     file = tmp_path / "paper" / "RESEARCH-STATUS.md"
+
+    def refresh():
+        asyncio.run(status.update_status(project, repo, service.config))
+        return status.read_report(file.parent, key)[0]
+
     previous = refresh()
-    assert previous.positions == {first: 1} and missing in previous.log[-1]
+    assert previous.positions == {first: 1} and missing not in previous.positions
     assert refresh() == previous and model.ainvoke.await_count == 1
     snapshot = repo.load(missing)
     turn = snapshot.document.turns[0]
@@ -178,7 +180,7 @@ def test_skips_retry_and_failed_update_leave_file_and_cursors_intact(tmp_path, m
         patch.setattr(status.os, "replace", Mock(side_effect=OSError("full")))
         with pytest.raises(OSError, match="full"):
             refresh()
-    assert file.read_bytes() == saved and status.read_report(file.parent, key) == previous
+    assert file.read_bytes() == saved and status.read_report(file.parent, key)[0] == previous
     assert not list(file.parent.glob(".RESEARCH-STATUS.*"))
     result = refresh()
     assert not result.skipped and result.positions[missing] == 1
@@ -206,10 +208,12 @@ def test_refresh_reads_past_stop_and_failure_then_only_retries_the_gap(tmp_path,
     model = _model(monkeypatch, done, done)
 
     def refresh():
-        return asyncio.run(status.research_status(project, repo, service.config, refresh=True))
+        asyncio.run(status.update_status(project, repo, service.config))
+        return status.read_report(tmp_path / "paper", project["projectId"])[0]
 
     first = refresh()
-    assert len(first.skipped) == 2
+    # The stopped turn will never get an answer; the failed one can still be retried.
+    assert first.gaps == {cid: [3]} and "第 3 回合" in first.skipped[0] and len(first.skipped) == 1
     assert refresh() == first and model.ainvoke.await_count == 1
 
     failed = repo.load(cid).document.turns[2]
@@ -222,7 +226,7 @@ def test_refresh_reads_past_stop_and_failure_then_only_retries_the_gap(tmp_path,
         pending, turn_id=failed.turn_id, assistant_output="補回", finished_at="2026-12-05T10:01:00Z",
     )
     recovered = refresh()
-    assert len(recovered.skipped) == 1 and "第 2 回合" in recovered.skipped[0]
+    assert recovered.skipped == [] and recovered.gaps == {}
     assert refresh() == recovered
     batches = [json.loads(call.args[0][1].content)["turns"] for call in model.ainvoke.call_args_list]
     assert [[t["source"]["turnNumber"] for t in batch] for batch in batches] == [[1, 4], [3]]
@@ -237,12 +241,12 @@ def test_recovered_older_turn_cannot_replace_newer_decision(tmp_path, monkeypatc
         status.BatchResult(overview="已確認", changes=[_change("已完成", "確認", quote="已確認")]),
         status.BatchResult(overview="已確認", changes=[_change("進行中", "改寫")]),
     )
-    asyncio.run(status.research_status(project, repo, service.config, refresh=True))
+    asyncio.run(status.update_status(project, repo, service.config))
     snapshot = repo.load(old)
     turn = snapshot.document.turns[0]
     repo.complete_turn(snapshot, turn_id=turn.turn_id, assistant_output="好", finished_at=turn.submitted_at)
-    report = asyncio.run(status.research_status(project, repo, service.config, refresh=True))
-    history = report.items["修改方法章"]
+    asyncio.run(status.update_status(project, repo, service.config))
+    history = status.read_report(tmp_path / "paper", project["projectId"])[0].items["修改方法章"]
     assert history[0].superseded and history[-1].status == "已完成"
 
 
@@ -280,11 +284,13 @@ def test_status_request_without_selected_chat_handles_progress_and_retry(tmp_pat
         assert first["items"][0]["history"][-1]["status"] == "進行中"
         assert "positions" not in first and "private" not in str(first)
         _turn(repo, project, "2026-12-12", "順序正確", "好", later)
-        with pytest.raises(DesktopServiceError, match="quote"):
-            await service.dispatch(method, params)
-        assert await service.dispatch(method, read) == first
+        refused = await service.dispatch(method, params)
+        assert refused["items"] == first["items"]
+        assert "引文不在你的訊息裡" in refused["skipped"][0]
+        assert await service.dispatch(method, read) == refused
+        _turn(repo, project, "2026-12-13", "就這個順序正確", "好", later)
         done = await service.dispatch(method, params)
-        assert len(done["items"]) == 1
+        assert len(done["items"]) == 1 and done["skipped"] == []
         assert done["items"][0]["history"][-1]["quote"] == "順序正確"
         assert await service.dispatch(method, params) == done
         assert model.ainvoke.await_count == 4 and service.session is None
@@ -292,27 +298,83 @@ def test_status_request_without_selected_chat_handles_progress_and_retry(tmp_pat
     asyncio.run(exercise())
 
 
-def test_status_update_rejects_duplicate_and_active_turn(tmp_path, monkeypatch):
+def _hanging(monkeypatch, *, answer_first=0):
+    """A model that answers ``answer_first`` batches and then never returns."""
+    waiting = asyncio.Event()
+    model = _model(monkeypatch)
+    answered = 0
+
+    async def respond(_messages):
+        nonlocal answered
+        if answered < answer_first:
+            answered += 1
+            return status.BatchResult(overview=f"第 {answered} 批", changes=[_change("進行中", f"第 {answered} 批")])
+        waiting.set()
+        await asyncio.Event().wait()
+
+    model.ainvoke.side_effect = respond
+    return waiting
+
+
+def test_the_update_runs_beside_other_work_and_cancel_keeps_finished_batches(tmp_path, monkeypatch):
     service, project, repo = _project(tmp_path)
-    _turn(repo, project, "2026-12-12", "修改方法章", "好")
+    first = _turn(repo, project, "2026-12-11", "修改方法章", "好的，我來改")
+    _turn(repo, project, "2026-12-12", "改完了嗎", "改好了，請確認", first)
     params = {"projectId": project["projectId"], "refresh": True}
+    monkeypatch.setattr(status, "_BATCH_CHARS", 12)
 
     async def exercise():
-        service._turn_active = True
-        with pytest.raises(DesktopServiceError, match="active turn"):
+        waiting = _hanging(monkeypatch, answer_first=1)
+        update = asyncio.create_task(service.dispatch("research.status", params))
+        await waiting.wait()
+        with pytest.raises(DesktopServiceError, match="already running"):
             await service.dispatch("research.status", params)
-        service._turn_active = False
+        # Everything the author does meanwhile is admitted.
+        draft = tmp_path / "paper" / "draft.md"
+        draft.write_text("一\n")
+        context = await service.dispatch("document.open", {"path": str(draft)})
+        saved = await service.dispatch("document.save", {"documentContext": {**context, "editorRevision": 1, "sourceText": "二\n"}})
+        assert saved["status"] == "saved"
+        await service.dispatch("session.select", {"projectId": project["projectId"], "sessionId": first})
+        assert service._research_task is not None
+        assert await service.dispatch("research.cancel", {}) == {"status": "stopped"}
+        result = await update
+        assert (result["overview"], result["pendingTurns"]) == ("第 1 批", 1)
+        assert service._research_task is None
+        assert await service.dispatch("research.cancel", {}) == {"status": "stopped"}
 
-        async def during_update(_messages):
-            with pytest.raises(DesktopServiceError, match="research status update"):
-                await service.dispatch("research.status", params)
-            assert (await service.dispatch("session.list", {"projectId": project["projectId"], "refresh": True}))["total"] == 1
-            return status.BatchResult(overview="準備改寫", changes=[_change("未開始", "準備修改")])
+        # The next update reads only what the cancelled one did not.
+        model = _model(monkeypatch, status.BatchResult(overview="完成", changes=[]))
+        assert (await service.dispatch("research.status", params))["pendingTurns"] == 0
+        turns = json.loads(model.ainvoke.call_args.args[0][1].content)["turns"]
+        assert [turn["source"]["turnNumber"] for turn in turns] == [2]
 
-        model = _model(monkeypatch)
-        model.ainvoke.side_effect = during_update
-        await service.dispatch("research.status", params)
-        assert model.ainvoke.await_count == 1
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("leave", ["switch", "shutdown", "request"])
+def test_leaving_the_project_ends_the_update(tmp_path, monkeypatch, leave):
+    service, project, repo = _project(tmp_path)
+    _turn(repo, project, "2026-12-12", "問題", "回答")
+
+    async def exercise():
+        waiting = _hanging(monkeypatch)
+        update = asyncio.create_task(service.dispatch(
+            "research.status", {"projectId": project["projectId"], "refresh": True},
+        ))
+        await waiting.wait()
+        if leave == "switch":
+            await _open_test_project(service, tmp_path / "other")
+            assert service._research_task is None and (await update)["projectId"] == project["projectId"]
+        elif leave == "shutdown":
+            assert await service.dispatch("runtime.shutdown", {}) == {"status": "stopped"}
+            await update
+        else:
+            update.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await update
+        assert service._research_task is None
+        assert not (tmp_path / "paper" / "RESEARCH-STATUS.md").exists()
 
     asyncio.run(exercise())
 
@@ -332,7 +394,77 @@ def test_a_provider_that_never_answers_ends_the_update_and_frees_the_app(tmp_pat
     with pytest.raises(Exception) as failure:
         asyncio.run(service.dispatch("research.status", {"projectId": project["projectId"], "refresh": True}))
     assert (failure.value.code, failure.value.retryable) == ("PROVIDER_REQUEST_FAILED", True)
-    assert not service._research_updating
+    assert service._research_task is None
+
+
+@pytest.mark.parametrize(("change", "reason"), [
+    ({"source": 9}, "不存在的回合"),
+    ({"name": " "}, "沒有項目名稱"),
+    ({"status": "已完成"}, "缺少你的確認"),
+    ({"quote": "助理說的話"}, "不在你的訊息裡"),
+    ({"previousName": "沒有這項"}, "找不到原項目"),
+])
+def test_one_unusable_change_is_named_and_the_rest_apply(change, reason):
+    turn = status.Turn(user="改好  了\n方法章", assistant="助理說的話", source=status.Source(
+        conversationId=uuid4().hex, turnId=uuid4().hex, title="提問", turnNumber=1, date="2026-12-12T10:00:00Z",
+    ))
+    report = status.Report(projectId="one")
+    good = _change("已完成", "改好了", quote="改好 了 方法章")
+    bad = _change("進行中", "其他").model_copy(update={"name": "其他", **change})
+    [note] = status._apply(report, [turn], status.BatchResult(overview="概況", changes=[bad, good]))
+    assert reason in note
+    # Only spacing may differ, and the author's own spacing is what is kept.
+    assert [entry.quote for entry in report.items["修改方法章"]] == ["改好  了\n方法章"]
+    assert list(report.items) == ["修改方法章"]
+
+
+def test_renaming_onto_an_existing_item_merges_both_histories():
+    def turn(number, day):
+        return status.Turn(user="同一件事", assistant="好", source=status.Source(
+            conversationId=uuid4().hex, turnId=uuid4().hex, title="提問", turnNumber=number, date=f"2026-12-{day}T10:00:00Z",
+        ))
+
+    def change(name, source, **extra):
+        return _change("進行中", f"記錄 {source}", source=source).model_copy(update={"name": name, **extra})
+
+    report = status.Report(projectId="one")
+    assert status._apply(report, [turn(1, "01"), turn(2, "02"), turn(3, "03")], status.BatchResult(
+        overview="概況", changes=[change("甲", 1), change("乙", 2), change("甲", 3, previousName="乙")],
+    )) == []
+    assert [entry.note for entry in report.items["甲"]] == ["記錄 1", "記錄 2", "記錄 3"]
+    assert list(report.items) == ["甲"]
+
+
+def test_a_second_request_for_earlier_turns_uses_what_it_has(tmp_path, monkeypatch):
+    service, project, repo = _project(tmp_path)
+    _turn(repo, project, "2026-12-12", "照舊", "好")
+    again = status.BatchResult(overview="概況", changes=[], lookback=[1])
+    model = _model(monkeypatch, again, again)
+    assert asyncio.run(status.update_status(project, repo, service.config))["overview"] == "概況"
+    assert model.ainvoke.await_count == 2
+
+
+def test_a_hand_edited_file_is_shown_and_backed_up_before_refresh_rewrites_it(tmp_path, monkeypatch):
+    service, project, repo = _project(tmp_path)
+    _turn(repo, project, "2026-12-12", "改方法章", "好")
+    _model(monkeypatch, status.BatchResult(overview="概況", changes=[_change("進行中", "開始改")]))
+    asyncio.run(status.update_status(project, repo, service.config))
+    file = tmp_path / "paper" / "RESEARCH-STATUS.md"
+    assert status.read_status(project, repo)["edited"] is False
+
+    # A file from before the hash was added is recognised by its visible text alone.
+    file.write_text(file.read_text().replace('"bodyHash":"', '"unused":"'))
+    assert status.read_status(project, repo)["edited"] is False
+
+    edited = file.read_text().replace("# 研究進度", "# 我的研究進度")
+    file.write_text(edited)
+    shown = status.read_status(project, repo)
+    assert shown["edited"] is True and shown["items"][0]["name"] == "修改方法章"
+    assert file.read_text() == edited
+    assert asyncio.run(status.update_status(project, repo, service.config))["edited"] is False
+    [backup] = file.parent.glob("RESEARCH-STATUS.edited-*.md")
+    assert backup.read_text() == edited and file.read_text().startswith("# 研究進度")
+    assert backup.name in file.read_text()
 
 
 def test_panel_orders_by_status_then_latest_mention():

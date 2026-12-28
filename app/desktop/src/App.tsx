@@ -225,7 +225,9 @@ export default function App() {
   const [dirtyChoice, setDirtyChoice] = useState<"save" | "discard">("save");
   const documentBaselineRef = useRef<DocumentContextDto | null>(null);
   const openedForResearch = useRef(new Set<string>());
-  const researchRequest = useRef<string | null>(null);
+  // The update runs beside other work, so it has its own owner instead of the workspace slot.
+  const researchRequest = useRef<{ requestId: string } | null>(null);
+  const [researchUpdating, setResearchUpdating] = useState(false);
   const [researchProgress, setResearchProgress] = useState<{ completed: number; total: number } | null>(null);
   const [researchReport, setResearchReport] = useState<ResearchReport | null>(null);
   const [researchIssue, setResearchIssue] = useState<string | null>(null);
@@ -399,6 +401,7 @@ export default function App() {
     workspaceOperation.current = null;
     documentOperationRef.current = null;
     researchRequest.current = null;
+    setResearchUpdating(false);
     setResearchProgress(null);
     historyLoading.current = null;
     commitApproval(forgetApprovalRequest(dropApprovalOwner(approvalRef.current), "document"));
@@ -691,7 +694,7 @@ export default function App() {
               interruptExtensions();
             }
             if (message.messageType !== "event" || !("requestId" in message)) return;
-            if (message.requestId === researchRequest.current) {
+            if (message.requestId === researchRequest.current?.requestId) {
               const { stage, completed, total } = message.data;
               if (message.event === "stage.changed" && stage === "research" &&
                   typeof completed === "number" && typeof total === "number" && completed >= 0 && completed < total) {
@@ -891,35 +894,48 @@ export default function App() {
   const loadResearchStatus = useCallback(async (trigger: "open" | "refresh") => {
     const projectId = projectRef.current?.projectId;
     if (!projectId || bindingGenerationRef.current !== generationRef.current) return;
-    const operation = beginWorkspaceOperation("Updating research status");
-    if (!operation) return;
-    const isCurrent = () => ownsOperation(operation, workspaceOperation.current);
+    const epoch = projectEpochRef.current;
+    const generation = generationRef.current;
+    const sameProject = () => projectEpochRef.current === epoch && generationRef.current === generation;
     setResearchIssue(null);
-    setResearchProgress(null);
     try {
       if (trigger === "open") {
         // Count successful opens across backend restarts, even if the automatic update fails.
         const firstOpen = !openedForResearch.current.has(projectId);
         openedForResearch.current.add(projectId);
         const saved = await api.researchStatusTracked({ projectId, refresh: false }).result;
-        if (!isCurrent()) return;
+        if (!sameProject()) return;
         setResearchReport(saved);
-        if (!firstOpen) return;
+        if (!firstOpen || saved.pendingTurns === 0 || saved.edited) return;
       }
+      if (researchRequest.current !== null) return;
       const update = api.researchStatusTracked({ projectId, refresh: true });
-      researchRequest.current = update.requestId;
-      const report = await update.result;
-      if (isCurrent()) setResearchReport(report);
-    } catch (error) {
-      if (isCurrent()) setResearchIssue(workspaceError(error).message);
-    } finally {
-      if (isCurrent()) {
-        researchRequest.current = null;
-        setResearchProgress(null);
-        finishWorkspaceOperation(operation);
+      const run = { requestId: update.requestId };
+      researchRequest.current = run;
+      setResearchUpdating(true);
+      try {
+        const report = await update.result;
+        if (sameProject()) setResearchReport(report);
+      } finally {
+        if (researchRequest.current === run) {
+          researchRequest.current = null;
+          setResearchUpdating(false);
+          setResearchProgress(null);
+        }
       }
+    } catch (error) {
+      if (!sameProject()) return;
+      setResearchIssue(workspaceError(error).message);
+      // A failed update keeps the batches it finished.
+      const saved = await api.researchStatusTracked({ projectId, refresh: false }).result.catch(() => null);
+      if (saved !== null && sameProject()) setResearchReport(saved);
     }
-  }, [beginWorkspaceOperation, finishWorkspaceOperation, ownsOperation]);
+  }, []);
+
+  const cancelResearchUpdate = useCallback(() => {
+    // The update itself answers with what it had saved.
+    void api.researchCancel().catch((error: unknown) => setResearchIssue(workspaceError(error).message));
+  }, []);
 
   const chooseProject = useCallback(async (action: "inspect" | "open" | "initialize", browse = false) => {
     if (conversationRef.current.activeTurn !== null || approvalRef.current.pending !== null ||
@@ -2239,6 +2255,7 @@ export default function App() {
         view={sidebarViewState.view}
         collapsed={sidebarViewState.collapsed}
         inert={deleteDialog !== null}
+        research={researchUpdating ? "updating" : researchIssue !== null ? "failed" : null}
         onSelectView={handleSelectSidebarView}
       />
       {!sidebarViewState.collapsed && (
@@ -2259,8 +2276,9 @@ export default function App() {
             outlineContent={outlineViewNode}
             researchContent={<ResearchStatusView
               projectId={activeProjectId} report={researchReport} issue={researchIssue}
-              updating={workspaceBusy === "Updating research status"} progress={researchProgress}
-              disabled={!canManageConversations} onRefresh={() => void loadResearchStatus("refresh")}
+              updating={researchUpdating} progress={researchProgress}
+              disabled={!lifecycleReady} onRefresh={() => void loadResearchStatus("refresh")}
+              onCancel={cancelResearchUpdate}
             />}
           />
           <ColumnResizer

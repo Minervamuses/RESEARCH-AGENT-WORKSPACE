@@ -19,7 +19,7 @@ from agent.conversations import ConversationRepository, truncate_utf8
 from agent.cli.slash_commands import SlashCommandRegistry
 from agent.diagnostics import attach_incident, incident_reference
 from agent.desktop.project import ProjectError
-from agent.desktop.research_status import panel_data, research_status
+from agent.desktop.research_status import read_status, update_status
 from agent.desktop.protocol import DURABLE_TURN_METHODS, PROTOCOL_VERSION
 from agent.desktop.documents import DocumentError, DocumentWorkspace
 from agent.extensions.manager import ExtensionManager, ExtensionPreview
@@ -99,7 +99,7 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
         self._project: dict[str, Any] | None = None
         self._selected_project_id: str | None = None
         self._workspace_opening = False
-        self._research_updating = False
+        self._research_task: asyncio.Task[dict[str, Any]] | None = None
         self._project_operation_count = 0
         self._project_read_count = 0
         # Whether the current session's conversation has a saved prompt, so it
@@ -203,6 +203,7 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
             "session.stop": self._session_stop,
             "workspace.select": self._workspace_select,
             "research.status": self._research_status,
+            "research.cancel": self._research_cancel,
             "document.open": self._document_open,
             "document.save": self._document_save,
             "document.apply": self._document_apply,
@@ -245,7 +246,7 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
             )
         project_operation = (
             method.startswith(("document.", "bibliography."))
-            or method.startswith("session.") or method == "research.status"
+            or method.startswith("session.")
         )
         project_operation_admitted = False
         project_read = method in {"session.list", "session.transcript"}
@@ -253,10 +254,6 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
             if self._workspace_opening and method != "runtime.diagnostics":
                 raise DesktopServiceError(
                     "SESSION_NOT_READY", "Wait for the project open operation to finish.", retryable=True,
-                )
-            if self._research_updating and not project_read and method != "runtime.diagnostics":
-                raise DesktopServiceError(
-                    "SESSION_NOT_READY", "Wait for the research status update to finish.", retryable=True,
                 )
             if project_operation:
                 self._require_project()
@@ -312,20 +309,41 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
     async def _research_status(
         self, params: dict[str, Any], event_sink: EventSink | None,
     ) -> dict[str, Any]:
-        project = self._require_opened_project(params["projectId"])
-        if self._turn_or_approval_active:
-            raise DesktopServiceError("BUSY_TURN", "Wait for the active turn or approval.", retryable=True)
-        if self._session_creating or self._other_operation_active(ignore_reads=True):
-            raise DesktopServiceError("SESSION_NOT_READY", "Wait for the current operation.", retryable=True)
-        self._research_updating = params["refresh"]
-        try:
-            report = await research_status(
-                project, self._conversation_repository, self.config,
-                refresh=params["refresh"], progress=event_sink,
+        """Read the saved report, or update it as a job that no other operation waits for."""
+        project, repository = self._require_opened_project(params["projectId"]), self._conversation_repository
+        if not params["refresh"]:
+            return await asyncio.to_thread(read_status, project, repository)
+        if self._research_task is not None:
+            raise DesktopServiceError(
+                "SESSION_NOT_READY", "The research status update is already running.", retryable=True,
             )
-            return panel_data(report)
+        task = asyncio.create_task(update_status(project, repository, self.config, event_sink))
+        self._research_task = task
+        try:
+            # Waiting here must not decide who was cancelled: the job or this request.
+            await asyncio.wait({task})
+        except asyncio.CancelledError:
+            await self._cancel_research()
+            raise
         finally:
-            self._research_updating = False
+            self._research_task = None
+        if task.cancelled():
+            # Finished batches are already saved.
+            return await asyncio.to_thread(read_status, project, repository)
+        return task.result()
+
+    async def _research_cancel(
+        self, _params: dict[str, Any], _event_sink: EventSink | None,
+    ) -> dict[str, Any]:
+        await self._cancel_research()
+        return {"status": "stopped"}
+
+    async def _cancel_research(self) -> None:
+        """Stop the background update and wait until it no longer touches the project."""
+        task = self._research_task
+        if task is not None:
+            task.cancel()
+            await asyncio.wait({task})
 
     async def _runtime_diagnostics(
         self, _params: dict[str, Any], _event_sink: EventSink | None
@@ -397,6 +415,7 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
                 "BUSY_TURN", "A session turn is still active.", retryable=True
             )
         self._raise_if_knowledge_or_extension_active()
+        await self._cancel_research()
         self.lifecycle = "shutting_down"
         try:
             await self._shutdown_session()

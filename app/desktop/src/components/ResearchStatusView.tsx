@@ -25,7 +25,7 @@ function Item({ item }: { item: StatusItem }) {
   </details>;
 }
 
-export function ResearchStatusView({ report, projectId, updating, progress, issue, disabled, onRefresh }: {
+export function ResearchStatusView({ report, projectId, updating, progress, issue, disabled, onRefresh, onCancel }: {
   report: ResearchReport | null;
   projectId: string | null;
   updating: boolean;
@@ -33,6 +33,7 @@ export function ResearchStatusView({ report, projectId, updating, progress, issu
   issue: string | null;
   disabled: boolean;
   onRefresh: () => void;
+  onCancel: () => void;
 }) {
   const current = report?.projectId === projectId ? report : null;
   const items = current?.items ?? [];
@@ -43,26 +44,31 @@ export function ResearchStatusView({ report, projectId, updating, progress, issu
       <div role="status">
         {updating ? <>
           <progress aria-label="Research status update" value={progress?.total === 1 ? undefined : progress?.completed} max={progress?.total} />
-          <small>{progress ? `第 ${progress.completed + 1} / ${progress.total} 批` : "讀取中…"}</small>
-        </> : current?.updatedAt ? <small>上次更新<br />
+          <small>{progress ? `Batch ${progress.completed + 1} of ${progress.total}` : "Reading…"}</small>
+        </> : current?.updatedAt ? <small>Last updated<br />
           <time dateTime={current.updatedAt}>{new Date(current.updatedAt).toLocaleString(undefined, {
             month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit",
           })}</time>
-        </small> : <small>尚未更新</small>}
+        </small> : <small>Never updated</small>}
       </div>
-      <button type="button" disabled={disabled || updating || !projectId} onClick={onRefresh}>Refresh</button>
+      {updating
+        ? <button type="button" onClick={onCancel}>Cancel</button>
+        : <button type="button" disabled={disabled || !projectId} onClick={onRefresh}>Refresh</button>}
     </div>
     <div className="research-list">
-      {issue && <p role="alert">{issue} 請按 Refresh 重試。</p>}
+      {issue && <p role="alert">{issue} Press Refresh to try again.</p>}
+      {!updating && current !== null && current.pendingTurns > 0 &&
+        <p className="research-pending">{current.pendingTurns} saved {current.pendingTurns === 1 ? "turn is" : "turns are"} not included yet.</p>}
+      {current?.edited && <p>RESEARCH-STATUS.md was edited by hand. Refresh saves a copy of it, then rewrites the file.</p>}
       {projectId === null && <p>Open a project to see its research status.</p>}
       {current?.overview && <p>{current.overview}</p>}
       {current?.skipped.map((note) => <p key={note}>{note}</p>)}
-      {projectId && !items.length && !issue && <p>{updating ? "正在整理研究進度…" : "尚無研究事項。"}</p>}
+      {projectId && !items.length && !issue && <p>{updating ? "Reading your conversations…" : "No research items yet."}</p>}
       {items.filter((item) => item.history.at(-1)?.status !== "已放棄").map((item) => (
         <Item key={item.name} item={item} />
       ))}
       {dropped.length > 0 && <details className="research-history">
-        <summary>已放棄的事項</summary>
+        <summary>Dropped items</summary>
         {dropped.map((item) => <Item key={item.name} item={item} />)}
       </details>}
     </div>

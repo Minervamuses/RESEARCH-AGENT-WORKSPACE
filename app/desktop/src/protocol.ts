@@ -468,6 +468,10 @@ export interface ResearchReport {
   overview: string;
   updatedAt: string | null;
   skipped: string[];
+  /** Completed turns the report does not cover yet. */
+  pendingTurns: number;
+  /** The visible part of the file was changed by hand; only Refresh replaces it. */
+  edited: boolean;
   items: StatusItem[];
 }
 
@@ -518,6 +522,7 @@ export interface MethodResults {
   "runtime.shutdown": RuntimeShutdownDto;
   "workspace.select": ProjectWorkspaceDto;
   "research.status": ResearchReport;
+  "research.cancel": { status: "stopped" };
   "document.open": DocumentOpenDto;
   "document.save": DocumentResultDto;
   "document.apply": DocumentResultDto;
@@ -560,6 +565,7 @@ export interface MethodParams {
     expectedFingerprint?: string | null;
   };
   "research.status": { projectId: string; refresh: boolean };
+  "research.cancel": Record<string, never>;
   "document.open": { path: string };
   "document.save": { documentContext: DocumentContextDto };
   /** Repeating an operationId with the same values never writes the document twice. */

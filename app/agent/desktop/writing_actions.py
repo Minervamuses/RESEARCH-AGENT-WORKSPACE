@@ -207,19 +207,23 @@ def writing_action_options(action: dict[str, Any], *, compares: bool) -> dict[st
     return {"read_only": True, "turn_tools": tools, "instructions": text}
 
 
+def find_passage(quote: str, source: str) -> re.Match[str] | None:
+    """Where ``quote`` occurs in ``source``; only spacing and line breaks may differ."""
+    words = quote.split()
+    return re.search(r"\s+".join(map(re.escape, words)), source) if words else None
+
+
 def _findings(items: list[AnalysisItem], name: str, source: str) -> list[dict[str, Any]]:
     """Each finding with the line its quoted passage starts on; the passage must be in the text."""
     found = []
     for item in items:
         (text,) = _requirement_lines([item.text], name) or [""]
-        words = item.evidence.split()
-        if not text or not words:
+        if not text or not item.evidence.strip():
             raise ValueError(f"Every item in {name} needs a finding and a quoted passage.")
-        # Only spacing and line breaks may differ from the document.
-        match = re.search(r"\s+".join(map(re.escape, words)), source)
+        match = find_passage(item.evidence, source)
         if match is None:
             raise ValueError(
-                f"The evidence of an item in {name} is not in the document: {' '.join(words)[:80]!r}. Copy a passage "
+                f"The evidence of an item in {name} is not in the document: {' '.join(item.evidence.split())[:80]!r}. Copy a passage "
                 "verbatim from sourceText, or leave the item out.",
             )
         if len(match[0].encode("utf-8")) > MAX_EVIDENCE_BYTES:

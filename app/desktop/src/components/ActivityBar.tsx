@@ -4,13 +4,16 @@ export interface ActivityBarProps {
   view: SidebarView;
   collapsed: boolean;
   inert?: boolean;
+  /** Shown on the icon, because the update runs while other views are open. */
+  research?: "updating" | "failed" | null;
   onSelectView: (view: SidebarView) => void;
 }
 
 /** VS Code-style vertical icon rail to switch sidebar views and collapse/expand the sidebar. */
-export function ActivityBar({ view, collapsed, inert = false, onSelectView }: ActivityBarProps) {
+export function ActivityBar({ view, collapsed, inert = false, research = null, onSelectView }: ActivityBarProps) {
   const conversationsOpen = view === "conversations" && !collapsed;
   const researchOpen = view === "research" && !collapsed;
+  const researchLabel = `Research Status${research === "updating" ? " (updating)" : research === "failed" ? " (update failed)" : ""}`;
   const outlineOpen = view === "outline" && !collapsed;
 
   return (
@@ -56,8 +59,9 @@ export function ActivityBar({ view, collapsed, inert = false, onSelectView }: Ac
       <button
         type="button"
         className={`activity-bar-button${researchOpen ? " is-active" : view === "research" ? " is-selected-collapsed" : ""}`}
-        aria-label="Research Status"
-        title={researchOpen ? "Research Status (click to hide sidebar)" : "Research Status"}
+        aria-label={researchLabel}
+        title={researchOpen ? `${researchLabel} (click to hide sidebar)` : researchLabel}
+        data-research={research ?? undefined}
         aria-pressed={researchOpen}
         aria-expanded={researchOpen}
         onClick={() => onSelectView("research")}
