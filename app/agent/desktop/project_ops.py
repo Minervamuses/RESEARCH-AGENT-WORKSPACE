@@ -32,10 +32,23 @@ class _ProjectOps:
             )
         return opened
 
+    # What the author sees around the conversation. The base prompt says who may start these.
+    _APP_NOTE = (
+        "\n\n## The desktop app\n"
+        "Use this to answer questions about the app, not to steer the author.\n"
+        "- Buttons at the message box: Propose requirements, Try a passage and Draft new document. "
+        "Analyze document is in the Writing panel, which also holds the requirements saved for the open document.\n"
+        "- A suggestion card may appear under a reply: one requirement you offered with "
+        "suggest_writing_requirement, in a turn with an open document that no button started. "
+        "It is saved only if the author clicks it. It is not a skill.\n"
+        "- Panels: Conversations, Outline, Research Status (a report on the project's progress, "
+        "updated from finished turns) and the project's citations."
+    )
+
     @staticmethod
     def _project_system_prompt(project: Mapping[str, Any]) -> str:
         return (
-            SYSTEM_PROMPT
+            SYSTEM_PROMPT + _ProjectOps._APP_NOTE
             + "\n\n## Open desktop research project\n"
             + f"Canonical project root: {project['rootPath']}\n"
             + "Resolve project-relative file requests against this root; use absolute paths for tools.\n"

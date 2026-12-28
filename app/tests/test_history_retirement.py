@@ -56,22 +56,14 @@ def test_session_guidance_and_status_expose_the_canonical_archive_root(
     assert len(archive_hints) == 1
     hint = archive_hints[0]
     assert len(hint.encode("utf-8")) <= 8_192
-    assert "approval-gated" in hint
-    assert "fixed-string" in hint
-    assert "json.dumps" in hint
-    assert "POSIX-shell-quote" in hint
-    assert "exactly one literal argument" in hint
-    assert "keep `--` before it" in hint
-    assert "Never interpolate either operand unquoted" in hint
-    assert (
-        "grep -lF -- <shell-quoted-escaped-phrase> "
-        "<shell-quoted-root>/*.json | head -n 21"
-    ) in hint
-    assert "read_file" in hint
-    assert "current pending match" in hint
-    assert "offset_bytes=0" in hint
-    assert "at most 20 matched JSON files" in hint
-    assert "must not fall back to rag_search or embeddings" in hint
+    assert len(hint) < 1_100
+    assert "grep -lF -- <phrase> <root>/*.json | head -n 21" in hint
+    assert "json.dumps" in hint and "shell-quote" in hint and "one literal argument" in hint
+    assert "read_file" in hint and "offset_bytes=0" in hint and "at most 20 matches" in hint
+    assert "only an earlier completed turn" in hint
+    assert "rag_search does not search conversations" in hint
+    # Whether bash asks first depends on the Permission mode, so the hint does not say.
+    assert "approval" not in hint
 
 
 def test_extended_archive_hint_does_not_claim_bash_is_available(

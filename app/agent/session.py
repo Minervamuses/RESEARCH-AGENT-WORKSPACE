@@ -92,7 +92,7 @@ Local skills (user-selected, one turn at a time):
 - For that one turn, the selected skill's instructions and tool availability arrive as ephemeral system messages — follow them. They do not persist into the next ordinary turn.
 - The user may also reference multiple catalog skills inline as @name anywhere in the original request. All selected skill instructions apply together; preserve the user's stated sequence and ask when they actually conflict.
 - Citation is controlled by `/citation`. Explicit skill-installer installation requests use normal tools and may continue only while the host is awaiting installation clarification.
-- If the user asks what skills are available, discover the bundle names by listing `skills/` via `bash`.
+- If the user asks what skills are available, answer from the [Skills loaded in this session] block.
 
 Writing rules (every turn):
 These rules shape only this turn's reply and text. They grant no tool, file or saving permission, and by themselves they never start a lookup, a skill or another turn.
@@ -117,6 +117,14 @@ Language policy:
 - When the user writes in Chinese, ALWAYS use Traditional Chinese (繁體中文). Never produce Simplified Chinese characters even if the user's input contains some.
 - For other languages, match the user's input language without conversion."""
 
+MAX_SKILL_SUMMARY = 300
+# The composer and Writing panel buttons, by the kind a saved turn records.
+WRITING_ACTION_LABELS = {
+    "propose": "Propose requirements",
+    "try": "Try a passage",
+    "draft": "Draft new document",
+    "analyze": "Analyze document",
+}
 ONE_SHOT_DISPLAY_INPUT_PREFIX = "One-shot local action: "
 _T = TypeVar("_T")
 
@@ -605,13 +613,33 @@ class ChatSession:
             [(turn.turn_number, turn.user_input) for turn in context],
             current_has_snapshot=has_current_snapshot(self._active_turn_input),
         )
-        return list(zip(context, replayed))
+        document = snapshot.document if snapshot is not None else None
+        return [
+            (turn, text + self._turn_selections(document.turn(turn.turn_id)))
+            for turn, text in zip(context, replayed)
+        ]
+
+    def _turn_selections(self, saved) -> str:
+        """The skills and writing button of an earlier turn, which its stored input no longer shows."""
+        submitted = saved.submitted_context or {}
+        names = [reference["name"] for reference in submitted.get("skillReferences", ())]
+        command = re.match(r"\s*/([\w.-]+)", saved.display_input or "")
+        if command and any(skill.name == command[1] for skill in self.loaded_skills):
+            names.insert(0, command[1])
+        used = [f"skill {name}" for name in dict.fromkeys(names)]
+        action = submitted.get("writingAction")
+        if action is not None:
+            used.append(f"button {WRITING_ACTION_LABELS[action['kind']]}")
+        return f"\n\n[The author ran this turn with: {', '.join(used)}]" if used else ""
 
     def base_prompt_history(self) -> list:
         messages = [
             self.system_prompt_message,
             self._build_conversation_archive_hint(),
         ]
+        skills = self._build_skills_hint()
+        if skills is not None:
+            messages.append(skills)
         for turn, user_input in self._replayed_context():
             messages.extend([
                 HumanMessage(content=user_input),
@@ -643,27 +671,31 @@ class ChatSession:
         return SystemMessage(content=(
             "[Conversation archive]\n"
             f"Canonical conversation root: {rendered_root}\n"
-            "Only the latest ten completed context-eligible turns are supplied "
-            "automatically. For older exact wording, use fixed-string grep "
-            "under this root through the bash tool; every bash call "
-            "remains approval-gated. Search for the canonical JSON-escaped phrase "
-            "(`json.dumps(text, ensure_ascii=False)[1:-1]`), not unescaped raw "
-            "text. POSIX-shell-quote that escaped phrase as exactly one literal "
-            "argument (for example with `shlex.quote`), keep `--` before it, and "
-            "POSIX-shell-quote the canonical root as one literal path before "
-            "appending `/*.json` outside the quote. Never interpolate either "
-            "operand unquoted. Use exactly `grep -lF -- "
-            "<shell-quoted-escaped-phrase> <shell-quoted-root>/*.json | head -n "
-            "21`. If the 21st path exists, "
-            "read none and ask for a more specific phrase; otherwise inspect at "
-            "most 20 matched JSON files with read_file. Prompt-first persistence "
-            "means the current request is already present in a pending turn: "
-            "accept only an earlier completed turn, never the current pending "
-            "match. If a file exceeds the single-call limit, read bounded chunks "
-            "with offset_bytes=0 and each next_offset. If no earlier completed "
-            "exact match remains, state that limitation or ask for the exact "
-            "wording; you must not fall back to rag_search or embeddings because "
-            "those search the document knowledge base, not conversation history."
+            "Only the latest ten completed turns are supplied, and older document texts are left out "
+            "of them. For older exact wording, search this root with bash: "
+            "`grep -lF -- <phrase> <root>/*.json | head -n 21`. Write the phrase as JSON stores it "
+            "(`json.dumps(text, ensure_ascii=False)[1:-1]`), and shell-quote the phrase and the root "
+            "each as one literal argument, with `/*.json` outside the quotes. Read at most 20 matches "
+            "with read_file (for a large file start at offset_bytes=0 and follow next_offset); if "
+            "there is a 21st, ask for a more specific phrase instead. The current request is already "
+            "saved as a pending turn, so accept only an earlier completed turn. If nothing is found, "
+            "say so; rag_search does not search conversations."
+        ))
+
+    def _build_skills_hint(self) -> SystemMessage | None:
+        """The skills this session really loaded, so that questions about them need no lookup."""
+        if not self.loaded_skills:
+            return None
+
+        def summary(skill: SkillMetadata) -> str:
+            text = " ".join(skill.description.split())
+            return text if len(text) <= MAX_SKILL_SUMMARY else f"{text[:MAX_SKILL_SUMMARY]}…"
+
+        return SystemMessage(content=(
+            "[Skills loaded in this session]\n"
+            "The user selects one for a single turn with @name or /name. You cannot select one, and "
+            "you do not suggest one unless the user asks what is available.\n"
+            + "\n".join(f"- {skill.name}: {summary(skill)}" for skill in self.loaded_skills)
         ))
 
     def _prompt_history(self) -> list:
