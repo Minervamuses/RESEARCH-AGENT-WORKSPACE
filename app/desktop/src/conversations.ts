@@ -641,7 +641,7 @@ export function conversationReducer(
       ...state,
       submittedContext: action.submittedContext === undefined ? state.submittedContext : structuredClone(action.submittedContext),
       submittedTurn: { projectId: action.projectId, sessionId: action.sessionId, turnId: action.turnId,
-        text: action.text ?? composeTurnText(state.draft, state.annotations),
+        text: action.text ?? state.draft,
         accepted: state.submittedTurn?.turnId === action.turnId && state.submittedTurn.accepted },
       activeTurn: {
         backendGeneration: action.generation,
@@ -724,7 +724,6 @@ export function conversationReducer(
       !sameSelection(state.selected, action) ||
       !isCanonicalTurnId(action.turnId) ||
       typeof action.userText !== "string" ||
-      action.userText.length === 0 ||
       (action.state !== "failed" && action.state !== "interrupted") ||
       typeof action.message !== "string" ||
       typeof action.retryable !== "boolean"
@@ -777,28 +776,20 @@ export function turnSubmissionText(state: ConversationState): string {
   if (state.submittedTurn !== null && sameSelection(state.selected, state.submittedTurn) &&
       ((state.failure !== null && !state.failure.cancelled && state.failure.turnId === state.submittedTurn.turnId) ||
        (state.failure === null && !state.submittedTurn.accepted))) return state.submittedTurn.text;
-  return composeTurnText(state.draft, state.annotations);
+  return state.draft.trim().length === 0 ? "" : state.draft;
 }
 
-// Only the main request can select Citation; comments and quoted sources stay data.
-const CITATION_COMMAND = /^\/citation(?=\s|$)/i;
-const CITATION_OFF_ARGUMENT = /^(?:off|none|deactivate)$/i;
+/** The draft references as sent: each carries what the author wrote about that passage. */
+export function commentedReferences(state: Pick<ConversationState, "draftReferences" | "annotations">): Reference[] {
+  return state.draftReferences.map((reference) => {
+    const comment = state.annotations.find((item) => item.referenceId === reference.referenceId)?.comment.trim();
+    return structuredClone(comment ? { ...reference, comment } : reference);
+  });
+}
 
-export function composeTurnText(draft: string, annotations: readonly DraftAnnotation[]): string {
-  const requests = annotations.filter((item) => item.comment.trim().length > 0)
-    .map((item) => `Reference ${item.referenceId}:\n${item.comment.trim()}`);
-  if (requests.length === 0) return draft;
-  const body = `Requests for frozen references:\n\n${requests.join("\n\n")}`;
-  const request = draft.trimStart();
-  const command = CITATION_COMMAND.exec(request);
-  if (command !== null) {
-    // Keep the explicit command first so the backend's existing /citation handler sees it.
-    const prompt = request.slice(command[0].length).trim();
-    if (!CITATION_OFF_ARGUMENT.test(prompt)) {
-      return `${command[0]} ${prompt.length > 0 ? `Main request:\n${prompt}\n\n` : ""}${body}`;
-    }
-  }
-  return `${draft.trim().length > 0 ? `Main request:\n${draft}\n\n` : ""}${body}`;
+/** Whether there is anything to send; a passage comment alone is enough. */
+export function hasDraftRequest(state: Pick<ConversationState, "draft" | "annotations">): boolean {
+  return state.draft.trim().length > 0 || state.annotations.some((item) => item.comment.trim().length > 0);
 }
 
 export function latestRetryableTranscriptTurn(
@@ -833,6 +824,6 @@ export function conversationInteractionState(
   const turnActive = state.activeTurn !== null || state.stopRequest !== null;
   return {
     turnActive,
-    sendDisabled: turnActive || state.selected === null || composeTurnText(state.draft, state.annotations).trim().length === 0,
+    sendDisabled: turnActive || state.selected === null || !hasDraftRequest(state),
   };
 }

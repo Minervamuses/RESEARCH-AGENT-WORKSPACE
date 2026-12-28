@@ -137,6 +137,15 @@ _MATERIAL_REFERENCE_INSTRUCTIONS = (
 )
 
 
+def _with_passage_comments(request: str, references: list[dict[str, Any]]) -> str:
+    """Put the comments next to the message: they are requests, the quoted passages are data."""
+    comments = [f"Reference {item['referenceId']}:\n{item['comment']}" for item in references if "comment" in item]
+    if not comments:
+        return request
+    main = f"Main request:\n{request}\n\n" if request.strip() else ""
+    return f"{main}Requests for frozen references:\n\n" + "\n\n".join(comments)
+
+
 def _model_reference_projection(
     references: list[dict[str, Any]], editor_context: dict[str, Any] | None,
 ) -> list[dict[str, Any]]:
@@ -153,6 +162,7 @@ def _model_reference_projection(
         shown[identity(editor_context)] = "current editor document snapshot"
     projected = []
     for reference in references:
+        reference = {key: value for key, value in reference.items() if key != "comment"}
         document = reference.get("document") if reference.get("kind") == "document" else None
         if not isinstance(document, dict) or not isinstance(document.get("snapshot"), dict):
             projected.append(reference)

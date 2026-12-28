@@ -28,6 +28,7 @@ from agent.conversations.models import (
     FailureInfo,
     InvalidTransitionError,
     ToolActivitySummary,
+    author_words,
     truncate_utf8,
     validate_conversation_id,
     validate_document,
@@ -735,7 +736,7 @@ class ConversationRepository:
             for turn in snapshot.document.turns:
                 if turn.kind != "conversational" or not turn.semantic_input.strip():
                     continue
-                collapsed = " ".join(turn.display_input.split())
+                collapsed = " ".join(author_words(turn).split())
                 if collapsed:
                     title = truncate_utf8(collapsed, MAX_TITLE_BYTES)
                     break

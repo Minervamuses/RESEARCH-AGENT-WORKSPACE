@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from langchain_core.messages import AIMessage, ToolMessage
 from agent.conversations import MAX_INPUT_BYTES, ConversationError, truncate_utf8
+from agent.conversations.models import passage_comments
 from agent.cli.slash_commands import (
     SlashCommandContext,
     SlashCommandError,
@@ -38,6 +39,7 @@ from agent.desktop.turn_context import (
     _READ_ONLY_SNAPSHOT_INSTRUCTIONS,
     _WRITING_SPEC_INSTRUCTIONS,
     _model_reference_projection,
+    _with_passage_comments,
 )
 from agent.desktop.writing_suggestion import SUGGEST_REQUIREMENT_TOOL
 from agent.desktop.writing_actions import (
@@ -285,10 +287,14 @@ class _TurnOps:
                 owner.references = copy.deepcopy(submitted_context["references"])
             context_options = {"submitted_context": submitted_context} if submitted_context is not None else {}
             original_text = params["text"]
+            comments = passage_comments(submitted_context)
+            request_text = "\n\n".join((original_text, *comments))
             action = self._checked_writing_action(submitted_context, original_text)
             owner.writing_action = action["kind"] if action is not None else None
             try:
                 references = resolve_skill_references(original_text, session.loaded_skills, params.get("skillReferences"))
+                for comment in comments:
+                    references += resolve_skill_references(comment, session.loaded_skills)
                 for name in dict.fromkeys(reference["name"] for reference in references):
                     try:
                         session.skill_runtime_for(name)
@@ -296,7 +302,7 @@ class _TurnOps:
                         raise ValueError(f"Cannot load selected skill {name}: {exc}") from exc
             except ValueError as exc:
                 raise DesktopServiceError("PROTOCOL_INVALID", str(exc)) from exc
-            turn_text = original_text
+            turn_text = _with_passage_comments(original_text, owner.references)
             turn_skill_name: str | None = None
             try:
                 parsed = parse_slash_command(original_text)
@@ -314,6 +320,16 @@ class _TurnOps:
                         "PROTOCOL_INVALID",
                         f"Unknown slash command: /{truncate_utf8(parsed.name, 256)}",
                     )
+                prompt_typed = bool(parsed.args)
+                if comments:
+                    if command.skill_name is None and command.name != "citation":
+                        raise DesktopServiceError(
+                            "PROTOCOL_INVALID",
+                            f"/{command.name} cannot use passage comments. Remove the comments, or send them as a message.",
+                        )
+                    if not parsed.args:
+                        # The comments alone are the prompt.
+                        parsed = parse_slash_command(f"/{parsed.name} " + _with_passage_comments("", owner.references))
                 completed_citation = False
                 if command.name == "citation":
                     snapshot = await run_local_work(
@@ -364,6 +380,8 @@ class _TurnOps:
                             "That Skill command returned an unsupported result.",
                         )
                     turn_text = result.followup_input
+                    if prompt_typed:
+                        turn_text = _with_passage_comments(turn_text, owner.references)
                     turn_skill_name = result.skill_name
                 else:
                     async def execute_local_command() -> object:
@@ -481,10 +499,10 @@ class _TurnOps:
                 )
             if "documentContext" in params:
                 document_context = self._documents.resolve_range(
-                    params["documentContext"], original_text, require_available=submitted_context is None,
+                    params["documentContext"], request_text, require_available=submitted_context is None,
                 )
                 owner.document_context = document_context
-                owner.author_range = names_author_range(params["documentContext"], original_text)
+                owner.author_range = names_author_range(params["documentContext"], request_text)
                 owner.editor_path = document_context["path"]
                 shown_context, instructions = document_context, _EDITABLE_SNAPSHOT_INSTRUCTIONS
                 if action is not None:

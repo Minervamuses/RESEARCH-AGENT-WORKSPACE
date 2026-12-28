@@ -24,7 +24,6 @@ def test_grill_skill_is_in_the_catalog_and_parses_as_an_inline_reference(tmp_pat
 
 
 import asyncio
-import json
 import uuid
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
@@ -191,10 +190,11 @@ def test_grill_with_another_skill_and_frozen_references_stays_read_only(tmp_path
         project = service._project
         submitted = {
             "projectId": project["projectId"], "rootPath": project["rootPath"],
-            "permissionMode": "ask", "requestedThinkingMode": "normal", "skillReferences": references,
+            "permissionMode": "ask", "requestedThinkingMode": "normal", "skillReferences": [],
             "projectRules": {"text": project["rulesText"], "fingerprint": project["rulesFingerprint"]},
             "documentContext": context,
             "references": [{"referenceId": "passage", "kind": "document", "text": PASSAGE,
+                            "comment": "@grill 這段推論成立嗎？",
                             "document": {"snapshot": context, "startLine": 3, "endLine": 3}}],
         }
         model.try_edit = True
@@ -217,32 +217,20 @@ def test_grill_with_another_skill_and_frozen_references_stays_read_only(tmp_path
 
 
 def test_grill_typed_in_a_passage_comment_activates_for_the_whole_turn(tmp_path, monkeypatch):
-    """Observed behavior (K5-S3): the desktop composes comments into the turn text.
-
-    ``composeTurnText`` (desktop/src/conversations.ts) sends
-    "Main request:…\\n\\nRequests for frozen references:\\n\\nReference <id>:\\n<comment>"
-    as ``text`` and computes ``skillReferences`` over that whole text. The
-    backend re-parses every catalog mention in ``text``, so an ``@grill`` in a
-    comment selects the skill for the entire turn: every reference and the
-    main request become read-only. This test pins that behavior.
-    """
+    """``@grill`` in one comment makes every reference and the message read-only for that turn."""
     async def run():
         service, model, path, context = await _grill_setup(tmp_path, monkeypatch)
         session = service.session
         original = path.read_bytes()
-        text = (
-            "Main request:\n請看這兩段\n\nRequests for frozen references:\n\n"
-            "Reference passage:\n@grill 這段推論成立嗎？"
-        )
-        references = resolve_skill_references(text, session.loaded_skills)
-        assert [reference["name"] for reference in references] == ["grill"]
+        text = "請看這兩段"
         project = service._project
         submitted = {
             "projectId": project["projectId"], "rootPath": project["rootPath"],
-            "permissionMode": "ask", "requestedThinkingMode": "normal", "skillReferences": references,
+            "permissionMode": "ask", "requestedThinkingMode": "normal", "skillReferences": [],
             "projectRules": {"text": project["rulesText"], "fingerprint": project["rulesFingerprint"]},
             "documentContext": context,
             "references": [{"referenceId": "passage", "kind": "document", "text": PASSAGE,
+                            "comment": "@grill 這段推論成立嗎？",
                             "document": {"snapshot": context, "startLine": 3, "endLine": 3}}],
         }
         model.try_edit = True

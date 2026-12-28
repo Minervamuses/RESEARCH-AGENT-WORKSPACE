@@ -46,6 +46,7 @@
 
 /* Frozen context stays separate from selectable message text. */
 .reference-cards { display: grid; gap: 0.45rem; min-width: 0; margin: 0.5rem 0; max-height: 18rem; overflow: auto; }
+.reference-comment { margin: 0 0 0.3rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .reference-card { min-width: 0; padding: 0.55rem 0.7rem; border: 1px solid #ccd9d3; border-radius: 0.55rem; background: #f4f8f5; }
 .reference-card summary { cursor: pointer; display: grid; gap: 0.2rem; overflow-wrap: anywhere; }
 .reference-card summary strong { font-size: 0.76rem; }

@@ -260,6 +260,11 @@ def _validate_skill_references(params: dict[str, Any]) -> None:
             _invalid("params.skillReferences must end at a Skill token boundary")
 
 
+def _validate_turn_text(text: str, context: dict[str, Any] | None) -> None:
+    if not text.strip() and not any("comment" in item for item in (context or {}).get("references", ())):
+        _invalid("a turn needs a message or a comment on a passage")
+
+
 def _validate_submission_size(text: str, context: dict[str, Any]) -> None:
     payload = json.dumps({"text": text, "submittedContext": context}, ensure_ascii=False, separators=(",", ":"))
     if len(payload.encode("utf-8")) > 1_048_576:
@@ -377,6 +382,7 @@ def validate_result_data(method: str, data: dict[str, Any]) -> None:
     if method == "session.transcript":
         for item in data["items"]:
             context = item.get("submittedContext")
+            _validate_turn_text(item["userText"], context)
             if context is not None:
                 if context["projectId"] != data["projectId"]:
                     _invalid("transcript submittedContext belongs to another project")
@@ -455,6 +461,7 @@ def validate_message(value: Any) -> dict[str, Any]:
         _validate_object_schema(params, METHODS[method]["params"], "params")
         _validate_document_params(method, params)
         if method == "session.turn":
+            _validate_turn_text(params["text"], params.get("submittedContext"))
             _validate_skill_references(params)
             if "submittedContext" in params:
                 context = params["submittedContext"]

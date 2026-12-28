@@ -183,7 +183,7 @@ test("session summaries and transcripts expose canonical lifecycle state", async
   });
   assert.deepEqual(turn?.timestamp, { type: "utcTimestamp", required: true });
   assert.deepEqual(turn?.assistantText, { type: "nullableString", required: true });
-  assert.deepEqual(turn?.userText, { type: "string", required: true });
+  assert.deepEqual(turn?.userText, { type: "string", required: true, allowEmpty: true });
   assert.deepEqual(turn?.failureCode, {
     type: "nullableString",
     required: true,

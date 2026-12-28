@@ -352,6 +352,8 @@ export type Reference =
       referenceId: string;
       kind: "document";
       text: string;
+      /** What the author asks about this passage. */
+      comment?: string;
       document: {
         snapshot: DocumentContextDto & { rangeStartUtf16: number; rangeEndUtf16: number };
         startLine: number;
@@ -362,6 +364,7 @@ export type Reference =
       referenceId: string;
       kind: "chat";
       text: string;
+      comment?: string;
       chat: {
         projectId: string;
         sessionId: string;
@@ -1030,6 +1033,12 @@ export function validateSubmittedContext(value: unknown): asserts value is Submi
   }
 }
 
+function validateTurnText(text: string, submittedContext: SubmittedContext | null | undefined): void {
+  if (text.trim() === "" && !submittedContext?.references.some((reference) => reference.comment !== undefined)) {
+    invalid("a turn needs a message or a comment on a passage");
+  }
+}
+
 function validateSubmissionSize(text: string, submittedContext: SubmittedContext): void {
   if (encoder.encode(JSON.stringify({ text, submittedContext })).byteLength > 1_048_576) {
     invalid("text and submittedContext exceed the 1 MiB input limit");
@@ -1039,6 +1048,7 @@ function validateSubmissionSize(text: string, submittedContext: SubmittedContext
 function validateParams(method: ProtocolMethod, params: JsonObject): void {
   validateObjectSchema(params, METHOD_PARAMS.get(method) ?? {}, "params");
   if (method === "session.turn") {
+    validateTurnText(params.text as string, params.submittedContext as SubmittedContext | undefined);
     validateSkillReferences(params);
     if (params.submittedContext !== undefined) {
       const context = params.submittedContext as SubmittedContext;

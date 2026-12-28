@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from agent.config import AgentConfig
 from agent.conversations import ConversationError, ConversationRepository
+from agent.conversations.models import author_words
 from agent.desktop.errors import DesktopServiceError, EventSink
 from agent.desktop.project import ProjectConflictError, ProjectError, project_conversations
 from agent.desktop.protocol import ProtocolError, encode_success_result
@@ -40,8 +41,16 @@ class Source(BaseModel):
 
 class Turn(BaseModel):
     source: Source
+    # The author's own words, and the only text a quote may come from.
     user: str
     assistant: str
+    # The start of each passage the author commented on, so "change this" means something.
+    passages: list[str] = []
+
+
+def _passages(turn) -> list[str]:
+    references = (turn.submitted_context or {}).get("references", ())
+    return [" ".join(item["text"][:_PASSAGE_CHARS].split()) for item in references]
 
 
 def _load_turns(repository: ConversationRepository, project_id: str, conversation_id: str):
@@ -89,13 +98,16 @@ def new_turns(
                 conversationId=key, title=title, turnNumber=turn.turn_number,
                 turnId=turn.turn_id, date=turn.submitted_at,
             )
-            pending.append(Turn(source=source, user=turn.display_input, assistant=turn.assistant_output))
+            pending.append(Turn(
+                source=source, user=author_words(turn), assistant=turn.assistant_output, passages=_passages(turn),
+            ))
     pending.sort(key=lambda turn: datetime.fromisoformat(turn.source.date))
     return pending, through, remaining, skipped
 
 
 Status = Literal["進行中", "受阻", "未開始", "已完成", "已定案", "已放棄"]
 _BATCH_CHARS = 48_000
+_PASSAGE_CHARS = 300
 STATUS_FILENAME = "RESEARCH-STATUS.md"
 _PROMPT_PATH = Path(__file__).with_name("research_status_prompt.md")
 
@@ -145,7 +157,7 @@ def _batches(turns: list[Turn]):
     batch = []
     size = 0
     for turn in turns:
-        length = len(turn.user) + len(turn.assistant)
+        length = len(turn.user) + len(turn.assistant) + sum(map(len, turn.passages))
         if batch and (size + length > _BATCH_CHARS or len(batch) >= 80):
             yield batch
             batch, size = [], 0
@@ -156,6 +168,7 @@ def _batches(turns: list[Turn]):
                 yield [Turn(
                     source=turn.source, user=turn.user[start:end],
                     assistant=turn.assistant[max(0, start - split):max(0, end - split)],
+                    passages=[] if start else turn.passages,
                 )]
         else:
             batch.append(turn)
@@ -179,12 +192,13 @@ def _earlier(repository, project_id, batch, indices):
         for turn in reversed(turns[:source.turnNumber - 1]):
             if turn.kind != "conversational" or turn.state != "completed":
                 continue
-            remaining -= len(turn.display_input) + len(turn.assistant_output)
+            words = author_words(turn)
+            remaining -= len(words) + len(turn.assistant_output)
             if remaining < 0:
                 break
             earlier.append(dict(
                 forIndex=index, turnNumber=turn.turn_number, date=turn.submitted_at,
-                user=turn.display_input, assistant=turn.assistant_output,
+                user=words, assistant=turn.assistant_output, passages=_passages(turn),
             ))
     return earlier[::-1]
 

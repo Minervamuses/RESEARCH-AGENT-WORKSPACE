@@ -21,17 +21,20 @@ export function MessageCard({ kind, label, children }: { kind: MessageKind; labe
 export function ReferenceCards({ references, onRemove }: { references: readonly Reference[]; onRemove?: (id: string) => void }) {
   if (references.length === 0) return null;
   return <div className="reference-cards" aria-label={onRemove === undefined ? "Submitted references" : "Draft references"} data-reference-exclude>
-    {references.map((reference) => <details className="reference-card" key={reference.referenceId}>
-      <summary title={reference.kind === "document" ? reference.document.snapshot.path : undefined}><strong>{reference.kind === "document"
-        ? `Document · ${reference.document.snapshot.path.split("/").at(-1)} · lines ${reference.document.startLine}–${reference.document.endLine}`
-        : `Chat · ${reference.chat.role} · ${reference.chat.sessionId.slice(0, 8)} / ${reference.chat.turnId.slice(0, 8)}`}</strong>
-        <span>{reference.text.replace(/\s+/g, " ").slice(0, 100)}{reference.text.length > 100 ? "…" : ""}</span></summary>
-      <pre>{reference.text}</pre>
-      <p className="reference-version">{reference.kind === "document"
-        ? `Path ${reference.document.snapshot.path} · Root ${reference.document.snapshot.rootPath} · revision ${reference.document.snapshot.editorRevision} · disk ${reference.document.snapshot.diskFingerprint}`
-        : `Project ${reference.chat.projectId} · UTF-16 ${reference.chat.startUtf16}–${reference.chat.endUtf16} · message ${reference.chat.messageFingerprint}`}</p>
-      {onRemove !== undefined && <button type="button" onClick={() => onRemove(reference.referenceId)}>Remove reference</button>}
-    </details>)}
+    {references.map((reference) => <div key={reference.referenceId}>
+      {reference.comment !== undefined && <p className="reference-comment">{reference.comment}</p>}
+      <details className="reference-card">
+        <summary title={reference.kind === "document" ? reference.document.snapshot.path : undefined}><strong>{reference.kind === "document"
+          ? `Document · ${reference.document.snapshot.path.split("/").at(-1)} · lines ${reference.document.startLine}–${reference.document.endLine}`
+          : `Chat · ${reference.chat.role} · ${reference.chat.sessionId.slice(0, 8)} / ${reference.chat.turnId.slice(0, 8)}`}</strong>
+          <span>{reference.text.replace(/\s+/g, " ").slice(0, 100)}{reference.text.length > 100 ? "…" : ""}</span></summary>
+        <pre>{reference.text}</pre>
+        <p className="reference-version">{reference.kind === "document"
+          ? `Path ${reference.document.snapshot.path} · Root ${reference.document.snapshot.rootPath} · revision ${reference.document.snapshot.editorRevision} · disk ${reference.document.snapshot.diskFingerprint}`
+          : `Project ${reference.chat.projectId} · UTF-16 ${reference.chat.startUtf16}–${reference.chat.endUtf16} · message ${reference.chat.messageFingerprint}`}</p>
+        {onRemove !== undefined && <button type="button" onClick={() => onRemove(reference.referenceId)}>Remove reference</button>}
+      </details>
+    </div>)}
   </div>;
 }
 

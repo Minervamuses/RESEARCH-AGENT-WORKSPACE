@@ -4,8 +4,6 @@ import asyncio
 import json
 import logging
 from pathlib import Path
-import shutil
-import subprocess
 import uuid
 from dataclasses import replace
 
@@ -419,29 +417,6 @@ def test_selected_unsaved_claim_reaches_topic_search_abstract_and_final_citation
     asyncio.run(run())
 
 
-_DESKTOP_CONVERSATIONS = Path(__file__).resolve().parents[1] / "desktop" / "src" / "conversations.ts"
-
-
-def _desktop_compose_turn_text(draft: str, annotations: list[dict]) -> str:
-    """Run the shipped desktop composer so the backend receives its real wire text."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Linux Node is required to run the desktop composer")
-    script = (
-        f"import {{ composeTurnText }} from {json.dumps(_DESKTOP_CONVERSATIONS.as_uri())};"
-        "let input = '';"
-        "for await (const chunk of process.stdin) input += chunk;"
-        "const { draft, annotations } = JSON.parse(input);"
-        "process.stdout.write(JSON.stringify(composeTurnText(draft, annotations)));"
-    )
-    completed = subprocess.run(
-        [node, "--experimental-strip-types", "--no-warnings", "--input-type=module", "-e", script],
-        input=json.dumps({"draft": draft, "annotations": annotations}),
-        capture_output=True, text=True, timeout=60, check=True,
-    )
-    return json.loads(completed.stdout)
-
-
 class _CitationReferenceModel:
     """Record each real graph prompt and run one offline Citation search when bound."""
 
@@ -494,13 +469,10 @@ async def _submit_reference_turn(
     background.update(sourceText=unsaved_text, editorRevision=1)
     start = unsaved_text.index(reference_text)
     reference = {
-        "referenceId": "doc-claim", "kind": "document", "text": reference_text,
+        "referenceId": "doc-claim", "kind": "document", "text": reference_text, "comment": comment,
         "document": {"snapshot": {**background, "rangeStartUtf16": start, "rangeEndUtf16": start + len(reference_text)},
                      "startLine": 2, "endLine": 2},
     }
-    text = _desktop_compose_turn_text(draft, [
-        {"referenceId": "doc-claim", "number": 1, "comment": comment, "expanded": False},
-    ])
     project = service._project
     submitted = {
         "projectId": project["projectId"], "rootPath": project["rootPath"],
@@ -510,9 +482,9 @@ async def _submit_reference_turn(
         "documentContext": background, "references": [reference],
     }
     result = await service.dispatch("session.turn", {
-        "text": text, "turnId": uuid.uuid4().hex, "retry": False, "submittedContext": submitted,
+        "text": draft, "turnId": uuid.uuid4().hex, "retry": False, "submittedContext": submitted,
     })
-    return text, submitted, result
+    return submitted, result
 
 
 @pytest.mark.parametrize("draft,main_request", [
@@ -520,7 +492,7 @@ async def _submit_reference_turn(
     ("  /CITATION\n為選取論述找可引用的文獻，說明限制 ", "為選取論述找可引用的文獻，說明限制"),
     ("/citation", None),
 ])
-def test_desktop_citation_command_survives_reference_comment_composition(
+def test_citation_command_works_with_passage_comments(
     tmp_path, monkeypatch, caplog, draft, main_request,
 ):
     unsaved = "研究背景\n檢索增強生成可降低無來源主張。\n未儲存的結論段落。\n"
@@ -534,7 +506,7 @@ def test_desktop_citation_command_survives_reference_comment_composition(
         path.write_text("研究背景\n舊稿。\n", encoding="utf-8")
         comment = "這段需要醫療問答中的實證來源。"
         with caplog.at_level(logging.INFO, logger="agent.observability"):
-            text, submitted, result = await _submit_reference_turn(
+            submitted, result = await _submit_reference_turn(
                 service, path, draft, comment, unsaved_text=unsaved,
             )
 
@@ -554,7 +526,7 @@ def test_desktop_citation_command_survives_reference_comment_composition(
         assert any(isinstance(message, ToolMessage) and message.name == "citation_workflow"
                    for message in model.calls[-1])
         saved = service._conversation_repository.load(service.session.session_id).document.turns[-1]
-        assert saved.display_input == text and saved.submitted_context == submitted
+        assert saved.display_input == draft and saved.submitted_context == submitted
         assert service.session.active_skill_runtime is None
         assert service.session.citation_policy.loaded_service is None
         assert service.session.thinking_mode == "extended"
@@ -572,8 +544,7 @@ def test_desktop_citation_command_survives_reference_comment_composition(
 
 @pytest.mark.parametrize("draft,comment", [
     ("請說明這段的論證", "/citation 找來源"),
-    ("/citation off", "這段需要來源。"),
-    ("/citationfoo 找來源", "這段需要來源。"),
+    ("", "/citation 找來源"),
 ])
 def test_reference_comments_cannot_select_or_reactivate_citation(tmp_path, monkeypatch, draft, comment):
     async def run():
@@ -582,15 +553,37 @@ def test_reference_comments_cannot_select_or_reactivate_citation(tmp_path, monke
         await service.dispatch("session.create", {"loadMcp": False})
         path = tmp_path / "draft.md"
         path.write_text("研究背景\n舊稿。\n", encoding="utf-8")
-        text, _submitted, result = await _submit_reference_turn(
+        _submitted, result = await _submit_reference_turn(
             service, path, draft, comment,
             unsaved_text="研究背景\n/citation 檢索增強生成可降低無來源主張。\n",
             reference_text="/citation 檢索增強生成可降低無來源主張。",
         )
-        assert text.startswith("Main request:\n" + draft)
+        request = next(message.content for message in model.calls[0] if isinstance(message, HumanMessage))
+        assert request.startswith("Main request:\n" + draft if draft else "Requests for frozen references:")
         assert result["text"] == "一般回答，未啟動 Citation。"
         assert model.invoked_tools and all("citation_workflow" not in names for names in model.invoked_tools)
         assert services == []
         assert service.session.active_skill_runtime is None
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("draft,message", [
+    ("/citation off", "single-turn task"),
+    ("/status", "cannot use passage comments"),
+    ("/citationfoo 找來源", "Unknown slash command"),
+])
+def test_a_command_that_cannot_use_comments_says_so_instead_of_dropping_them(tmp_path, monkeypatch, draft, message):
+    async def run():
+        model, services, service = _reference_turn_fixture(tmp_path, monkeypatch)
+        await _open_test_project(service, tmp_path)
+        await service.dispatch("session.create", {"loadMcp": False})
+        path = tmp_path / "draft.md"
+        path.write_text("舊稿。\n", encoding="utf-8")
+        with pytest.raises(DesktopServiceError, match=message):
+            await _submit_reference_turn(
+                service, path, draft, "這段需要來源。", unsaved_text="研究背景\n檢索增強生成可降低無來源主張。\n",
+            )
+        assert model.calls == [] and services == []
 
     asyncio.run(run())

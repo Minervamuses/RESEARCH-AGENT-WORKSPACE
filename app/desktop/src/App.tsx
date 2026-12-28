@@ -27,7 +27,8 @@ import {
   stopScreenState,
   turnEventIsStale,
   conversationToRestore,
-  composeTurnText,
+  commentedReferences,
+  hasDraftRequest,
   conversationReducer,
   initialConversationState,
   latestRetryableTranscriptTurn,
@@ -1550,14 +1551,14 @@ export default function App() {
   const sendTurn = useCallback(async (writingAction?: SubmittedContext["writingAction"]) => {
     const selected = conversationRef.current.selected;
     const typed = turnSubmissionText(conversationRef.current);
-    const draft = writingAction !== undefined && typed.trim().length === 0 ? WRITING_ACTION_TEXT[writingAction.kind] : typed;
+    const submission = nextTurnSubmission(conversationRef.current, newLogicalTurnId);
+    const draft = writingAction !== undefined && typed.length === 0 ? WRITING_ACTION_TEXT[writingAction.kind] : typed;
     const selectedProject = projectRef.current;
     const session = state.session;
-    if (selected === null || selectedProject === null || session === null || draft.trim().length === 0 ||
+    if (selected === null || selectedProject === null || session === null || (!submission.retry && draft.length === 0 && !hasDraftRequest(conversationRef.current)) ||
         conversationRef.current.activeTurn !== null || conversationRef.current.stopRequest !== null || workspaceOperation.current !== null || inFlight.current ||
         documentBusyRef.current || approvalRef.current.pending !== null || bindingGenerationRef.current !== generationRef.current ||
         selectedProject.projectId !== selected.projectId || writingStore.getState().saving) return;
-    const submission = nextTurnSubmission(conversationRef.current, newLogicalTurnId);
     if (submission.retry && !retrySettingsMatch(conversationRef.current.submittedContext, session.permissionMode, session.thinkingMode)) {
       setReferenceIssue("The saved turn uses different Permission or Thinking settings. Send a new turn with the current settings, or restore those settings explicitly before retrying.");
       return;
@@ -1567,7 +1568,7 @@ export default function App() {
     const generation = owner.generation;
     const isCurrent = () => ownsOperation(owner, turnOwnerRef.current) && sameSelection(conversationRef.current.selected, selected);
     const turnId = submission.turnId;
-    const references = structuredClone(conversationRef.current.draftReferences);
+    const references = commentedReferences(conversationRef.current);
     // A new document is drafted without the open one, whose text and requirements are not meant for it.
     const background = writingAction?.kind === "draft" ? undefined : backgroundDocumentContext(documentRef.current);
     let submittedContext = submission.retry ? structuredClone(conversationRef.current.submittedContext) : null;
@@ -2026,7 +2027,7 @@ export default function App() {
   const documentDirty = documentValue !== null && documentValue.sourceText !== documentBaselineRef.current?.sourceText;
   const activeSession = renderConversation ? state.session : null;
 
-  const retryDraftReady = composeTurnText(conversation.draft, conversation.annotations).trim().length > 0;
+  const retryDraftReady = hasDraftRequest(conversation);
   const savedTurnFailed = conversation.failure !== null && !conversation.failure.cancelled && conversation.submittedContext !== null;
   const hasDraft = conversation.draft.length > 0 || conversation.draftReferences.length > 0 || writing.draft !== null;
   const unsaved = unsavedWork({

@@ -1330,6 +1330,136 @@
       }
     },
     {
+      "name": "session-turn-with-only-a-passage-comment",
+      "valid": true,
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-0000000000f1",
+        "method": "session.turn",
+        "params": {
+          "text": "",
+          "turnId": "223e4567e89b42d3a456426614174000",
+          "retry": false,
+          "submittedContext": {
+            "projectId": "p1",
+            "rootPath": "/tmp/research",
+            "permissionMode": "ask",
+            "requestedThinkingMode": "normal",
+            "skillReferences": [],
+            "projectRules": {
+              "text": "",
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "references": [
+              {
+                "referenceId": "reply",
+                "kind": "chat",
+                "text": "論點",
+                "comment": "說明依據",
+                "chat": {
+                  "projectId": "p1",
+                  "sessionId": "11111111111141118111111111111111",
+                  "turnId": "123e4567e89b42d3a456426614174000",
+                  "role": "assistant",
+                  "messageFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "startUtf16": 0,
+                  "endUtf16": 2
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "session-turn-needs-a-message-or-a-comment",
+      "valid": false,
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-0000000000f2",
+        "method": "session.turn",
+        "params": {
+          "text": "",
+          "turnId": "223e4567e89b42d3a456426614174000",
+          "retry": false,
+          "submittedContext": {
+            "projectId": "p1",
+            "rootPath": "/tmp/research",
+            "permissionMode": "ask",
+            "requestedThinkingMode": "normal",
+            "skillReferences": [],
+            "projectRules": {
+              "text": "",
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "references": [
+              {
+                "referenceId": "reply",
+                "kind": "chat",
+                "text": "論點",
+                "chat": {
+                  "projectId": "p1",
+                  "sessionId": "11111111111141118111111111111111",
+                  "turnId": "123e4567e89b42d3a456426614174000",
+                  "role": "assistant",
+                  "messageFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "startUtf16": 0,
+                  "endUtf16": 2
+                }
+              }
+            ]
+          }
+        }
+      },
+      "errorCode": "PROTOCOL_INVALID"
+    },
+    {
+      "name": "session-turn-comment-cannot-be-blank",
+      "valid": false,
+      "message": {
+        "protocolVersion": 1,
+        "messageType": "request",
+        "requestId": "00000000-0000-4000-8000-0000000000f3",
+        "method": "session.turn",
+        "params": {
+          "text": "",
+          "turnId": "223e4567e89b42d3a456426614174000",
+          "retry": false,
+          "submittedContext": {
+            "projectId": "p1",
+            "rootPath": "/tmp/research",
+            "permissionMode": "ask",
+            "requestedThinkingMode": "normal",
+            "skillReferences": [],
+            "projectRules": {
+              "text": "",
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "references": [
+              {
+                "referenceId": "reply",
+                "kind": "chat",
+                "text": "論點",
+                "comment": " ",
+                "chat": {
+                  "projectId": "p1",
+                  "sessionId": "11111111111141118111111111111111",
+                  "turnId": "123e4567e89b42d3a456426614174000",
+                  "role": "assistant",
+                  "messageFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "startUtf16": 0,
+                  "endUtf16": 2
+                }
+              }
+            ]
+          }
+        }
+      },
+      "errorCode": "PROTOCOL_INVALID"
+    },
+    {
       "name": "session-turn-draft-leaves-the-open-document-out",
       "valid": false,
       "message": {

@@ -15,7 +15,7 @@ import {
   type WorkspaceOperationOwner,
   mergeConversationTurns,
   upsertLiveTurn,
-  composeTurnText,
+  commentedReferences,
   turnSubmissionText,
   type AuthoritativeTurnResult,
   type ConversationAction,
@@ -692,9 +692,11 @@ test("only the current accepted event clears annotation drafts while the model r
       messageFingerprint: "a".repeat(64), startUtf16: 0, endUtf16: 11 } };
   let draft = conversationReducer(selectedState(""), { type: "reference-added", generation: 1, projectEpoch: 0, reference });
   draft = conversationReducer(draft, { type: "annotation-changed", generation: 1, projectEpoch: 0, referenceId: "reference", comment: "Explain this claim." });
-  const sentText = composeTurnText(draft.draft, draft.annotations);
+  const sentText = turnSubmissionText(draft);
+  assert.equal(sentText, "");
   const context = { projectId, rootPath: "/tmp/project", permissionMode: "ask" as const, requestedThinkingMode: "normal" as const,
-    skillReferences: [], projectRules: { text: "rules", fingerprint: "b".repeat(64) }, references: [reference] };
+    skillReferences: [], projectRules: { text: "rules", fingerprint: "b".repeat(64) }, references: commentedReferences(draft) };
+  assert.equal(context.references[0]?.comment, "Explain this claim.");
   const started = conversationReducer(draft, { type: "turn-started", generation: 1, projectEpoch: 0, requestId, projectId, sessionId, turnId, text: sentText, submittedContext: context });
   assert.equal(started.annotations.length, 1, "request dispatch does not mean acceptance");
   const rejected = conversationReducer(started, { type: "turn-failed", generation: 1, projectEpoch: 0, requestId, projectId, sessionId,

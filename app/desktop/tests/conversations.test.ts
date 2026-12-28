@@ -3,7 +3,9 @@ import test, { after } from "node:test";
 import { createServer, type ViteDevServer } from "vite";
 
 import {
-  composeTurnText,
+  commentedReferences,
+  hasDraftRequest,
+  turnSubmissionText,
   conversationInteractionState,
   conversationReducer,
   conversationToRestore,
@@ -863,20 +865,14 @@ test("two document comments and an assistant comment retain their pairing when e
   assert.deepEqual(state.annotations.map((item) => [item.number, item.referenceId, item.expanded]), [[1, "first", false], [3, "reply", true]]);
   assert.deepEqual(state.draftReferences, [first, reply], "wire references contain source data only");
   assert.equal(conversationInteractionState(state).sendDisabled, false);
-  assert.equal(composeTurnText(state.draft, state.annotations), "Requests for frozen references:\n\nReference first:\nRewrite this paragraph.\n\nReference reply:\nExplain the evidence.");
-  assert.equal(composeTurnText("Use @citation", state.annotations), "Main request:\nUse @citation\n\nRequests for frozen references:\n\nReference first:\nRewrite this paragraph.\n\nReference reply:\nExplain the evidence.");
-  assert.match(composeTurnText(" /status ", state.annotations), /^Main request:\n \/status \n\nRequests for frozen references:/);
-  assert.equal(composeTurnText(" /status ", []), " /status ");
-  const requests = "Requests for frozen references:\n\nReference first:\nRewrite this paragraph.\n\nReference reply:\nExplain the evidence.";
-  assert.equal(composeTurnText("/citation 找來源", state.annotations), `/citation Main request:\n找來源\n\n${requests}`);
-  assert.equal(composeTurnText("  /CITATION\n找來源 ", state.annotations), `/CITATION Main request:\n找來源\n\n${requests}`);
-  assert.equal(composeTurnText("/citation", state.annotations), `/citation ${requests}`);
-  for (const draft of ["/citation off", "/citation NONE", " /citation deactivate", "/citationfoo 找來源", "請用 /citation 找來源", "@citation 找來源"]) {
-    assert.equal(composeTurnText(draft, state.annotations), `Main request:\n${draft}\n\n${requests}`, draft);
-  }
-  const commented = state.annotations.map((item) => ({ ...item, comment: "/citation 找來源" }));
-  assert.match(composeTurnText("說明這段", commented), /^Main request:\n說明這段\n\nRequests for frozen references:\n\nReference first:\n\/citation 找來源/);
-  assert.equal(composeTurnText("/citation 找來源", []), "/citation 找來源");
+  assert.deepEqual(commentedReferences(state).map((item) => [item.referenceId, item.comment]),
+    [["first", "Rewrite this paragraph."], ["reply", "Explain the evidence."]]);
+  assert.ok(state.draftReferences.every((item) => !("comment" in item)), "the draft keeps the passage as selected");
+  assert.equal(turnSubmissionText({ ...state, draft: " \n" }), "", "comments never enter the message");
+  assert.equal(hasDraftRequest(state), true, "a comment alone can be sent");
+  const blank = state.annotations.map((item) => ({ ...item, comment: " " }));
+  assert.equal(hasDraftRequest({ draft: "", annotations: blank }), false);
+  assert.ok(commentedReferences({ ...state, annotations: blank }).every((item) => !("comment" in item)));
   assert.equal(state.nextAnnotationNumber, 4);
 });
 

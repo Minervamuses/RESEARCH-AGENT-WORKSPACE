@@ -270,7 +270,7 @@ def test_session_summary_and_transcript_expose_complete_durable_lifecycle() -> N
         "required": True,
         "enum": ["pending", "completed", "failed", "interrupted"],
     }
-    assert turn["userText"] == {"type": "string", "required": True}
+    assert turn["userText"] == {"type": "string", "required": True, "allowEmpty": True}
     assert turn["assistantText"] == {
         "type": "nullableString",
         "required": True,

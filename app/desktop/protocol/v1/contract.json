@@ -221,6 +221,7 @@
           "maxBytes": 1048576,
           "allowEmpty": false
         },
+        "comment": {"type": "string", "required": false, "maxBytes": 1048576, "pattern": "^[\\s\\S]*\\S[\\s\\S]*$"},
         "document": {
           "type": "object",
           "required": false,
@@ -695,7 +696,7 @@
           "kind": {"type": "string", "required": true, "enum": ["conversational", "display-only"]},
           "state": {"type": "string", "required": true, "enum": ["pending", "completed", "failed", "interrupted"]},
           "timestamp": {"type": "utcTimestamp", "required": true},
-          "userText": {"type": "string", "required": true},
+          "userText": {"type": "string", "required": true, "allowEmpty": true},
           "submittedContext": {"type": "nullableSubmittedContext", "required": false},
           "assistantText": {"type": "nullableString", "required": true},
           "failureCode": {"type": "nullableString", "required": true, "maxBytes": 256, "enum": ["execution_failed", "persistence_failed", "interrupted", "cancelled"]},
@@ -1052,7 +1053,7 @@
             }
           }
         },
-        "text": {"type": "string", "required": true, "maxBytes": 1048576},
+        "text": {"type": "string", "required": true, "maxBytes": 1048576, "allowEmpty": true},
         "turnId": {"type": "turnId", "required": true},
         "retry": {"type": "boolean", "required": true},
         "documentContext": {

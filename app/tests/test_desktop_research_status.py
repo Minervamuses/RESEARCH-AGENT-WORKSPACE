@@ -1,6 +1,7 @@
 """Research status with real project history and offline model responses."""
 
 import asyncio
+import hashlib
 import json
 from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
@@ -21,12 +22,23 @@ def _project(tmp_path):
     return service, project, service._conversation_repository
 
 
-def _turn(repo, project, date, user, answer, conversation=None):
+def _turn(repo, project, date, user, answer, conversation=None, references=()):
     values = dict(
         turn_id=uuid4().hex, kind="conversational", display_input=user,
         semantic_input="private prompt", context_eligible=True,
         thinking_mode="normal", submitted_at=f"{date}T10:00:00Z",
     )
+    if references:
+        values["submitted_context"] = {
+            "projectId": project["projectId"], "rootPath": project["rootPath"], "permissionMode": "ask",
+            "requestedThinkingMode": "normal", "skillReferences": [],
+            "projectRules": {"text": "", "fingerprint": hashlib.sha256(b"").hexdigest()},
+            "references": [{
+                "referenceId": f"r{number}", "kind": "chat", "text": text, "comment": comment,
+                "chat": {"projectId": project["projectId"], "sessionId": uuid4().hex, "turnId": uuid4().hex,
+                         "role": "assistant", "messageFingerprint": "0" * 64, "startUtf16": 0, "endUtf16": len(text)},
+            } for number, (text, comment) in enumerate(references)],
+        }
     if conversation:
         snapshot = repo.append_pending(repo.load(conversation), **values)
     else:
@@ -433,6 +445,26 @@ def test_renaming_onto_an_existing_item_merges_both_histories():
     )) == []
     assert [entry.note for entry in report.items["甲"]] == ["記錄 1", "記錄 2", "記錄 3"]
     assert list(report.items) == ["甲"]
+
+
+def test_passage_comments_are_the_authors_words_and_the_passage_is_only_context(tmp_path, monkeypatch):
+    service, project, repo = _project(tmp_path)
+    commented = _turn(repo, project, "2026-12-11", "", "好", references=[("論點" * 300, "這段改成先講結論"), ("第二段", "刪掉")])
+    old = _turn(repo, project, "2026-12-12", (
+        "/citation Main request:\n找來源\n\nRequests for frozen references:\n\nReference 3f-a:\n這段需要來源"
+    ), "好")
+    titles = {item.conversation_id: item.title for item in repo.scan().summaries}
+    assert titles == {commented: "這段改成先講結論 刪掉", old: "/citation 找來源 這段需要來源"}
+
+    change = _change("已定案", "刪掉第二段", quote="刪掉", source=1)
+    stolen = _change("已定案", "引用段落", quote="第二段", source=1)
+    model = _model(monkeypatch, status.BatchResult(overview="概況", changes=[change, stolen]))
+    result = asyncio.run(status.update_status(project, repo, service.config))
+    first, second = json.loads(model.ainvoke.call_args.args[0][1].content)["turns"]
+    assert first["user"] == "這段改成先講結論\n\n刪掉"
+    assert first["passages"] == ["論點" * 150, "第二段"]
+    assert second["user"].split() == ["/citation", "找來源", "這段需要來源"] and second["passages"] == []
+    assert len(result["items"][0]["history"]) == 1 and "引文不在你的訊息裡" in result["skipped"][0]
 
 
 def test_a_second_request_for_earlier_turns_uses_what_it_has(tmp_path, monkeypatch):

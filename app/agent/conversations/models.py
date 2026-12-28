@@ -328,7 +328,9 @@ def validate_submitted_context(value: object) -> dict[str, Any] | None:
         if type(item) is not dict or item.get("kind") not in ("document", "chat"):
             _invalid("reference kind must be document or chat")
         kind = item["kind"]
-        reference = _context_object(item, {"referenceId", "kind", "text", kind})
+        reference = _context_object(item, {"referenceId", "kind", "text", kind}, {"comment"})
+        if "comment" in reference:
+            _validate_text(reference["comment"], "reference.comment", MAX_INPUT_BYTES, nonblank=True)
         reference_id = _validate_text(reference["referenceId"], "referenceId", MAX_IDENTIFIER_BYTES, nonblank=True)
         if reference_id in seen:
             _invalid("referenceId must be unique within a submission")
@@ -366,6 +368,27 @@ def validate_submitted_context(value: object) -> dict[str, Any] | None:
             if end <= start or end - start != utf16_length(frozen):
                 _invalid("chat reference range does not match its selected text length")
     return json.loads(encoded)
+
+def passage_comments(submitted_context: dict[str, Any] | None) -> list[str]:
+    """What the author asked about each referenced passage, in order."""
+    references = (submitted_context or {}).get("references", ())
+    return [reference["comment"] for reference in references if "comment" in reference]
+
+
+# Until 2026-12-28 the desktop saved comments inside the message under these headings.
+_COMPOSED_MARK = "Requests for frozen references:\n\nReference "
+_COMPOSED_HEADING = re.compile(
+    r"(?:^|(?<=^/citation ))(?:Main request:|Requests for frozen references:|Reference \S+:)(?:\n+|$)", re.M | re.I,
+)
+
+
+def author_words(turn: ConversationTurn) -> str:
+    """Everything the author typed in this turn: the message, then the passage comments."""
+    typed = turn.display_input
+    if _COMPOSED_MARK in typed:
+        typed = _COMPOSED_HEADING.sub("", typed)
+    return "\n\n".join(part for part in (typed.strip(), *passage_comments(turn.submitted_context)) if part)
+
 
 def validate_timestamp(value: object, field: str = "timestamp") -> str:
     """Validate a bounded ISO 8601 UTC timestamp ending in ``Z``."""
@@ -562,13 +585,13 @@ def validate_turn(turn: ConversationTurn) -> ConversationTurn:
         _invalid("kind contains an unknown conversation value")
     if type(turn.state) is not str or turn.state not in CONVERSATION_STATES:
         _invalid("state contains an unknown turn value")
+    context = validate_submitted_context(turn.submitted_context)
     _validate_text(
         turn.display_input,
         "displayInput",
         MAX_INPUT_BYTES,
-        nonblank=True,
+        nonblank=not passage_comments(context),
     )
-    context = validate_submitted_context(turn.submitted_context)
     if context is not None:
         submitted = json.dumps(
             {"text": turn.display_input, "submittedContext": context},

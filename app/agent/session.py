@@ -39,7 +39,7 @@ from agent.conversations import (
     ToolActivitySummary,
     is_canonical_uuid4_hex,
 )
-from agent.conversations.models import validate_project_id
+from agent.conversations.models import passage_comments, validate_project_id
 from agent.thinking.orchestrator import FusionOrchestrator
 from agent.graph import build_graph
 from agent.turns.execution import execute_graph
@@ -1377,6 +1377,8 @@ class ChatSession:
         logical_turn_id = turn_id or uuid.uuid4().hex
         original_input = display_input if display_input is not None else user_input
         references = resolve_skill_references(original_input, self.loaded_skills, skill_references)
+        for comment in passage_comments(submitted_context):
+            references += resolve_skill_references(comment, self.loaded_skills)
         skill_names = list(dict.fromkeys([
             *([skill_name] if skill_name else []), *[reference["name"] for reference in references],
         ]))
