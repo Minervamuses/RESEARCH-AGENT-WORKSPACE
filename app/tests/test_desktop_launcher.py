@@ -17,11 +17,12 @@ def _launcher(monkeypatch, tmp_path):
     monkeypatch.delenv("CARGO_TARGET_DIR", raising=False)
     desktop = tmp_path / "app" / "desktop"
     desktop.mkdir(parents=True)
-    for name in ("src", "protocol", "src-tauri/src", "src-tauri/capabilities", "src-tauri/icons"):
+    for name in ("src", "protocol/v1", "src-tauri/src", "src-tauri/capabilities", "src-tauri/icons"):
         (desktop / name).mkdir(parents=True, exist_ok=True)
     for name in (
         "index.html", "package.json", "package-lock.json", "tsconfig.json", "vite.config.ts",
         "src-tauri/Cargo.toml", "src-tauri/Cargo.lock", "src-tauri/build.rs", "src-tauri/tauri.conf.json",
+        "protocol/v1/contract.json",
     ):
         (desktop / name).touch()
     return module, desktop
@@ -47,12 +48,14 @@ def test_protocol_contract_edit_invalidates_release(monkeypatch, tmp_path):
     """TS and Rust both compile the shared contract into the release."""
     launcher, desktop = _launcher(monkeypatch, tmp_path)
     contract = desktop / "protocol/v1/contract.json"
-    contract.parent.mkdir(parents=True)
-    contract.write_text("{}", encoding="utf-8")
+    fixtures = desktop / "protocol/v1/fixtures.json"
+    fixtures.touch()
     binary = desktop / "research-agent-desktop"
     binary.touch()
     for path in desktop.rglob("*"):
         os.utime(path, ns=(100, 100))
+    assert launcher._release_is_current(desktop, binary)
+    os.utime(fixtures, ns=(200, 200))
     assert launcher._release_is_current(desktop, binary)
     os.utime(contract, ns=(200, 200))
     assert not launcher._release_is_current(desktop, binary)

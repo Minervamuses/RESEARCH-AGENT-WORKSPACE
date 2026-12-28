@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json && vite build",
-    "test": "node --test --experimental-strip-types tests/*.test.ts",
+    "build": "tsc --noEmit && vite build",
+    "test": "tsc --noEmit -p tsconfig.test.json && node --test --experimental-strip-types tests/*.test.ts",
     "tauri": "tauri"
   },
   "dependencies": {

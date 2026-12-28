@@ -7,7 +7,7 @@ edition = "2021"
 
 [lib]
 name = "research_agent_desktop_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -18,9 +18,8 @@ serde_json = "1"
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 
+# A rebuild after an edit takes about 11 s; lto with one codegen unit took 65 s.
 [profile.release]
-codegen-units = 1
-lto = true
 opt-level = 3
 panic = "abort"
 strip = true
