@@ -606,6 +606,8 @@ class WorkResolver:
             identifiers=dict(winner.identifiers),
             aliases=(winner.doi,) if csl.doi != winner.doi else (),
             relations=dict(winner.relations),
+            # A retraction named by either source counts, and so does one that looked.
+            retracted=csl.retracted if winner.retracted is None else winner.retracted or bool(csl.retracted),
             csl=dict(csl.csl),
         )
         return WorkResolution(

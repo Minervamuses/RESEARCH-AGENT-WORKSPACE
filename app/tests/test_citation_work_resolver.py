@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 
 import pytest
 
@@ -68,6 +69,18 @@ def test_partial_provider_failure_can_resolve_but_all_failure_cannot():
     assert all("secret" not in state.detail for state in outcome.provider_states)
     all_failed = run(WorkResolver(crossref=failed, datacite=failed, doi_org=DoiProvider(csl())))
     assert all_failed.decision.status == "provider_failed"
+
+
+@pytest.mark.parametrize("found,looked_up,expected", [
+    (True, None, True), (True, False, True), (False, True, True), (None, True, True),
+    (False, None, False), (None, False, False), (None, None, None),
+])
+def test_a_retraction_named_by_either_source_survives_a_title_lookup(found, looked_up, expected):
+    outcome = run(WorkResolver(
+        crossref=SearchProvider([replace(record("crossref"), retracted=found)]), datacite=SearchProvider(),
+        doi_org=DoiProvider(replace(csl(), retracted=looked_up)),
+    ))
+    assert outcome.decision.status == "eligible" and outcome.decision.record.retracted is expected
 
 
 def test_refetch_conflict_blocks_eligibility():

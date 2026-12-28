@@ -107,6 +107,8 @@ def find_tool_protocol_artifact(
     if not text:
         return None
     only = _ONLY_FENCE_RE.match(text)
+    if only and re.search(rf"^[ \t]*{only[1]}[`~]*[ \t]*$", only[2], re.MULTILINE):
+        only = None  # The first block ends earlier; this reply has several.
     text = only[2] if only else _CODE_RE.sub(lambda match: re.sub(r"[^\n]", " ", match[0]), text)
     text = text.rstrip()
     if _SENTINEL_RE.search(text):

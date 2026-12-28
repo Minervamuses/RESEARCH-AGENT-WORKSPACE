@@ -22,6 +22,7 @@ ANSWERS = {
     "inline json": 'The model sends `{"name": "rag_search", "args": {"query": "x"}}` and waits.',
     "call in a fence": "範例：\n\n```python\nrag_search(query=\"x\")\n```\n\n執行後會回傳段落。",
     "fence at the end": "The call looks like this:\n\n```json\n{\"name\": \"rag_search\", \"args\": {}}\n```",
+    "a fence at each end": "```bash\nls\n```\nThe agent would then call:\n```\nrag_search(query=\"x\")\n```",
     "quoted marker": "Some models print `<tool_call>` when a call leaks.",
     "marker mid-sentence": "A leaked reply contains <tool_call> before the JSON.",
     "numbered list": "1. rag_search(query=\"x\") finds passages.\n2. document_edit(action=\"replace\") edits.",

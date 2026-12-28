@@ -15,6 +15,12 @@ RETRACTION = [{"DOI": "10.1000/c", "type": "correction"}, {"DOI": "10.1000/r", "
     ({"source": "Crossref", "updated-by": RETRACTION}, True),
     ({"source": "Crossref", "updated-by": RETRACTION[:1]}, False),
     ({"source": "Crossref", "title": "RETRACTED: A study"}, True),
+    ({"source": "Crossref", "title": ["[Retracted] A study"]}, True),
+    ({"source": "Crossref", "title": "RETRACTED ARTICLE: A study"}, True),
+    ({"source": "Crossref", "title": "RETRACTED A study"}, True),
+    ({"source": "Crossref", "title": "Retracted science and the retraction index"}, False),
+    ({"source": "Crossref", "title": "Retracted articles in biomedical research: a review"}, False),
+    ({"source": "Crossref", "title": "RETRACTED SCIENCE AND THE RETRACTION INDEX"}, False),
     ({"source": "Crossref", "title": "A study"}, False),
     ({"title": "A dataset"}, None),
 ])

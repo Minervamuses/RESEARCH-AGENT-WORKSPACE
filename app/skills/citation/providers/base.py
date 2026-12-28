@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
@@ -158,6 +159,11 @@ def abstract_text(value: object) -> str:
     return " ".join("".join(parser.parts).split())
 
 
+# The marker publishers put before a title: "RETRACTED: …", "[Retracted] …", "RETRACTED ARTICLE …".
+# A title that only starts with the word, such as "Retracted science", is an ordinary one.
+_RETRACTED_TITLE_RE = re.compile(r"\s*[\[(]?\s*(?:(?i:retracted(?:\s+article)?)\s*[\]):]|RETRACTED(?:\s+ARTICLE)?\s+(?=.*[a-z]))")
+
+
 def retraction_status(item: dict) -> bool | None:
     """Whether a Crossref-shaped record says the work was retracted; None when it cannot tell.
 
@@ -171,7 +177,7 @@ def retraction_status(item: dict) -> bool | None:
     }
     title = item.get("title")
     title = title[0] if isinstance(title, list) and title else title
-    if kinds & {"retraction", "withdrawal", "removal"} or str(title or "").upper().startswith("RETRACTED"):
+    if kinds & {"retraction", "withdrawal", "removal"} or _RETRACTED_TITLE_RE.match(str(title or "")):
         return True
     return False if str(item.get("source", "")).casefold() == "crossref" else None
 
