@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import socket
 import time
 from types import SimpleNamespace
@@ -234,3 +235,10 @@ def test_a_missing_gemini_key_is_named_in_the_desktop_error():
 def test_final_text_parts_with_a_signature_become_plain_text():
     message = AIMessage(content=[{"type": "text", "text": "answer", "extras": {"signature": "c2ln"}}])
     assert content_text(message.content) == "answer"
+
+
+def test_only_the_repeated_schema_notice_is_silenced(caplog):
+    log = logging.getLogger("langchain_google_genai._function_utils")
+    log.warning("Key '$schema' is not supported in schema, ignoring")
+    log.warning("something else")
+    assert [record.getMessage() for record in caplog.records] == ["something else"]

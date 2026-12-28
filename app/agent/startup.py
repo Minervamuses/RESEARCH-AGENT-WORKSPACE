@@ -22,6 +22,26 @@ class SessionStartup:
     extension_startup_diagnostics: tuple[str, ...]
 
 
+# The servers discovered last, with what they offered. Discovery starts every
+# server once, so conversations share the result; Restart begins a new process.
+_discovered: tuple[list, list, dict[str, str]] | None = None
+
+
+async def _discover_mcp_tools(specs: list, diagnostics: list[str]) -> tuple[list, dict[str, str]]:
+    """The servers' tools, from this process's earlier discovery when nothing changed or failed."""
+    global _discovered
+    from agent.mcp import load_mcp_tools_with_families
+
+    if _discovered is not None and _discovered[0] == specs:
+        return list(_discovered[1]), dict(_discovered[2])
+    problems: list[str] = []
+    tools, families = await load_mcp_tools_with_families(specs=specs, diagnostics=problems)
+    diagnostics.extend(problems)
+    if specs and not problems:
+        _discovered = (list(specs), list(tools), dict(families))
+    return tools, families
+
+
 async def load_session_startup(
     config: AgentConfig,
     *,
@@ -41,20 +61,14 @@ async def load_session_startup(
     extra_tools: list = []
     families: dict[str, str] = {}
     if load_mcp:
-        from agent.mcp import (
-            load_mcp_tools_with_families,
-            resolve_mcp_specs,
-        )
+        from agent.mcp import resolve_mcp_specs
 
         try:
             specs = [
                 *resolve_mcp_specs(diagnostics=runtime_diagnostics),
                 *extension_startup.mcp_specs,
             ]
-            extra_tools, families = await load_mcp_tools_with_families(
-                specs=specs,
-                diagnostics=runtime_diagnostics,
-            )
+            extra_tools, families = await _discover_mcp_tools(specs, runtime_diagnostics)
         except Exception as exc:
             extra_tools = []
             families = {}

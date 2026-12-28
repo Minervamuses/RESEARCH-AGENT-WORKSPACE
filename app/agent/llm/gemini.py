@@ -6,6 +6,8 @@ earlier thought signatures are missing, and the native integration keeps them
 on the ``AIMessage``.
 """
 
+import logging
+
 import httpx
 from google import genai
 from google.genai import types
@@ -14,6 +16,12 @@ from rag import get_gemini_api_key
 
 from agent.config import AgentConfig
 from agent.llm.retry import RetryingAsyncClient, RetryingClient
+
+# The integration names every JSON Schema key that Gemini has no use for, for
+# every tool, on every request.
+logging.getLogger("langchain_google_genai._function_utils").addFilter(
+    lambda record: "is not supported in schema, ignoring" not in record.getMessage()
+)
 
 
 def bounded_genai_client(

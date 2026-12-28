@@ -22,6 +22,11 @@ from rag.config import RAGConfig
 from rag.tagger.llm_tagger import FolderMeta
 
 
+@pytest.fixture(autouse=True)
+def _forget_discovered_mcp_tools(monkeypatch):
+    monkeypatch.setattr("agent.startup._discovered", None)
+
+
 class QueuedModel:
     """Chat-model stub whose invoke pops the next scripted text response."""
 

@@ -945,3 +945,31 @@ def test_web_search_calls_keep_the_full_budget_after_a_short_startup_cap(tmp_pat
         assert .6 <= elapsed < 2.5, elapsed
         _assert_lifecycle_pid_gone(pid_file)
     asyncio.run(run())
+
+
+def test_mcp_tools_are_discovered_once_until_the_servers_change_or_fail(monkeypatch):
+    from agent.startup import _discover_mcp_tools
+
+    calls = []
+
+    async def load(*, specs, diagnostics):
+        calls.append([spec.name for spec in specs])
+        if specs[0].name == "broken":
+            diagnostics.append("broken: unavailable")
+            return [], {}
+        return ["tool"], {"tool": specs[0].name}
+
+    monkeypatch.setattr(mcp_module, "load_mcp_tools_with_families", load)
+    good, broken = ([mcp_module.MCPServerSpec(name, name, [], {})] for name in ("good", "broken"))
+
+    async def run():
+        for _conversation in range(3):
+            assert await _discover_mcp_tools(list(good), []) == (["tool"], {"tool": "good"})
+        assert calls == [["good"]]
+        for _conversation in range(2):
+            problems = []
+            await _discover_mcp_tools(list(broken), problems)
+            assert problems == ["broken: unavailable"]
+        assert calls == [["good"], ["broken"], ["broken"]]
+
+    asyncio.run(run())
