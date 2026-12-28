@@ -152,7 +152,7 @@ import {
   type WorkingDocumentSources,
 } from "./lib/documents.ts";
 import { protocolMismatch, workspaceError } from "./lib/errors.ts";
-import { api, eventData, listenBackendEvents } from "./api.ts";
+import { api, eventData, listenBackendEvents, listenCloseRequested } from "./api.ts";
 import {
   INITIAL_SIDEBAR_VIEW_STATE,
   loadSelectedProjectHistory,
@@ -176,6 +176,7 @@ import {
   visibleMessageRange,
   type TranscriptView,
 } from "./lib/transcript.ts";
+import { closeQuestion, unsavedWork } from "./lib/unsaved.ts";
 import { canAddToWriting, writingForSubmission } from "./lib/writing.ts";
 import { createWritingStore } from "./lib/writingStore.ts";
 import {
@@ -213,6 +214,8 @@ export default function App() {
   const projectEpochRef = useRef(0);
   const resumeSelectionRef = useRef<ConversationSelection | null>(null);
   const resumeDraftRef = useRef<string | null>(null);
+  // The backend generation whose automatic reselect already ran; a failed one waits for the author.
+  const restoredGenerationRef = useRef<number | null>(null);
   const [chooserOpen, setChooserOpen] = useState(true);
   const [candidateRoot, setCandidateRoot] = useState("");
   const [candidateHistory, setCandidateHistory] = useState("");
@@ -261,6 +264,7 @@ export default function App() {
   const [approval, setApproval] = useState(() => initialApprovalOwnerState<WorkspaceOperationOwner>());
   const [documentValue, setDocumentValue] = useState<DocumentContextDto | null>(null);
   const documentRef = useRef<DocumentContextDto | null>(null);
+  const [documentLoadId, setDocumentLoadId] = useState(0);
   const [rootPath, setRootPath] = useState("");
   const [documentBusy, setDocumentBusy] = useState(false);
   const documentBusyRef = useRef(false);
@@ -299,6 +303,8 @@ export default function App() {
   const exclusiveOwnerRef = useRef<WorkspaceOperationOwner | null>(null);
   const historyLoading = useRef<WorkspaceOperationOwner | null>(null);
   const diagnosticsAttempt = useRef<number | null>(null);
+  // Counts finished exclusive requests, so a load refused while one ran is tried again.
+  const [exclusiveSettled, setExclusiveSettled] = useState(0);
   const generationRef = useRef(0);
   const conversationRef = useRef(conversation);
   const composerRef = useRef<HTMLTextAreaElement>(null);
@@ -492,6 +498,7 @@ export default function App() {
   /** Make a file read from disk the open document. */
   const showDocument = useCallback((snapshot: DocumentContextDto) => {
     documentBaselineRef.current = { ...snapshot };
+    setDocumentLoadId((value) => value + 1);
     updateDocument(snapshot);
     // A passage chosen while another document was open is not meant for this one.
     setChatSelection(null);
@@ -786,6 +793,7 @@ export default function App() {
       if (exclusiveOwnerRef.current?.token === owner.token) {
         exclusiveOwnerRef.current = null;
         inFlight.current = false;
+        setExclusiveSettled((value) => value + 1);
       }
     }
   }, [captureOwner, ownsOperation]);
@@ -817,8 +825,8 @@ export default function App() {
   const loadDiagnostics = useCallback((force: boolean) => {
     const generation = state.snapshot?.generation;
     if (generation === undefined || (!force && diagnosticsAttempt.current === generation)) return;
-    diagnosticsAttempt.current = generation;
     void runExclusive("diagnostics", async (owner) => {
+      diagnosticsAttempt.current = generation;
       const data = await api.runtimeDiagnostics();
       if (!ownsOperation(owner, exclusiveOwnerRef.current)) return;
       dispatch({ type: "diagnostics-succeeded", diagnostics: toBoundedDiagnostics(data) });
@@ -827,7 +835,7 @@ export default function App() {
 
   useEffect(() => {
     if (state.phase === "backend-ready" && state.snapshot?.lifecycle === "ready" && state.diagnostics === null && state.activeAction === null) loadDiagnostics(false);
-  }, [loadDiagnostics, state.activeAction, state.diagnostics, state.phase, state.snapshot?.lifecycle]);
+  }, [exclusiveSettled, loadDiagnostics, state.activeAction, state.diagnostics, state.phase, state.snapshot?.lifecycle]);
 
   const loadHistory = useCallback(async (generation: number) => {
     const currentProject = projectRef.current;
@@ -1371,6 +1379,7 @@ export default function App() {
         !window.confirm("Discard the unsent draft and references and select this conversation?")) return;
     const operation = beginWorkspaceOperation("Selecting conversation");
     if (operation === null) return;
+    if (restoringSelection) restoredGenerationRef.current = operation.generation;
     const previousSlashCatalogOwner = slashCatalogOwner;
     setSlashCatalogOwner(null);
     setSelectionPreview(null);
@@ -1453,7 +1462,8 @@ export default function App() {
   }, [ownsOperation, scheduleOwnedFrame, applyConversation, beginWorkspaceOperation, finishWorkspaceOperation, focusComposer, slashCatalogOwner]);
 
   useEffect(() => {
-    if (sessionList === null || conversation.selected !== null || workspaceBusy !== null) return;
+    if (sessionList === null || conversation.selected !== null || workspaceBusy !== null ||
+        restoredGenerationRef.current === generationRef.current) return;
     const summary = conversationToRestore(projectRef.current?.projectId ?? null, sessionList, resumeSelectionRef.current);
     if (summary !== null) void selectConversation(sessionList.projectId, summary);
   }, [conversation.selected, selectConversation, sessionList, workspaceBusy]);
@@ -2003,6 +2013,19 @@ export default function App() {
   const retryDraftReady = composeTurnText(conversation.draft, conversation.annotations).trim().length > 0;
   const savedTurnFailed = conversation.failure !== null && !conversation.failure.cancelled && conversation.submittedContext !== null;
   const hasDraft = conversation.draft.length > 0 || conversation.draftReferences.length > 0 || writing.draft !== null;
+  const unsaved = unsavedWork({
+    documentPath: documentValue?.path ?? null, documentDirty, requirementsDraft: writing.draft !== null,
+    message: conversation.draft || (resumeDraftRef.current ?? ""), references: conversation.draftReferences.length, proposal: writingProposal,
+  });
+  const unsavedRef = useRef(unsaved);
+  unsavedRef.current = unsaved;
+  const hasUnsaved = unsaved.length > 0;
+  useEffect(() => {
+    if (!hasUnsaved) return;
+    const listener = listenCloseRequested(() => unsavedRef.current.length === 0 || window.confirm(closeQuestion(unsavedRef.current)));
+    listener.catch((error: unknown) => setWorkspaceIssue(workspaceError(error)));
+    return () => { void listener.then((remove) => remove(), () => undefined); };
+  }, [hasUnsaved]);
   const chooserVisible = chooserOpen && state.snapshot?.lifecycle === "ready" && state.diagnostics !== null;
   const lifecycleBlocked = interaction.turnActive || documentBusy || pendingApproval !== null || workspaceBusy !== null;
   const lifecycleReady = state.snapshot?.lifecycle === "ready";
@@ -2275,7 +2298,7 @@ export default function App() {
               onAnalyze: writingActionsReady && !conversation.draft.trimStart().startsWith("/") ? () => startWritingAction("analyze") : null,
             }}
             editor={{
-              onChange: updateDocument, annotationControls, citationEntries,
+              loadId: documentLoadId, onChange: updateDocument, annotationControls, citationEntries,
               onAddReference: renderConversation && idle && !chooserOpen ? addDocumentReference : undefined,
               onCursorLine: handleOutlineCursorLine,
               onViewport: handleOutlineViewport,

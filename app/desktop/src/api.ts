@@ -4,6 +4,7 @@
 // checks (U1) live here.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import {
   BACKEND_EVENT_NAME,
@@ -181,6 +182,11 @@ export type Api = ReturnType<typeof createApi>;
 const nativeInvoke: NativeInvoke = <T>(command: string, args?: Record<string, unknown>) => invoke<T>(command, args);
 
 export const api: Api = createApi(createBackendClient({ invoke: nativeInvoke }), nativeInvoke);
+
+/** Ask before the window closes. While this is not registered, the window closes natively. */
+export function listenCloseRequested(mayClose: () => boolean): Promise<() => void> {
+  return getCurrentWindow().onCloseRequested((event) => { if (!mayClose()) event.preventDefault(); });
+}
 
 /** Subscribes to the native backend event channel; resolves to the unsubscribe function. */
 export function listenBackendEvents(handler: (payload: unknown) => void): Promise<() => void> {

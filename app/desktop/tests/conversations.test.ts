@@ -390,6 +390,11 @@ test("restart selects nothing when the previously selected conversation was dele
   assert.equal(conversationToRestore("p1", list, resume), null);
 });
 
+test("restart does not reopen a conversation that cannot be read", () => {
+  const list = { projectId: "p1", items: [{ ...RESTORE_ITEMS[0], status: "unavailable" as const }] };
+  assert.equal(conversationToRestore("p1", list, { projectId: "p1", sessionId: RESTORE_ITEMS[0].sessionId }), null);
+});
+
 test("restart selects nothing without a resumable selection for the opened project", () => {
   const list = { projectId: "p1", items: RESTORE_ITEMS };
   assert.equal(conversationToRestore("p1", list, null), null);

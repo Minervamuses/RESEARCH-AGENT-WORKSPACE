@@ -17,7 +17,7 @@ export interface ConversationSelection {
 /**
  * The saved conversation to reselect once the opened project's list loads
  * (U19): the selection captured before a backend crash or restart, if that
- * conversation is still listed. Nothing is selected otherwise.
+ * conversation is still listed and readable. Nothing is selected otherwise.
  */
 export function conversationToRestore(
   openedProjectId: string | null,
@@ -26,7 +26,7 @@ export function conversationToRestore(
 ): SessionSummaryDto | null {
   if (openedProjectId === null || list === null || resume === null) return null;
   if (list.projectId !== openedProjectId || resume.projectId !== openedProjectId) return null;
-  return list.items.find((item) => item.sessionId === resume.sessionId) ?? null;
+  return list.items.find((item) => item.sessionId === resume.sessionId && item.status === "ready") ?? null;
 }
 
 export interface ConversationActivity {
