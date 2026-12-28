@@ -11,10 +11,14 @@ logger = logging.getLogger(__name__)
 # Bounded retry policy for transient provider failures: any 5xx response or a
 # network-level error is retried at most ``llm_max_retries`` times, however long
 # the failed attempt took. Sleeps grow 1, 2, 4 s and never exceed this cap, which
-# also bounds a server Retry-After hint. Timeouts are not retried: one attempt
-# may already have waited ``llm_request_timeout_ms``.
+# also bounds a server Retry-After hint. Read timeouts are not retried: one
+# attempt may already have waited ``llm_request_timeout_ms``.
 RETRY_MAX_INTERVAL_SECONDS = 8.0
-_RETRYABLE_ERRORS = (httpx.NetworkError, httpx.RemoteProtocolError)
+_RETRYABLE_ERRORS = (httpx.ConnectTimeout, httpx.NetworkError, httpx.RemoteProtocolError)
+
+# ``llm_request_timeout_ms`` allows for a long generation. Reaching the provider
+# never takes that long, so an unreachable one is reported within a few attempts.
+CONNECT_TIMEOUT_SECONDS = 10.0
 
 # Module-level so offline tests can skip real waits.
 _sleep = time.sleep
@@ -31,6 +35,14 @@ def _retry_delay(retry: int, retry_after: str | None) -> float:
     return min(2.0 ** (retry - 1), RETRY_MAX_INTERVAL_SECONDS)
 
 
+def _bound_connect(request: httpx.Request) -> None:
+    """Cap only the connect phase; the SDK's read limit is left as configured."""
+    limits = dict(request.extensions.get("timeout") or {})
+    configured = limits.get("connect")
+    limits["connect"] = min(CONNECT_TIMEOUT_SECONDS, configured or CONNECT_TIMEOUT_SECONDS)
+    request.extensions = {**request.extensions, "timeout": limits}
+
+
 def _log_retry(provider: str, retry: int, max_retries: int, cause: str, delay: float) -> None:
     logger.info("%s request retry %d/%d after %s in %.1fs", provider, retry, max_retries, cause, delay)
 
@@ -44,12 +56,15 @@ class RetryingClient(httpx.Client):
         self._max_retries = max_retries
 
     def send(self, request, **kwargs):
+        _bound_connect(request)
         retry = 0
         while True:
             try:
                 response = super().send(request, **kwargs)
-            except _RETRYABLE_ERRORS as exc:
-                if retry >= self._max_retries:
+            except httpx.TransportError as exc:
+                # Citation and Ollama traffic use httpx too, so the error says whose it is.
+                exc.model_provider = self._provider
+                if not isinstance(exc, _RETRYABLE_ERRORS) or retry >= self._max_retries:
                     raise
                 retry += 1
                 delay = _retry_delay(retry, None)
@@ -74,12 +89,15 @@ class RetryingAsyncClient(httpx.AsyncClient):
         self._max_retries = max_retries
 
     async def send(self, request, **kwargs):
+        _bound_connect(request)
         retry = 0
         while True:
             try:
                 response = await super().send(request, **kwargs)
-            except _RETRYABLE_ERRORS as exc:
-                if retry >= self._max_retries:
+            except httpx.TransportError as exc:
+                # Citation and Ollama traffic use httpx too, so the error says whose it is.
+                exc.model_provider = self._provider
+                if not isinstance(exc, _RETRYABLE_ERRORS) or retry >= self._max_retries:
                     raise
                 retry += 1
                 delay = _retry_delay(retry, None)

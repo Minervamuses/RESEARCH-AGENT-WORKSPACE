@@ -205,6 +205,26 @@ def test_load_mcp_tools_with_families_maps_loaded_tools(monkeypatch):
     assert families == {"web_fetch": "web_search", "github_repo": "github"}
 
 
+def test_a_server_that_never_lists_its_tools_becomes_a_diagnostic(monkeypatch):
+    class SilentClient:
+        def __init__(self, connections=None, **_kwargs):
+            pass
+
+        async def get_tools(self):
+            await asyncio.Event().wait()
+
+    import langchain_mcp_adapters.client as client_module
+    monkeypatch.setattr(client_module, "MultiServerMCPClient", SilentClient)
+    monkeypatch.setattr(mcp_module, "MCP_DISCOVERY_TIMEOUT_SECONDS", 0.05)
+    diagnostics: list[str] = []
+    tools, families = asyncio.run(mcp_module.load_mcp_tools_with_families(
+        specs=[mcp_module.MCPServerSpec(name="silent", command="x", args=[], env={})],
+        diagnostics=diagnostics,
+    ))
+    assert (tools, families) == ([], {})
+    assert len(diagnostics) == 1 and "no tool list within 0.05 s" in diagnostics[0]
+
+
 def test_two_dropins_with_same_tool_are_both_excluded(monkeypatch):
     @tool("shared_tool")
     def shared_tool(value: str) -> str:

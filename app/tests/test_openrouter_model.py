@@ -241,14 +241,23 @@ def test_request_timeout_is_finite_milliseconds_and_not_retried(offline_openrout
     assert offline_openrouter.requests[0].extensions["timeout"]["read"] == 600.0
 
 
-def test_connection_errors_are_retried_then_raised(offline_openrouter):
-    def refused(request, _count):
-        raise httpx.ConnectError("fixture refused", request=request)
+@pytest.mark.parametrize("error", [httpx.ConnectError, httpx.ConnectTimeout])
+@pytest.mark.parametrize("path", ["async", "sync"])
+def test_connection_errors_are_retried_then_raised(offline_openrouter, error, path):
+    def unreachable(request, _count):
+        raise error("fixture unreachable", request=request)
 
-    model = offline_openrouter.build(refused)
-    with pytest.raises(httpx.ConnectError):
-        asyncio.run(model.ainvoke([HumanMessage(content="hi")]))
+    model = offline_openrouter.build(unreachable)
+    with pytest.raises(error) as failure:
+        if path == "async":
+            asyncio.run(model.ainvoke([HumanMessage(content="hi")]))
+        else:
+            model.invoke([HumanMessage(content="hi")])
     assert len(offline_openrouter.requests) == 3 and offline_openrouter.clock.sleeps == [1.0, 2.0]
+    assert failure.value.model_provider == "openrouter"
+    # Only reaching the provider is short; a long generation keeps the full limit.
+    limits = offline_openrouter.requests[0].extensions["timeout"]
+    assert (limits["connect"], limits["read"]) == (10.0, 600.0)
 
 
 def test_long_retry_after_is_capped_and_a_later_success_keeps_usage(offline_openrouter):

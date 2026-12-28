@@ -149,7 +149,7 @@ def test_sync_provider_scope_awaits_native_async_cancellation_cleanup(monkeypatc
         elif provider == "tagger":
             class Client:
                 def __init__(self, **kwargs):
-                    assert kwargs["max_retries"] == 10
+                    assert kwargs["max_retries"] == 3
                     assert kwargs["timeout"] == "original timeout"
                     self.chat = SimpleNamespace(completions=SimpleNamespace(create=request))
 
@@ -164,7 +164,7 @@ def test_sync_provider_scope_awaits_native_async_cancellation_cleanup(monkeypatc
             wrapper = GeminiLLM.__new__(GeminiLLM)
             wrapper.model = "fixture"
             wrapper.client = SimpleNamespace(
-                api_key="fixture", max_retries=10, timeout="original timeout",
+                api_key="fixture", max_retries=3, timeout="original timeout",
                 chat=SimpleNamespace(completions=SimpleNamespace(create=lambda **_kwargs: SimpleNamespace(
                     choices=[SimpleNamespace(message=SimpleNamespace(content="sync result"))],
                 ))),

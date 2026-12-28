@@ -2,6 +2,7 @@
 
 from typing import Any
 
+import httpx
 from openai import AsyncOpenAI, OpenAI
 
 from rag.types import invoke_provider
@@ -10,7 +11,10 @@ from rag.types import invoke_provider
 class ChatCompletionsLLM:
     """Simple prompt→text calls to one OpenAI-compatible endpoint. Used by LLMTagger."""
 
-    MAX_RETRIES = 10
+    MAX_RETRIES = 3
+    # Tag replies are short. The SDK also retries timeouts, so its 600 s default
+    # could hold one folder for well over an hour.
+    TIMEOUT = httpx.Timeout(120.0, connect=10.0)
     base_url: str
     request_defaults: dict[str, Any] = {}
     """Provider-specific request fields sent with every call."""
@@ -21,6 +25,7 @@ class ChatCompletionsLLM:
             base_url=self.base_url,
             api_key=api_key,
             max_retries=self.MAX_RETRIES,
+            timeout=self.TIMEOUT,
         )
         self.model = model
 

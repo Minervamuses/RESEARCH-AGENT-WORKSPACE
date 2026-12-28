@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 from langgraph.errors import GraphRecursionError
 from agent.conversations import ConversationError, ConversationSnapshot
@@ -35,6 +35,21 @@ _KNOWLEDGE_MUTATIONS = {
     "knowledge.ingest_folder",
     "knowledge.prune_apply",
 }
+
+
+_PROVIDER_MODULES = (
+    "google.genai", "langchain_google_genai", "openrouter", "langchain_openrouter", "openai",
+)
+
+
+def _chain(exc: BaseException) -> Iterator[BaseException]:
+    """Yield an exception and everything that caused it, once each."""
+    current: BaseException | None = exc
+    seen: set[int] = set()
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        yield current
+        current = current.__cause__ or current.__context__
 
 
 class DesktopServiceError(ProtocolError):
@@ -112,24 +127,22 @@ class _ErrorMapping:
                 "GEMINI_NOT_CONFIGURED",
                 "The Gemini API key (GEMINI_API_KEY) is not configured.",
             )
-        if method == "session.turn":
+        if self._from_model_provider(exc):
             status_code = self._exception_http_status(exc)
             if status_code == 429:
                 return DesktopServiceError(
                     "PROVIDER_RATE_LIMITED",
-                    "The model provider is rate limited. Your draft was preserved.",
+                    "The model provider is rate limited."
+                    + (" Your draft was preserved." if method == "session.turn" else ""),
                     retryable=True,
                 )
-            if status_code is not None or self._exception_chain_looks_provider_owned(exc):
-                retryable = status_code is None or status_code >= 500 or status_code in {
-                    408,
-                    409,
-                }
-                return DesktopServiceError(
-                    "PROVIDER_REQUEST_FAILED",
-                    "The model provider could not complete the turn.",
-                    retryable=retryable,
-                )
+            return DesktopServiceError(
+                "PROVIDER_REQUEST_FAILED",
+                "The model provider could not be reached or did not answer in time."
+                if status_code is None
+                else "The model provider could not complete the request.",
+                retryable=status_code is None or status_code >= 500 or status_code in {408, 409},
+            )
         if isinstance(exc, ManagementError):
             code = (
                 "EXTENSION_APPLY_FAILED"
@@ -187,13 +200,7 @@ class _ErrorMapping:
                 )
             code = (
                 "RAG_WRITE_FAILED"
-                if method
-                in {
-                    "knowledge.init_workspace",
-                    "knowledge.ingest_file",
-                    "knowledge.ingest_folder",
-                    "knowledge.prune_apply",
-                }
+                if partial_write
                 else "RAG_READ_FAILED"
             )
             return DesktopServiceError(
@@ -218,49 +225,27 @@ class _ErrorMapping:
 
     @staticmethod
     def _exception_chain_contains(exc: BaseException, text: str) -> bool:
-        current: BaseException | None = exc
-        seen: set[int] = set()
-        while current is not None and id(current) not in seen:
-            seen.add(id(current))
-            if text in str(current):
-                return True
-            current = current.__cause__ or current.__context__
-        return False
+        return any(text in str(item) for item in _chain(exc))
 
     @staticmethod
     def _exception_chain_text(exc: BaseException) -> str:
-        parts: list[str] = []
-        current: BaseException | None = exc
-        seen: set[int] = set()
-        while current is not None and id(current) not in seen:
-            seen.add(id(current))
-            parts.append(f"{type(current).__module__}.{type(current).__name__}: {current}")
-            current = current.__cause__ or current.__context__
-        return " | ".join(parts)
+        return " | ".join(
+            f"{type(item).__module__}.{type(item).__name__}: {item}" for item in _chain(exc)
+        )
 
     @staticmethod
     def _exception_http_status(exc: BaseException) -> int | None:
-        current: BaseException | None = exc
-        seen: set[int] = set()
-        while current is not None and id(current) not in seen:
-            seen.add(id(current))
-            for source in (current, getattr(current, "response", None)):
+        for item in _chain(exc):
+            for source in (item, getattr(item, "response", None)):
                 status = getattr(source, "status_code", None)
                 if type(status) is int and 400 <= status <= 599:
                     return status
-            current = current.__cause__ or current.__context__
         return None
 
     @staticmethod
-    def _exception_chain_looks_provider_owned(exc: BaseException) -> bool:
-        current: BaseException | None = exc
-        seen: set[int] = set()
-        prefixes = (
-            "httpx", "openai", "langchain_openrouter", "google.genai", "langchain_google_genai",
+    def _from_model_provider(exc: BaseException) -> bool:
+        """Transport errors carry a tag from ``agent.llm.retry``; SDK errors their module."""
+        return any(
+            hasattr(item, "model_provider") or type(item).__module__.startswith(_PROVIDER_MODULES)
+            for item in _chain(exc)
         )
-        while current is not None and id(current) not in seen:
-            seen.add(id(current))
-            if type(current).__module__.startswith(prefixes):
-                return True
-            current = current.__cause__ or current.__context__
-        return False

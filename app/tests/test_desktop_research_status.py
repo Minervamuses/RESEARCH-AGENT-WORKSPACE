@@ -317,6 +317,24 @@ def test_status_update_rejects_duplicate_and_active_turn(tmp_path, monkeypatch):
     asyncio.run(exercise())
 
 
+def test_a_provider_that_never_answers_ends_the_update_and_frees_the_app(tmp_path, monkeypatch):
+    service, project, repo = _project(tmp_path)
+    _turn(repo, project, "2026-12-12", "問題", "回答")
+    model = Mock()
+    model.with_structured_output.return_value = model
+
+    async def never(_messages):
+        await asyncio.Event().wait()
+
+    model.ainvoke = never
+    monkeypatch.setattr(status, "get_chat_model", lambda _config: model)
+    monkeypatch.setattr(status, "MODEL_TIMEOUT_SECONDS", 0.05)
+    with pytest.raises(Exception) as failure:
+        asyncio.run(service.dispatch("research.status", {"projectId": project["projectId"]}))
+    assert (failure.value.code, failure.value.retryable) == ("PROVIDER_REQUEST_FAILED", True)
+    assert not service._research_updating
+
+
 def test_panel_orders_by_status_then_latest_mention():
     def history(state, date):
         return [status.Entry(

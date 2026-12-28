@@ -39,6 +39,10 @@ MCP_LOG_KEEP_ROTATED = 3
 # at min(this, DEFAULT_TIMEOUT); each tool call keeps the full DEFAULT_TIMEOUT.
 WEB_SEARCH_STARTUP_TIMEOUT_MS = 15000
 
+# Every other server gets one cap for the same phase. It is longer because a
+# first start may still download its package.
+MCP_DISCOVERY_TIMEOUT_SECONDS = 60.0
+
 
 @dataclass(frozen=True)
 class MCPServerSpec:
@@ -549,7 +553,15 @@ async def load_mcp_tools_with_families(
                 )
             else:
                 client = MultiServerMCPClient(connections=connections)
-                server_tools = await client.get_tools()
+                try:
+                    async with asyncio.timeout(MCP_DISCOVERY_TIMEOUT_SECONDS) as limit:
+                        server_tools = await client.get_tools()
+                except TimeoutError as exc:
+                    if not limit.expired():
+                        raise
+                    raise TimeoutError(
+                        f"no tool list within {MCP_DISCOVERY_TIMEOUT_SECONDS:g} s"
+                    ) from exc
         except Exception as exc:
             return None, stage, exc
         return server_tools, stage, None

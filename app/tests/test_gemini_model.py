@@ -2,6 +2,8 @@
 
 import asyncio
 import json
+import socket
+import time
 from types import SimpleNamespace
 
 import httpx
@@ -102,6 +104,7 @@ def test_request_uses_the_gemini_key_model_and_limits(offline_gemini, path):
     assert request.url.path.endswith("/models/gemini-4-neon:generateContent")
     assert request.headers["x-goog-api-key"] == "paid-gemini-key"
     assert request.extensions["timeout"]["read"] == 600.0
+    assert request.extensions["timeout"]["connect"] == 10.0
     assert json.loads(request.content)["generationConfig"]["maxOutputTokens"] == 1234
 
 
@@ -169,6 +172,57 @@ def test_gemini_failures_map_to_desktop_errors(offline_gemini, status, code, ret
     mapped = _ErrorMapping()._map_exception("session.turn", failure.value)
     assert (mapped.code, mapped.retryable) == (code, retryable)
     assert len(offline_gemini.requests) == 1
+
+
+_ALL_METHODS = ["session.turn", "research.status", "knowledge.ingest_folder", "extensions.preview"]
+
+
+@pytest.mark.parametrize("path", ["async", "sync"])
+def test_an_unreachable_provider_is_reported_by_name_everywhere(monkeypatch, tmp_path, path):
+    """2026-12-28: a refused network path held the app for ten minutes, then said "internal error"."""
+    monkeypatch.setenv("GEMINI_API_KEY", "paid-gemini-key")
+    monkeypatch.setattr(retry, "CONNECT_TIMEOUT_SECONDS", 0.1)
+    model = get_chat_model(AgentConfig(persist_dir=str(tmp_path), llm_max_retries=0))
+    # A full backlog accepts no handshake, which is what an unreachable host looks like.
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(0)
+    port = listener.getsockname()[1]
+    fillers = []
+    try:
+        for _ in range(4):
+            filler = socket.socket()
+            filler.setblocking(False)
+            filler.connect_ex(("127.0.0.1", port))
+            fillers.append(filler)
+        client = model.client._api_client
+        client._http_options.base_url = f"http://127.0.0.1:{port}"
+        started = time.monotonic()
+        with pytest.raises(httpx.ConnectTimeout) as failure:
+            if path == "async":
+                asyncio.run(model.ainvoke([HumanMessage(content="hi")]))
+            else:
+                model.invoke([HumanMessage(content="hi")])
+        assert time.monotonic() - started < 5
+    finally:
+        for item in (*fillers, listener):
+            item.close()
+
+    for method in _ALL_METHODS:
+        mapped = _ErrorMapping()._map_exception(method, failure.value)
+        assert (mapped.code, mapped.retryable) == ("PROVIDER_REQUEST_FAILED", True), method
+
+
+def test_a_provider_404_during_ingest_is_not_blamed_on_ollama(offline_gemini):
+    model = offline_gemini.build(lambda _request: _failure(404))
+    with pytest.raises(Exception) as failure:
+        asyncio.run(model.ainvoke([HumanMessage(content="hi")]))
+    assert _ErrorMapping()._map_exception("knowledge.ingest_folder", failure.value).code == "PROVIDER_REQUEST_FAILED"
+
+
+def test_other_http_traffic_is_not_reported_as_the_model_provider():
+    citation_lookup = httpx.ConnectTimeout("doi.org did not answer")
+    assert _ErrorMapping()._map_exception("bibliography.add", citation_lookup).code == "INTERNAL_ERROR"
 
 
 def test_a_missing_gemini_key_is_named_in_the_desktop_error():

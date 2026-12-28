@@ -14,11 +14,15 @@ from pydantic import BaseModel, Field
 
 from agent.config import AgentConfig
 from agent.conversations import ConversationRepository
-from agent.desktop.errors import EventSink
+from agent.desktop.errors import DesktopServiceError, EventSink
 from agent.desktop.project import ProjectConflictError, ProjectError, project_conversations
 from agent.desktop.protocol import ProtocolError, encode_success_result
 from agent.llm import get_chat_model
 from agent.skills import load_skill_runtime
+
+
+# Longest wait for one batch. Ordinary turns have Stop; this update runs unasked.
+MODEL_TIMEOUT_SECONDS = 180.0
 
 
 class Source(BaseModel):
@@ -227,7 +231,15 @@ async def summarize(
         }
         while True:
             message = HumanMessage(content=json.dumps(payload, ensure_ascii=False))
-            result = await model.ainvoke([system, message])
+            try:
+                async with asyncio.timeout(MODEL_TIMEOUT_SECONDS):
+                    result = await model.ainvoke([system, message])
+            except TimeoutError as exc:
+                raise DesktopServiceError(
+                    "PROVIDER_REQUEST_FAILED",
+                    "The model provider did not finish the research status update in time.",
+                    retryable=True,
+                ) from exc
             if not result.lookback:
                 break
             if "earlier" in payload:
