@@ -281,6 +281,8 @@ export interface RuntimeDiagnosticsDto {
   condaPrefix: string | null;
   protocolVersion: 1;
   backendVersion: string;
+  model: string;
+  modelKeyConfigured: boolean;
   openRouterConfigured: boolean;
   openAlexConfigured: boolean;
   storePath: string;

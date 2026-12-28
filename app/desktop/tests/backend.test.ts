@@ -97,6 +97,8 @@ const diagnostics: RuntimeDiagnosticsDto = {
   condaPrefix: "/conda/envs/app",
   protocolVersion: 1,
   backendVersion: "0.1.0",
+  model: "gemini:gemini-4-neon",
+  modelKeyConfigured: true,
   openRouterConfigured: false,
   openAlexConfigured: true,
   storePath: "/workspace/app/store",

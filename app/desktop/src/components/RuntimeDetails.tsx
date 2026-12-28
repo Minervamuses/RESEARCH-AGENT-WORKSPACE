@@ -13,6 +13,8 @@ export function RuntimeDetails({ diagnostics }: { diagnostics: BoundedRuntimeDia
         <div><dt>Backend</dt><dd>{diagnostics.backendVersion}</dd></div>
         <div><dt>Protocol</dt><dd>v{diagnostics.protocolVersion}</dd></div>
         <div><dt>Conda environment</dt><dd>{diagnostics.condaEnvironment ?? "Not detected"}</dd></div>
+        <div><dt>Model</dt><dd>{diagnostics.model}</dd></div>
+        <div><dt>Model API key</dt><dd>{configuredLabel(diagnostics.modelKeyConfigured)}</dd></div>
         <div><dt>OpenRouter</dt><dd>{configuredLabel(diagnostics.openRouterConfigured)}</dd></div>
         <div><dt>OpenAlex</dt><dd>{configuredLabel(diagnostics.openAlexConfigured)}</dd></div>
         <div><dt>MCP</dt><dd>{diagnostics.mcpEnabled ? "Enabled" : "Disabled"}</dd></div>

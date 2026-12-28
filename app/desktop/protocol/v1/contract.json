@@ -491,6 +491,8 @@
       "condaPrefix": {"type": "nullableString", "required": true, "maxBytes": 8192},
       "protocolVersion": {"type": "integer", "required": true, "minimum": 1, "maximum": 1},
       "backendVersion": {"type": "string", "required": true, "maxBytes": 256},
+      "model": {"type": "string", "required": true, "maxBytes": 256},
+      "modelKeyConfigured": {"type": "boolean", "required": true},
       "openRouterConfigured": {"type": "boolean", "required": true},
       "openAlexConfigured": {"type": "boolean", "required": true},
       "storePath": {"type": "string", "required": true, "maxBytes": 8192},

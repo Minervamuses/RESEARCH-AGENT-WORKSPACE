@@ -24,6 +24,7 @@ from agent.desktop.protocol import DURABLE_TURN_METHODS, PROTOCOL_VERSION
 from agent.desktop.documents import DocumentError, DocumentWorkspace
 from agent.extensions.manager import ExtensionManager, ExtensionPreview
 from agent.ingest import diff_folder, ingest_file, ingest_folder, init_workspace, prune_folder
+from agent.llm import model_key_name
 from agent.paths import find_app_root
 from agent.session import ChatSession
 from agent.skills.runtime import SkillSelectionError
@@ -360,6 +361,10 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
             "condaPrefix": str(Path(conda_prefix).resolve()) if conda_prefix else None,
             "protocolVersion": PROTOCOL_VERSION,
             "backendVersion": backend_version,
+            "model": self.config.llm_model,
+            "modelKeyConfigured": bool(
+                self.environ.get(model_key_name(self.config), "").strip()
+            ),
             "openRouterConfigured": bool(
                 self.environ.get("OPENROUTER_API_KEY", "").strip()
             ),

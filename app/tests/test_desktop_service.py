@@ -193,6 +193,8 @@ def test_diagnostics_stays_available_without_provider_keys(tmp_path: Path) -> No
     diagnostics = asyncio.run(service.dispatch("runtime.diagnostics", {}))
 
     assert diagnostics["backendState"] == "ready"
+    assert diagnostics["model"] == "gemini:gemini-4-neon"
+    assert diagnostics["modelKeyConfigured"] is False
     assert diagnostics["openRouterConfigured"] is False
     assert diagnostics["openAlexConfigured"] is False
     assert "ollamaReachable" not in diagnostics

@@ -62,6 +62,8 @@ export interface BoundedRuntimeDiagnostics {
   appRoot: string;
   workingDirectory: string;
   storePath: string;
+  model: string;
+  modelKeyConfigured: boolean;
   openRouterConfigured: boolean;
   openAlexConfigured: boolean;
   mcpEnabled: boolean;
@@ -361,6 +363,8 @@ export function toBoundedDiagnostics(value: RuntimeDiagnosticsDto): BoundedRunti
     appRoot: boundedPath(value.appRoot),
     workingDirectory: boundedPath(value.workingDirectory),
     storePath: boundedPath(value.storePath),
+    model: boundText(value.model, 256),
+    modelKeyConfigured: value.modelKeyConfigured,
     openRouterConfigured: value.openRouterConfigured,
     openAlexConfigured: value.openAlexConfigured,
     mcpEnabled: value.mcpEnabled,

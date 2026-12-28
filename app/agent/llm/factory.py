@@ -8,6 +8,11 @@ from agent.llm.gemini import get_gemini_chat_model
 from agent.llm.openrouter import get_openrouter_chat_model
 
 
+def model_key_name(config: AgentConfig) -> str:
+    """Return the environment variable that holds the main model's API key."""
+    return "GEMINI_API_KEY" if config.llm_model.startswith(GEMINI_MODEL_PREFIX) else "OPENROUTER_API_KEY"
+
+
 def get_chat_model(config: AgentConfig | None = None) -> BaseChatModel:
     """Return the configured main chat model for use with LangGraph.
 
