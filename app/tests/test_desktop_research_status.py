@@ -189,12 +189,14 @@ def test_skips_retry_and_failed_update_leave_file_and_cursors_intact(tmp_path, m
         refresh()
     assert file.read_bytes() == saved
     with monkeypatch.context() as patch:
-        patch.setattr(status.os, "replace", Mock(side_effect=OSError("full")))
+        patch.setattr("agent.paths.os.replace", Mock(side_effect=OSError("full")))
         with pytest.raises(OSError, match="full"):
             refresh()
     assert file.read_bytes() == saved and status.read_report(file.parent, key)[0] == previous
     assert not list(file.parent.glob(".RESEARCH-STATUS.*"))
+    file.chmod(0o640)
     result = refresh()
+    assert file.stat().st_mode & 0o777 == 0o640  # An update keeps the author's permissions.
     assert not result.skipped and result.positions[missing] == 1
     assert result.items["修改方法章"][0].superseded
     assert "已被取代" in file.read_text() and "使用者更正" in file.read_text()

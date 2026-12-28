@@ -22,19 +22,18 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import io
 import json
 import os
-import stat
 import subprocess
 import sys
-import tempfile
 import zipfile
 from pathlib import Path
 from typing import Any
 
 from lxml import etree
 
-from agent.paths import find_app_root
+from agent.paths import find_app_root, write_bytes_atomic
 
 BIME_TIMEOUT_SECONDS = 180.0
 _DETAIL_CHARS = 1_000
@@ -197,16 +196,11 @@ def split_front_matter(path: Path) -> bool:
         raise BimeExportError(f"{path.name} has no readable {_DOCUMENT_PART}.") from exc
     if updated is None:
         return False
-    fd, temp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
-    try:
-        with os.fdopen(fd, "wb") as handle, zipfile.ZipFile(handle, "w") as archive:
-            for info, data in members:
-                archive.writestr(info, updated if info.filename == _DOCUMENT_PART else data)
-        os.chmod(temp, stat.S_IMODE(path.stat().st_mode))
-        os.replace(temp, path)
-    except BaseException:
-        Path(temp).unlink(missing_ok=True)
-        raise
+    content = io.BytesIO()
+    with zipfile.ZipFile(content, "w") as archive:
+        for info, data in members:
+            archive.writestr(info, updated if info.filename == _DOCUMENT_PART else data)
+    write_bytes_atomic(path, content.getvalue())
     return True
 
 

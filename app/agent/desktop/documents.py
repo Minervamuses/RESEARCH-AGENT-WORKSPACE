@@ -6,12 +6,12 @@ import copy
 import hashlib
 import os
 import re
-import tempfile
 import threading
 from pathlib import Path
 from typing import Any
 
 from agent.document_context import utf16_length
+from agent.paths import write_bytes_atomic
 
 MAX_TEXT_BYTES = 1_048_576
 MAX_PATH_BYTES = 8192
@@ -412,25 +412,6 @@ class DocumentWorkspace:
     def _same_editor(left: dict[str, Any], right: dict[str, Any]) -> bool:
         return all(left[key] == right[key] for key in ("rootPath", "path", "editorRevision", "sourceText"))
 
-    @staticmethod
-    def _write(path: Path, text: str) -> None:
-        temporary: str | None = None
-        try:
-            with tempfile.NamedTemporaryFile(dir=path.parent, prefix=f".{path.name}.", delete=False) as stream:
-                temporary = stream.name
-                os.chmod(temporary, path.stat().st_mode & 0o777)
-                stream.write(text.encode("utf-8"))
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temporary, path)
-            temporary = None
-        finally:
-            if temporary is not None:
-                try:
-                    os.unlink(temporary)
-                except FileNotFoundError:
-                    pass
-
     def _result(
         self, candidate: dict[str, Any], current: dict[str, Any], expected: dict[str, Any],
     ) -> dict[str, Any]:
@@ -450,7 +431,7 @@ class DocumentWorkspace:
         if current["editorRevision"] == MAX_SAFE_INTEGER and candidate["candidateText"] != current["sourceText"]:
             return {**result, "status": "failed", "candidateText": candidate["candidateText"], "issue": "editorRevision cannot advance beyond the safe integer limit"}
         try:
-            self._write(path, candidate["candidateText"])
+            write_bytes_atomic(path, candidate["candidateText"].encode("utf-8"))
         except OSError as exc:
             return {**result, "status": "failed", "candidateText": candidate["candidateText"], "currentDiskText": disk_text, "issue": str(exc)}
         saved_fingerprint = hashlib.sha256(candidate["candidateText"].encode("utf-8")).hexdigest()

@@ -195,7 +195,7 @@ def test_write_failure_preserves_candidate_and_editor(tmp_path, monkeypatch):
     candidate = documents.prepare(current, "candidate", turn_id="turn", call_id="call")
     def fail(*_args):
         raise PermissionError("read only")
-    monkeypatch.setattr(documents, "_write", fail)
+    monkeypatch.setattr("agent.desktop.documents.write_bytes_atomic", fail)
     result = documents.apply(candidate, current)
     assert result["status"] == "failed"
     assert result["candidateText"] == "candidate"
@@ -214,7 +214,7 @@ def test_candidate_is_bound_to_operation_and_duplicate_never_reapplies(tmp_path,
         documents.prepare(base, "different", turn_id="turn", call_id="call")
     def fail(*_args):
         raise AssertionError("successful operation must not be replayed")
-    monkeypatch.setattr(documents, "_write", fail)
+    monkeypatch.setattr("agent.desktop.documents.write_bytes_atomic", fail)
     assert documents.apply(candidate, snapshot_from_result(result)) == result
     assert documents.apply(candidate, base) == result
     newer_editor = {**snapshot_from_result(result), "editorRevision": 2, "sourceText": "later editor"}

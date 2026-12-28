@@ -5,7 +5,6 @@ import hashlib
 import json
 import logging
 import os
-import tempfile
 from datetime import UTC, datetime
 from html import escape
 from pathlib import Path
@@ -24,6 +23,7 @@ from agent.desktop.protocol import ProtocolError, encode_success_result
 from agent.desktop.writing_actions import find_passage
 from agent.local_work import await_sync_work
 from agent.llm import get_chat_model
+from agent.paths import write_bytes_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -394,19 +394,12 @@ def _save(root: Path, report: Report, previous: str | None) -> str:
         raise ProjectError(f"Cannot display the updated research status: {exc}") from exc
     path = root / STATUS_FILENAME
     text = _markdown(report)
-    with tempfile.NamedTemporaryFile(
-        mode="w", encoding="utf-8", prefix=".RESEARCH-STATUS.", dir=root, delete=False,
-    ) as temporary:
-        staging = Path(temporary.name)
-        try:
-            temporary.write(text)
-            temporary.flush()
-            os.fsync(temporary.fileno())
-            if _read(path) != previous:
-                raise ProjectConflictError(f"{STATUS_FILENAME} changed during the update.")
-            os.replace(staging, path)
-        finally:
-            staging.unlink(missing_ok=True)
+
+    def unchanged() -> None:
+        if _read(path) != previous:
+            raise ProjectConflictError(f"{STATUS_FILENAME} changed during the update.")
+
+    write_bytes_atomic(path, text.encode("utf-8"), before_replace=unchanged)
     return text
 
 

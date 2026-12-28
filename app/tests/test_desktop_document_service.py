@@ -13,6 +13,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from agent.desktop.protocol import success_result
 from agent.desktop.service import DesktopServiceError
+from agent.paths import write_bytes_atomic
 from desktop_support import _select_all, _Sink, _setup, submission
 
 
@@ -160,11 +161,11 @@ def test_retry_after_save_does_not_write_candidate_twice(tmp_path, monkeypatch):
         context = _select_all(context)
         service._permission_mode = "bypass"
         writes = []
-        original_write = service._documents._write
+        original_write = write_bytes_atomic
         def counted_write(target, text):
             writes.append(text)
             original_write(target, text)
-        monkeypatch.setattr(service._documents, "_write", counted_write)
+        monkeypatch.setattr("agent.desktop.documents.write_bytes_atomic", counted_write)
         model.fail_after_save = True
         sink = _Sink(service, context)
         params = {"text": "改寫稿件", "turnId": uuid.uuid4().hex, "retry": False, "documentContext": context}
@@ -590,13 +591,13 @@ def test_same_turn_reference_edits_keep_prior_saved_text_and_utf16_ranges(tmp_pa
 
         model.ainvoke = edit_in_order
         writes = []
-        original_write = service._documents._write
+        original_write = write_bytes_atomic
 
         def count_write(target, content):
-            writes.append(content)
+            writes.append(content.decode("utf-8"))
             original_write(target, content)
 
-        monkeypatch.setattr(service._documents, "_write", count_write)
+        monkeypatch.setattr("agent.desktop.documents.write_bytes_atomic", count_write)
 
         def follow_save(sink, receipt):
             sink.context = {key: receipt[key] for key in (

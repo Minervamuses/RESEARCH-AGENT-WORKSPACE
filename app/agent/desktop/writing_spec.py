@@ -17,13 +17,13 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import tempfile
 import threading
 from pathlib import Path
 from typing import Any
 
 from agent.conversations.models import MAX_WRITING_SPEC_BYTES
 from agent.desktop.documents import DocumentError
+from agent.paths import fsync_directory, write_bytes_atomic
 
 RECORD_VERSION = 1
 _MAX_RECORD_BYTES = 131_072
@@ -158,33 +158,14 @@ class WritingSpecStore:
                 _relative, file = self._location(path)
                 try:
                     file.unlink()
-                    self._sync()
+                    fsync_directory(self._directory)
                 except OSError as exc:
                     raise WritingSpecError(f"The writing requirements could not be cleared: {exc}") from exc
             return {"path": str(path), **_NONE}
 
     def _write(self, file: Path, content: bytes) -> None:
-        temporary: Path | None = None
         try:
             self._directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-            descriptor, name = tempfile.mkstemp(prefix=f".{file.stem}.", suffix=".tmp", dir=self._directory)
-            temporary = Path(name)
-            with os.fdopen(descriptor, "wb") as handle:
-                handle.write(content)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temporary, file)
-            temporary = None
-            self._sync()
+            write_bytes_atomic(file, content, mode=0o600)
         except OSError as exc:
             raise WritingSpecError(f"The writing requirements could not be saved: {exc}") from exc
-        finally:
-            if temporary is not None:
-                temporary.unlink(missing_ok=True)
-
-    def _sync(self) -> None:
-        descriptor = os.open(self._directory, os.O_RDONLY)
-        try:
-            os.fsync(descriptor)
-        finally:
-            os.close(descriptor)

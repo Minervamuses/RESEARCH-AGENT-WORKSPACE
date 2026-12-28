@@ -17,12 +17,10 @@ import os
 import re
 import unicodedata
 import urllib.parse
-import uuid
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from agent.paths import fsync_directory
+from agent.paths import write_bytes_atomic
 from skills.citation.doi import canonicalize_doi
 from skills.citation.normalize import ARXIV_ID
 
@@ -33,7 +31,6 @@ LIBRARY_WRITE_FAILED = "library_write_failed"
 
 LAYOUTS: tuple[int | str, ...] = (1, 2, 4, "\t")
 NEW_FILE_LAYOUT: int | str = 1
-NEW_FILE_MODE = 0o644
 
 TITLE_STOPWORDS = frozenset({
     "a", "an", "the", "of", "on", "in", "for", "and", "or", "to", "with",
@@ -363,10 +360,6 @@ def write_atomic(library: Library) -> None:
             f"{path.name} changed on disk since it was read; nothing was written",
         )
     data = serialize(library.items, library.layout).encode("utf-8")
-    try:
-        mode = path.stat().st_mode & 0o7777 if current is not None else NEW_FILE_MODE
-    except OSError:
-        mode = NEW_FILE_MODE
 
     def unchanged_since_read() -> None:
         if fingerprint(path) != library.fingerprint:
@@ -375,46 +368,8 @@ def write_atomic(library: Library) -> None:
                 f"{path.name} changed on disk while writing; nothing was written",
             )
 
-    write_bytes_atomic(path, data, mode=mode, before_replace=unchanged_since_read)
-    library.fingerprint = hashlib.sha256(data).hexdigest()
-
-
-def write_bytes_atomic(
-    path: Path,
-    data: bytes,
-    *,
-    mode: int = NEW_FILE_MODE,
-    before_replace: Callable[[], None] | None = None,
-) -> None:
-    """Write a new or replacement file atomically (temp file, fsync, replace).
-
-    *before_replace* runs after the temp file is durable and just before the
-    rename; a LibraryError it raises discards the temp file and propagates.
-    """
-    path = Path(path)
-    temp = path.parent / f".{path.name}.{uuid.uuid4().hex}.tmp"
     try:
-        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        try:
-            os.write(fd, data)
-            os.fsync(fd)
-        finally:
-            os.close(fd)
-        os.chmod(temp, mode)
-        if before_replace is not None:
-            before_replace()
-        os.replace(temp, path)
-        fsync_directory(path.parent)
-    except LibraryError:
-        _unlink(temp)
-        raise
+        write_bytes_atomic(path, data, before_replace=unchanged_since_read)
     except OSError as exc:
-        _unlink(temp)
         raise LibraryError(LIBRARY_WRITE_FAILED, f"cannot write {path}: {exc}") from exc
-
-
-def _unlink(path: Path) -> None:
-    try:
-        path.unlink()
-    except OSError:
-        pass
+    library.fingerprint = hashlib.sha256(data).hexdigest()

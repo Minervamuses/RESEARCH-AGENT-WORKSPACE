@@ -18,6 +18,7 @@ from agent.skills import discover_skills
 from agent.skills.runtime import combine_skill_runtimes, load_skill_runtime, resolve_skill_references
 from agent.state import skill_runtime_to_agent_state
 from agent.turns.results import TurnOutcome
+from agent.paths import write_bytes_atomic
 from desktop_support import _open_test_project, _service, submission
 
 
@@ -124,11 +125,11 @@ def test_two_real_catalog_skills_see_both_instructions_and_saved_first_product(t
         context = await service.dispatch("document.open", {"path": str(path)})
         context.update(rangeStartUtf16=3, rangeEndUtf16=9)
         writes = []
-        write = service._documents._write
+        write = write_bytes_atomic
         def count_write(path, text):
             writes.append(text)
             return write(path, text)
-        monkeypatch.setattr(service._documents, "_write", count_write)
+        monkeypatch.setattr("agent.desktop.documents.write_bytes_atomic", count_write)
         class Sink:
             request_id = str(uuid.uuid4())
             def __init__(self):

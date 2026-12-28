@@ -15,6 +15,7 @@ from agent.desktop.project import (
 )
 from agent.desktop.documents import DocumentError
 from agent.local_work import run_local_work
+from agent.paths import write_bytes_atomic
 from skills.citation.citekeys import format_for_path as citation_format_for_path
 from skills.citation import csl_render
 from skills.citation import library as citation_library
@@ -243,12 +244,14 @@ class _BibliographyOps:
                 data = csl_render.export_markdown(snapshot["sourceText"], library_path, style_id).encode("utf-8")
             else:
                 data = csl_render.export_docx(snapshot["sourceText"], library_path, style_id, resource_dir=document_path.parent)
-            citation_library.write_bytes_atomic(target, data)
+            write_bytes_atomic(target, data)
 
         try:
             await run_local_work(export)
         except (csl_render.RenderError, LibraryError) as exc:
             raise self._bibliography_error(exc) from exc
+        except OSError as exc:
+            raise DesktopServiceError("BIBLIOGRAPHY_FAILED", f"cannot write {target}: {exc}") from exc
         return {"format": fmt, "path": str(target)}
 
     async def _bime_export(self, snapshot: dict[str, Any], library_path: Path) -> dict[str, Any]:

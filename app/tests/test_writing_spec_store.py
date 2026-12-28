@@ -194,7 +194,7 @@ def test_an_interrupted_write_keeps_the_previous_record(tmp_path, monkeypatch, s
             raise OSError("disk full")
 
         with monkeypatch.context() as patch:
-            patch.setattr(f"agent.desktop.writing_spec.os.{step}", fail)
+            patch.setattr(f"agent.paths.os.{step}", fail)
             with pytest.raises(DesktopServiceError, match="could not be saved"):
                 await _call(service, "save", path, text="新的", enabled=True, expectedVersion=saved["version"])
         assert _records(service) == [record] and record.read_bytes() == original

@@ -1,6 +1,8 @@
 """Path helpers shared by the agent core, CLI, and tests."""
 
 import os
+import uuid
+from collections.abc import Callable
 from pathlib import Path
 
 
@@ -35,3 +37,41 @@ def fsync_directory(path: Path) -> None:
         os.fsync(fd)
     finally:
         os.close(fd)
+
+
+def write_bytes_atomic(
+    path: Path,
+    data: bytes,
+    *,
+    mode: int | None = None,
+    exclusive: bool = False,
+    before_replace: Callable[[], None] | None = None,
+) -> None:
+    """Write a whole file so that a crash leaves either the old one or the new one.
+
+    The file keeps its permissions unless *mode* is given; a new one gets 0644.
+    *exclusive* raises FileExistsError instead of replacing a file. *before_replace*
+    runs once the data is on disk, just before the file takes its name; what it
+    raises propagates and leaves the old file as it was.
+    """
+    if mode is None:
+        try:
+            mode = path.stat().st_mode & 0o7777
+        except FileNotFoundError:
+            mode = 0o644
+    temporary = path.parent / f".{path.name}.{uuid.uuid4().hex}.tmp"
+    try:
+        with open(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(temporary, mode)
+        if before_replace is not None:
+            before_replace()
+        if exclusive:
+            os.link(temporary, path)
+        else:
+            os.replace(temporary, path)
+        fsync_directory(path.parent)
+    finally:
+        temporary.unlink(missing_ok=True)

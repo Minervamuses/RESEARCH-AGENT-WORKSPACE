@@ -10,11 +10,11 @@ import hashlib
 import json
 import os
 import re
-import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
 from agent.conversations import ConversationError, ConversationRepository, ConversationSummary
+from agent.paths import write_bytes_atomic
 
 # Written by desktop builds before the conversation list was derived from the
 # history scan. Never read or written; an otherwise empty history directory
@@ -36,14 +36,6 @@ class ProjectMalformedError(ProjectError):
 
 class ProjectConflictError(ProjectError):
     """A requested project operation conflicts with existing settings or ownership."""
-
-
-def _fsync_directory(path: Path) -> None:
-    descriptor = os.open(path, os.O_RDONLY)
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
 
 
 _PROJECT_MARKER = "<!-- research-agent-project"
@@ -243,27 +235,16 @@ def update_project_metadata(root_path: str | Path, updates: dict[str, Any]) -> s
     _metadata, rules_before = _metadata_and_rules(raw)
     if checked != metadata or rules_after != rules_before:
         raise ProjectMalformedError("metadata rewrite would change text outside the metadata block")
-    temporary: Path | None = None
-    try:
-        mode = path.stat().st_mode & 0o7777
-        descriptor, name = tempfile.mkstemp(prefix=".RESEARCH.md.", suffix=".tmp", dir=root)
-        temporary = Path(name)
-        with os.fdopen(descriptor, "wb") as handle:
-            handle.write(candidate)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.chmod(temporary, mode)
+
+    def unchanged() -> None:
         current = _research_bytes(path)
         if current is None or hashlib.sha256(current).hexdigest() != fingerprint:
             raise ProjectConflictError("RESEARCH.md changed while saving the citation style; nothing was written")
-        os.replace(temporary, path)
-        temporary = None
-        _fsync_directory(root)
+
+    try:
+        write_bytes_atomic(path, candidate, before_replace=unchanged)
     except OSError as exc:
         raise ProjectUnavailableError(f"RESEARCH.md could not be saved: {exc}") from exc
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
     return hashlib.sha256(candidate).hexdigest()
 
 
@@ -398,30 +379,17 @@ def initialize_project(
     except OSError as exc:
         raise ProjectUnavailableError(f"cannot initialize empty history at {history}: {exc}") from exc
     if candidate is not None:
-        temporary: Path | None = None
-        try:
-            descriptor, name = tempfile.mkstemp(prefix=".RESEARCH.md.", suffix=".tmp", dir=root)
-            temporary = Path(name)
-            with os.fdopen(descriptor, "wb") as handle:
-                handle.write(candidate)
-                handle.flush()
-                os.fsync(handle.fileno())
+        def unchanged() -> None:
             current = _research_bytes(path)
             if (hashlib.sha256(current).hexdigest() if current is not None else None) != expected_fingerprint:
                 raise ProjectConflictError(f"RESEARCH.md changed; empty history remains at {history}")
-            if raw is None:
-                try:
-                    os.link(temporary, path)
-                except FileExistsError as exc:
-                    raise ProjectConflictError(f"RESEARCH.md appeared; empty history remains at {history}") from exc
-            else:
-                os.replace(temporary, path)
-            _fsync_directory(root)
+
+        try:
+            write_bytes_atomic(path, candidate, exclusive=raw is None, before_replace=unchanged)
+        except FileExistsError as exc:
+            raise ProjectConflictError(f"RESEARCH.md appeared; empty history remains at {history}") from exc
         except OSError as exc:
             raise ProjectUnavailableError(f"RESEARCH.md could not be saved; empty history remains at {history}: {exc}") from exc
-        finally:
-            if temporary is not None:
-                temporary.unlink(missing_ok=True)
     result = inspect_project(root_path, state_dir)
     if result["historyDirectory"] != str(history) or result["status"] != "ready":
         raise ProjectConflictError(f"project settings changed during initialization; history remains at {history}")
