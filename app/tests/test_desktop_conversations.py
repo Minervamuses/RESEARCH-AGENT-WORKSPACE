@@ -1719,15 +1719,14 @@ def test_canonical_tool_summary_restore_never_replays_raw_tool_payload(
                 "retry": False,
             },
         )
-        shutdown = await first.dispatch("runtime.shutdown", {})
-        return created, answer, shutdown
+        await first.close()
+        return created, answer
 
-    created, first_answer, first_shutdown = asyncio.run(run_first_process())
+    created, first_answer = asyncio.run(run_first_process())
     assert created["sessionId"] == SESSION_D
     assert first_answer["text"] == "persisted final answer"
     assert first_answer["turnId"] == _logical_turn_id(251)
     assert first_answer["state"] == "completed"
-    assert first_shutdown == {"status": "stopped"}
     assert fake_tool_invocations == ["call-persisted"]
     assert [
         item.conversation_id for item in repository.scan().summaries
@@ -2278,14 +2277,10 @@ def test_citation_desktop_failure_cancel_busy_and_explicit_retry(monkeypatch, tm
             try:
                 await asyncio.wait_for(entered.wait(), timeout=3)
                 assert session.citation_skill_active and session.citation_policy.loaded_service is services[0]
-                for method, values in (
-                    ("session.select", selected),
-                    ("runtime.shutdown", {}),
-                ):
-                    with pytest.raises(DesktopServiceError) as busy:
-                        await service.dispatch(method, values)
-                    assert busy.value.code == "BUSY_TURN"
-                    assert session.citation_policy.loaded_service is services[0]
+                with pytest.raises(DesktopServiceError) as busy:
+                    await service.dispatch("session.select", selected)
+                assert busy.value.code == "BUSY_TURN"
+                assert session.citation_policy.loaded_service is services[0]
                 task.cancel()
                 with pytest.raises(DesktopServiceError) as cancelled:
                     await task

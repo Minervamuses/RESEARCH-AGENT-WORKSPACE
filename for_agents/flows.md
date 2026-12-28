@@ -103,7 +103,7 @@
 
 ### Backend supervisor & UI lifecycle (`app/desktop/src-tauri/src/backend.rs`, `app/desktop/src/backend.ts`)
 
-- **Rust `BackendLifecycle`:** `Stopped` -> `Starting` -> `Ready` (on `backend.ready` within 15 s) | `Degraded` (on `backend.protocol_error` or invalid Conda/checkout) | `Crashed` (unexpected child exit or stdout EOF + reap within 500 ms). From `Ready`/`Degraded`/`Crashed`: `Restarting` -> `Ready`, or `ShuttingDown` (5 s `runtime.shutdown` wait + 5 s exit wait, else SIGKILL `Forced`) -> `Stopped`.
+- **Rust `BackendLifecycle`:** `Stopped` -> `Starting` -> `Ready` (on `backend.ready` within 15 s) | `Degraded` (on `backend.protocol_error` or invalid Conda/checkout) | `Crashed` (unexpected child exit or stdout EOF + reap within 500 ms). From `Ready`/`Degraded`/`Crashed`: `Restarting` -> `Ready`, or `ShuttingDown` (Rust closes the child's stdin; the backend cancels its requests, saves a running turn as interrupted and exits; SIGKILL `Forced` after 10 s) -> `Stopped`.
 - **React `UiLifecycle`:** Maps `Ready` to `backend-ready` (no `ChatSession`), `session-ready` (session selected), or `busy` (`diagnostics` / `session` action in flight). Every new child increments `generation`; stale generation events/results are dropped.
 
 ### Single-slot approval & Extension flow (`app/desktop/src/lib/approvalOwner.ts`, `lib/extensionFlow.ts`)

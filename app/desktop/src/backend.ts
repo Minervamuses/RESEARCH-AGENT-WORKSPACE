@@ -41,8 +41,6 @@ export interface BackendSnapshot {
   generation: number;
   childRunning: boolean;
   pendingRequests: number;
-  stderrLines: number;
-  stderrBytes: number;
   lastError: BridgeError | null;
   lastShutdown: ShutdownReport | null;
 }
@@ -230,9 +228,6 @@ export function backendReducer(state: BackendUiState, action: BackendUiAction): 
     if (action.message.event === "backend.crashed") {
       return { ...state, phase: "crashed", session: null, activeAction: null };
     }
-    if (action.message.event === "backend.shutting_down") {
-      return { ...state, phase: "shutting-down", activeAction: null };
-    }
     if (action.message.event === "backend.protocol_error") {
       return {
         ...state,
@@ -270,8 +265,6 @@ export function backendReducer(state: BackendUiState, action: BackendUiAction): 
       generation: 0,
       childRunning: false,
       pendingRequests: 0,
-      stderrLines: 0,
-      stderrBytes: 0,
       lastError: null,
       lastShutdown: null,
     }) };

@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -19,11 +19,10 @@ use crate::protocol::{
 };
 
 pub const BACKEND_EVENT_NAME: &str = "research-agent://backend-event";
-const MAX_PENDING_REQUESTS: usize = 64;
-const WRITER_QUEUE_CAPACITY: usize = MAX_PENDING_REQUESTS + 2;
+const WRITER_QUEUE_CAPACITY: usize = 64;
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(15);
-const SHUTDOWN_RESPONSE_TIMEOUT: Duration = Duration::from_secs(5);
-const SHUTDOWN_EXIT_TIMEOUT: Duration = Duration::from_secs(5);
+// Time for the backend to stop a running turn, save it as interrupted and exit.
+const SHUTDOWN_EXIT_TIMEOUT: Duration = Duration::from_secs(10);
 const STDERR_LOG_NAME: &str = "desktop-backend.stderr.log";
 const STDERR_LOG_MAX_BYTES: u64 = 5 * 1024 * 1024;
 
@@ -102,8 +101,6 @@ pub struct BackendSnapshot {
     pub generation: u64,
     pub child_running: bool,
     pub pending_requests: usize,
-    pub stderr_lines: u64,
-    pub stderr_bytes: u64,
     pub last_error: Option<BridgeError>,
     pub last_shutdown: Option<ShutdownReport>,
 }
@@ -115,8 +112,6 @@ impl Default for BackendSnapshot {
             generation: 0,
             child_running: false,
             pending_requests: 0,
-            stderr_lines: 0,
-            stderr_bytes: 0,
             last_error: None,
             last_shutdown: None,
         }
@@ -154,15 +149,14 @@ struct PendingRequest {
 struct ChildControl {
     generation: u64,
     child: Mutex<Child>,
-    writer: SyncSender<Vec<u8>>,
+    /// Dropping it closes the child's stdin, which tells the backend to end.
+    writer: Mutex<Option<SyncSender<Vec<u8>>>>,
 }
 
 struct SupervisorState {
     snapshot: BackendSnapshot,
     child: Option<Arc<ChildControl>>,
     pending: HashMap<String, PendingRequest>,
-    seen_request_ids: HashSet<String>,
-    internal_request_counter: u64,
     stderr_log: Option<PathBuf>,
 }
 
@@ -172,8 +166,6 @@ impl Default for SupervisorState {
             snapshot: BackendSnapshot::default(),
             child: None,
             pending: HashMap::new(),
-            seen_request_ids: HashSet::new(),
-            internal_request_counter: 0,
             stderr_log: None,
         }
     }
@@ -208,7 +200,6 @@ struct LaunchConfig {
 #[derive(Clone, Copy)]
 struct SupervisorTimeouts {
     startup: Duration,
-    shutdown_response: Duration,
     shutdown_exit: Duration,
 }
 
@@ -216,7 +207,6 @@ impl Default for SupervisorTimeouts {
     fn default() -> Self {
         Self {
             startup: STARTUP_TIMEOUT,
-            shutdown_response: SHUTDOWN_RESPONSE_TIMEOUT,
             shutdown_exit: SHUTDOWN_EXIT_TIMEOUT,
         }
     }
@@ -303,12 +293,9 @@ impl BackendSupervisor {
             state.snapshot.lifecycle = starting_lifecycle;
             state.snapshot.child_running = false;
             state.snapshot.pending_requests = 0;
-            state.snapshot.stderr_lines = 0;
-            state.snapshot.stderr_bytes = 0;
             state.snapshot.last_error = None;
             state.snapshot.last_shutdown = None;
             state.pending.clear();
-            state.seen_request_ids.clear();
             state.stderr_log = launch.stderr_log.clone();
             state.snapshot.generation
         };
@@ -392,15 +379,6 @@ impl BackendSupervisor {
     }
 
     fn request(&self, request: Value) -> PendingResult {
-        self.submit_request(request, false, None)
-    }
-
-    fn submit_request(
-        &self,
-        request: Value,
-        allow_shutting_down: bool,
-        timeout: Option<Duration>,
-    ) -> PendingResult {
         let parsed = parse_protocol_value(request.clone()).map_err(bridge_protocol_violation)?;
         let ProtocolMessage::Request(RequestEnvelope {
             request_id, method, ..
@@ -421,30 +399,20 @@ impl BackendSupervisor {
         let (sender, receiver) = mpsc::sync_channel(1);
         let child = {
             let mut state = lock_state(&self.core);
-            let allowed_lifecycle = state.snapshot.lifecycle == BackendLifecycle::Ready
-                || (allow_shutting_down
-                    && state.snapshot.lifecycle == BackendLifecycle::ShuttingDown);
-            if !allowed_lifecycle || !state.snapshot.child_running {
+            if state.snapshot.lifecycle != BackendLifecycle::Ready || !state.snapshot.child_running
+            {
                 return Err(BridgeError::stopped());
             }
-            if state.seen_request_ids.contains(&request_id) {
+            if state.pending.contains_key(&request_id) {
                 return Err(BridgeError::new(
                     "DUPLICATE_REQUEST_ID",
-                    "The requestId has already been used for this backend generation.",
+                    "A request with this requestId is still running.",
                     false,
-                ));
-            }
-            if state.pending.len() >= MAX_PENDING_REQUESTS {
-                return Err(BridgeError::new(
-                    "BACKEND_BUSY",
-                    "The desktop backend request limit has been reached.",
-                    true,
                 ));
             }
             let Some(child) = state.child.clone() else {
                 return Err(BridgeError::stopped());
             };
-            state.seen_request_ids.insert(request_id.clone());
             state.pending.insert(
                 request_id.clone(),
                 PendingRequest {
@@ -457,7 +425,20 @@ impl BackendSupervisor {
             child
         };
 
-        match child.writer.try_send(line) {
+        let sent = match child
+            .writer
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .as_ref()
+        {
+            Some(writer) => writer.try_send(line),
+            // Shutdown closed the input between the check above and here.
+            None => {
+                self.remove_pending(&request_id);
+                return Err(BridgeError::stopped());
+            }
+        };
+        match sent {
             Ok(()) => {}
             Err(TrySendError::Full(_)) => {
                 self.remove_pending(&request_id);
@@ -479,36 +460,17 @@ impl BackendSupervisor {
             }
         }
 
-        let fail_wait = |error: BridgeError| {
-            let removed = self.remove_pending(&request_id);
-            if removed {
+        receiver.recv().unwrap_or_else(|_| {
+            let error = BridgeError::new(
+                "BACKEND_RESPONSE_CLOSED",
+                "The desktop backend response channel closed unexpectedly.",
+                true,
+            );
+            if self.remove_pending(&request_id) {
                 fatal_generation(&self.core, child.generation, error.clone(), true);
             }
             Err(error)
-        };
-        match timeout {
-            Some(timeout) => match receiver.recv_timeout(timeout) {
-                Ok(result) => result,
-                Err(mpsc::RecvTimeoutError::Timeout) => fail_wait(BridgeError::new(
-                    "BACKEND_SHUTDOWN_TIMEOUT",
-                    "The desktop backend did not acknowledge shutdown in time.",
-                    true,
-                )),
-                Err(mpsc::RecvTimeoutError::Disconnected) => fail_wait(BridgeError::new(
-                    "BACKEND_RESPONSE_CLOSED",
-                    "The desktop backend response channel closed unexpectedly.",
-                    true,
-                )),
-            },
-            None => match receiver.recv() {
-                Ok(result) => result,
-                Err(_) => fail_wait(BridgeError::new(
-                    "BACKEND_RESPONSE_CLOSED",
-                    "The desktop backend response channel closed unexpectedly.",
-                    true,
-                )),
-            },
-        }
+        })
     }
 
     fn remove_pending(&self, request_id: &str) -> bool {
@@ -527,31 +489,12 @@ impl BackendSupervisor {
         self.shutdown_inner()
     }
 
+    /// Close the child's stdin and wait; kill it only if it does not end in time.
     fn shutdown_inner(&self) -> ShutdownReport {
-        {
+        let child = {
             let mut state = lock_state(&self.core);
-            if state.snapshot.lifecycle == BackendLifecycle::ShuttingDown {
-                let deadline =
-                    Instant::now() + self.timeouts.shutdown_response + self.timeouts.shutdown_exit;
-                while state.snapshot.lifecycle == BackendLifecycle::ShuttingDown
-                    && Instant::now() < deadline
-                {
-                    let wait = deadline.saturating_duration_since(Instant::now());
-                    let result = self.core.changed.wait_timeout(state, wait);
-                    state = match result {
-                        Ok((guard, _)) => guard,
-                        Err(poisoned) => poisoned.into_inner().0,
-                    };
-                }
-                return state
-                    .snapshot
-                    .last_shutdown
-                    .clone()
-                    .unwrap_or(ShutdownReport {
-                        kind: ShutdownKind::NotRunning,
-                    });
-            }
-            if !state.snapshot.child_running || state.child.is_none() {
+            let running = state.child.clone().filter(|_| state.snapshot.child_running);
+            let Some(child) = running else {
                 if let Some(report) = state.snapshot.last_shutdown.clone() {
                     return report;
                 }
@@ -565,39 +508,23 @@ impl BackendSupervisor {
                 drop(state);
                 emit_lifecycle(&self.core, snapshot);
                 return report;
-            }
+            };
             state.snapshot.lifecycle = BackendLifecycle::ShuttingDown;
             state.snapshot.last_error = None;
-        }
+            child
+        };
         emit_lifecycle(&self.core, self.snapshot());
 
-        let request_id = self.next_internal_request_id();
-        let request = json!({
-            "protocolVersion": framework().protocol_version,
-            "messageType": "request",
-            "requestId": request_id,
-            "method": "runtime.shutdown",
-            "params": {}
-        });
-        let graceful_result =
-            self.submit_request(request, true, Some(self.timeouts.shutdown_response));
-        let acknowledged = graceful_result
-            .as_ref()
-            .ok()
-            .filter(|value| value.get("ok").and_then(Value::as_bool) == Some(true))
-            .and_then(|value| value.get("data"))
-            .and_then(|data| data.get("status"))
-            .and_then(Value::as_str)
-            .is_some_and(|status| matches!(status, "stopped" | "no_session"));
-        let mut stopped = acknowledged && self.wait_until_stopped(self.timeouts.shutdown_exit);
-        let graceful = acknowledged && stopped;
-        if !graceful {
-            let child = lock_state(&self.core).child.clone();
-            if let Some(child) = child {
-                kill_child(&child);
-            }
-            stopped = self.wait_until_stopped(self.timeouts.shutdown_exit);
-        }
+        child
+            .writer
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
+        let graceful = self.wait_until_stopped(self.timeouts.shutdown_exit);
+        let stopped = graceful || {
+            kill_child(&child);
+            self.wait_until_stopped(self.timeouts.shutdown_exit)
+        };
 
         let report = ShutdownReport {
             kind: if graceful {
@@ -649,13 +576,6 @@ impl BackendSupervisor {
         }
         emit_lifecycle(&self.core, self.snapshot());
         self.start_with_lifecycle(BackendLifecycle::Restarting)
-    }
-
-    fn next_internal_request_id(&self) -> String {
-        let mut state = lock_state(&self.core);
-        state.internal_request_counter = state.internal_request_counter.saturating_add(1);
-        let suffix = state.internal_request_counter & 0x0000_ffff_ffff_ffff;
-        format!("00000000-0000-4000-8000-{suffix:012x}")
     }
 
     fn wait_until_stopped(&self, timeout: Duration) -> bool {
@@ -1147,18 +1067,10 @@ fn spawn_child(
     let control = Arc::new(ChildControl {
         generation,
         child: Mutex::new(child),
-        writer,
+        writer: Mutex::new(Some(writer)),
     });
     {
         let mut state = lock_state(&core);
-        if state.snapshot.generation != generation {
-            kill_child(&control);
-            return Err(BridgeError::new(
-                "BACKEND_START_CANCELLED",
-                "The desktop backend start was superseded.",
-                true,
-            ));
-        }
         state.child = Some(control.clone());
         state.snapshot.child_running = true;
     }
@@ -1171,7 +1083,7 @@ fn spawn_child(
         .stderr_log
         .as_deref()
         .and_then(|path| open_stderr_log(path, generation, STDERR_LOG_MAX_BYTES));
-    spawn_stderr_reader(core.clone(), generation, stderr, stderr_log);
+    spawn_stderr_reader(stderr, stderr_log);
     spawn_exit_monitor(core, control);
     Ok(())
 }
@@ -1257,50 +1169,18 @@ fn append_supervisor_event(path: Option<&Path>, generation: u64, event: &str) {
     }
 }
 
-/// Drain the child's stderr. Raw bytes go only to the local log file; the
-/// snapshot (and therefore the WebView) only ever sees line/byte counts.
-fn spawn_stderr_reader(
-    core: Arc<SupervisorCore>,
-    generation: u64,
-    mut stderr: impl Read + Send + 'static,
-    mut log: Option<fs::File>,
-) {
+/// Drain the child's stderr into the local log file; the WebView never sees it.
+fn spawn_stderr_reader(mut stderr: impl Read + Send + 'static, mut log: Option<fs::File>) {
     thread::spawn(move || {
         let mut buffer = [0_u8; 8192];
-        let mut trailing = false;
-        loop {
-            match stderr.read(&mut buffer) {
-                Ok(0) => {
-                    if trailing {
-                        let mut state = lock_state(&core);
-                        if state.snapshot.generation == generation {
-                            state.snapshot.stderr_lines =
-                                state.snapshot.stderr_lines.saturating_add(1);
-                        }
-                    }
-                    return;
+        while let Ok(count) = stderr.read(&mut buffer) {
+            if count == 0 {
+                return;
+            }
+            if let Some(file) = log.as_mut() {
+                if file.write_all(&buffer[..count]).is_err() {
+                    log = None;
                 }
-                Ok(count) => {
-                    if let Some(file) = log.as_mut() {
-                        if file.write_all(&buffer[..count]).is_err() {
-                            log = None;
-                        }
-                    }
-                    let newline_count = buffer[..count]
-                        .iter()
-                        .filter(|byte| **byte == b'\n')
-                        .count() as u64;
-                    trailing = buffer[count - 1] != b'\n';
-                    let mut state = lock_state(&core);
-                    if state.snapshot.generation != generation {
-                        return;
-                    }
-                    state.snapshot.stderr_bytes =
-                        state.snapshot.stderr_bytes.saturating_add(count as u64);
-                    state.snapshot.stderr_lines =
-                        state.snapshot.stderr_lines.saturating_add(newline_count);
-                }
-                Err(_) => return,
             }
         }
     });
@@ -1509,16 +1389,6 @@ fn handle_python_line(
                     emit_protocol(core, ProtocolEventOrigin::Python, value);
                     return Err(error);
                 }
-            } else if event.event == "backend.shutting_down" {
-                let snapshot = {
-                    let mut state = lock_state(core);
-                    if state.snapshot.generation != generation {
-                        return Ok(());
-                    }
-                    state.snapshot.lifecycle = BackendLifecycle::ShuttingDown;
-                    state.snapshot.clone()
-                };
-                emit_lifecycle(core, snapshot);
             }
         }
         ProtocolMessage::Result(result) => {
@@ -1601,7 +1471,11 @@ fn stdout_closed(core: &SupervisorCore, generation: u64) {
 fn fatal_generation(core: &SupervisorCore, generation: u64, error: BridgeError, kill: bool) {
     let (child, snapshot, pending) = {
         let mut state = lock_state(core);
-        if state.snapshot.generation != generation || !state.snapshot.child_running {
+        if state.snapshot.generation != generation
+            || !state.snapshot.child_running
+            || state.snapshot.lifecycle == BackendLifecycle::ShuttingDown
+        {
+            // While shutting down, the wait and the kill after it already handle the child.
             return;
         }
         append_supervisor_event(
@@ -1748,7 +1622,6 @@ mod tests {
     fn timeouts() -> SupervisorTimeouts {
         SupervisorTimeouts {
             startup: Duration::from_millis(500),
-            shutdown_response: Duration::from_millis(250),
             shutdown_exit: Duration::from_millis(500),
         }
     }
@@ -1833,16 +1706,11 @@ for raw in sys.stdin:
         item = {{'turnId':'123e4567e89b42d3a456426614174000','turnNumber':1,'kind':'conversational','state':'completed','timestamp':'2026-09-05T00:00:00Z','userText':'question','assistantText':answer,'failureCode':None,'failureMessage':None,'failureRetryable':None,'toolActivities':[]}}
         send({{'protocolVersion':1,'messageType':'result','requestId':request_id,'ok':True,'data':{{'projectId':request['params']['projectId'],'sessionId':request['params']['sessionId'],'status':'ready','issue':None,'items':[item],'total':1,'offset':request['params'].get('offset',0),'limit':request['params'].get('limit',20),'hasMore':False}}}})
         continue
-    if MODE == 'blocked_request' and method != 'runtime.shutdown':
+    if MODE == 'blocked_request':
         send({{'protocolVersion':1,'messageType':'event','requestId':request_id,'sequence':1,'event':'request.started','data':{{'stage':method}}}})
         time.sleep(5)
         continue
-    if MODE == 'forced' and method == 'runtime.shutdown':
-        time.sleep(5)
-        continue
-    if MODE == 'slow_graceful' and method == 'runtime.shutdown':
-        time.sleep(0.15)
-    if MODE == 'long_request' and method != 'runtime.shutdown':
+    if MODE == 'long_request':
         send({{'protocolVersion':1,'messageType':'event','requestId':request_id,'sequence':1,'event':'request.started','data':{{'stage':method}}}})
         time.sleep(0.05)
         send({{'protocolVersion':1,'messageType':'event','requestId':request_id,'sequence':2,'event':'stage.changed','data':{{'stage':'before-old-deadline'}}}})
@@ -1852,11 +1720,12 @@ for raw in sys.stdin:
         send({{'protocolVersion':1,'messageType':'result','requestId':request_id,'ok':True,'data':{{}}}})
         continue
     send({{'protocolVersion':1,'messageType':'event','requestId':request_id,'sequence':1,'event':'request.started','data':{{'stage':method}}}})
-    data = {{'status':'stopped'}} if method == 'runtime.shutdown' else {{}}
-    send({{'protocolVersion':1,'messageType':'result','requestId':request_id,'ok':True,'data':data}})
-    if method == 'runtime.shutdown':
-        send({{'protocolVersion':1,'messageType':'event','event':'backend.shutting_down','data':{{'status':'shutting_down'}}}})
-        raise SystemExit(0)
+    send({{'protocolVersion':1,'messageType':'result','requestId':request_id,'ok':True,'data':{{}}}})
+# The app closed stdin.
+if MODE == 'forced':
+    time.sleep(5)
+if MODE == 'slow_graceful':
+    time.sleep(0.15)
 "#
         ))
     }
@@ -2136,20 +2005,6 @@ for raw in sys.stdin:
     }
 
     #[test]
-    fn duplicate_request_id_is_rejected_before_writing() {
-        let (supervisor, _script, _events) = supervisor("normal");
-        assert_eq!(supervisor.start().lifecycle, BackendLifecycle::Ready);
-        supervisor
-            .request(request(REQUEST_ID))
-            .expect("first request");
-        let error = supervisor
-            .request(request(REQUEST_ID))
-            .expect_err("duplicate");
-        assert_eq!(error.code, "DUPLICATE_REQUEST_ID");
-        supervisor.shutdown();
-    }
-
-    #[test]
     fn malformed_oversized_and_wrong_id_output_fail_the_pending_request() {
         for mode in [
             "malformed",
@@ -2255,22 +2110,20 @@ for raw in sys.stdin:
     }
 
     #[test]
-    fn stderr_is_persisted_locally_but_only_counts_reach_the_snapshot() {
+    fn stderr_is_persisted_locally_and_never_reaches_the_snapshot() {
         let (supervisor, script, _events) = supervisor("stderr");
         assert_eq!(supervisor.start().lifecycle, BackendLifecycle::Ready);
-        let deadline = Instant::now() + Duration::from_secs(1);
-        while supervisor.snapshot().stderr_bytes < 43 && Instant::now() < deadline {
-            thread::sleep(Duration::from_millis(10));
-        }
-        let snapshot = supervisor.snapshot();
-        assert_eq!(snapshot.stderr_bytes, 43);
-        assert_eq!(snapshot.stderr_lines, 2);
-        let serialized = serde_json::to_string(&snapshot).expect("serialize snapshot");
-        assert!(!serialized.contains("diagnostic"));
         supervisor.shutdown();
+        let serialized = serde_json::to_string(&supervisor.snapshot()).expect("serialize snapshot");
+        assert!(!serialized.contains("diagnostic"));
 
         let log_path = script.directory.join("logs").join(STDERR_LOG_NAME);
-        let logged = fs::read_to_string(&log_path).expect("stderr log");
+        let deadline = Instant::now() + Duration::from_secs(1);
+        let mut logged = String::new();
+        while !logged.contains("trailing") && Instant::now() < deadline {
+            logged = fs::read_to_string(&log_path).expect("stderr log");
+            thread::sleep(Duration::from_millis(10));
+        }
         assert!(logged.starts_with("=== desktop backend generation 1 started"));
         assert!(logged.contains("first diagnostic\nsecond diagnostic\ntrailing"));
         #[cfg(unix)]
@@ -2356,7 +2209,7 @@ for raw in sys.stdin:
     #[test]
     fn forced_shutdown_is_distinct() {
         let (mut supervisor, _script, _events) = supervisor("forced");
-        supervisor.timeouts.shutdown_response = Duration::from_millis(60);
+        supervisor.timeouts.shutdown_exit = Duration::from_millis(60);
         assert_eq!(supervisor.start().lifecycle, BackendLifecycle::Ready);
         let report = supervisor.shutdown();
         assert_eq!(report.kind, ShutdownKind::Forced);
@@ -2365,7 +2218,7 @@ for raw in sys.stdin:
     #[test]
     fn shutdown_bounds_an_in_flight_request() {
         let (mut supervisor, _script, events) = supervisor("blocked_request");
-        supervisor.timeouts.shutdown_response = Duration::from_millis(60);
+        supervisor.timeouts.shutdown_exit = Duration::from_millis(60);
         assert_eq!(supervisor.start().lifecycle, BackendLifecycle::Ready);
         let pending_supervisor = supervisor.clone();
         let pending = thread::spawn(move || pending_supervisor.request(request(REQUEST_ID)));
@@ -2389,7 +2242,7 @@ for raw in sys.stdin:
             .expect("pending request thread")
             .expect_err("shutdown must fail pending request");
 
-        assert_eq!(error.code, "BACKEND_SHUTDOWN_TIMEOUT");
+        assert_eq!(error.code, BridgeError::stopped().code);
         assert_eq!(supervisor.snapshot().pending_requests, 0);
         assert!(!supervisor.snapshot().child_running);
     }

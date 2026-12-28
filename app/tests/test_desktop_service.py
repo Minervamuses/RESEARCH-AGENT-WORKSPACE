@@ -342,12 +342,8 @@ def test_session_create_is_single_flight_and_blocks_shutdown(tmp_path: Path) -> 
 
         with pytest.raises(DesktopServiceError) as second:
             await service.dispatch("session.create", {"loadMcp": False})
-        with pytest.raises(DesktopServiceError) as shutdown:
-            await service.dispatch("runtime.shutdown", {})
 
         assert second.value.code == "SESSION_NOT_READY"
-        assert shutdown.value.code == "SESSION_NOT_READY"
-        assert service.lifecycle == "ready"
         assert calls == 1
         create_release.set()
         snapshot = await first
@@ -1624,10 +1620,6 @@ def test_cancelled_dynamic_turn_clears_busy_and_allows_shutdown(
         assert session.skill_turn_inputs == [
             ("cancellable prompt", "research")
         ]
-        session.block_turn = False
-        assert await service.dispatch("runtime.shutdown", {}) == {
-            "status": "stopped",
-        }
 
     asyncio.run(run())
 
@@ -1684,7 +1676,7 @@ def test_conversation_replacement_clears_installer_before_saving_controls(
     asyncio.run(run())
 
 
-def test_session_shutdown_clears_active_session(
+def test_close_clears_the_pending_installer(
     tmp_path: Path,
 ) -> None:
     async def run() -> None:
@@ -1703,36 +1695,9 @@ def test_session_shutdown_clears_active_session(
 
         session.clear_skill_installer = clear_skill_installer
 
-        result = await asyncio.wait_for(
-            service.dispatch("runtime.shutdown", {}),
-            timeout=1,
-        )
+        await asyncio.wait_for(service.close(), timeout=1)
 
-        assert result == {"status": "stopped"}
-        assert service.session is None
         assert pending_installer is False
-
-    asyncio.run(run())
-
-
-def test_runtime_shutdown_is_idempotent(tmp_path: Path) -> None:
-    async def run() -> None:
-        factory = _SessionFactory()
-        service = _service(tmp_path, session_factory=factory)
-        await _open_test_project(service, tmp_path)
-        await service.dispatch("session.create", {})
-        session = factory.created
-        assert session is not None
-
-        assert await asyncio.wait_for(
-            service.dispatch("runtime.shutdown", {}),
-            timeout=1,
-        ) == {"status": "stopped"}
-        assert service.lifecycle == "stopped"
-        assert await service.dispatch("runtime.shutdown", {}) == {"status": "stopped"}
-        with pytest.raises(DesktopServiceError) as late_work:
-            await service.dispatch("session.turn", _turn_params("too late"))
-        assert late_work.value.code == "SESSION_NOT_READY"
 
     asyncio.run(run())
 
@@ -2360,11 +2325,7 @@ def test_desktop_bash_rejects_unknown_and_clears_matching_mismatch(
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("method", ["session.create", "runtime.shutdown"])
-def test_conversation_replacement_or_shutdown_denies_pending_bash(
-    tmp_path: Path,
-    method: str,
-) -> None:
+def test_conversation_replacement_denies_pending_bash(tmp_path: Path) -> None:
     async def run() -> None:
         runner_calls = 0
 
@@ -2391,7 +2352,7 @@ def test_conversation_replacement_or_shutdown_denies_pending_bash(
         await sink.approval_ready.wait()
 
         with pytest.raises(DesktopServiceError) as blocked:
-            await service.dispatch(method, {})
+            await service.dispatch("session.create", {})
         assert blocked.value.code == "BUSY_TURN"
         assert json.loads((await turn)["text"])["approved"] is False
         assert runner_calls == 0
@@ -2621,8 +2582,7 @@ def test_desktop_permission_mode_bypass_executes_undisplayable_context_without_e
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("method", ["session.create", "runtime.shutdown"])
-def test_installer_cleanup_conflict_is_visible_before_session_replacement(tmp_path, monkeypatch, method):
+def test_installer_cleanup_conflict_is_visible_before_session_replacement(tmp_path, monkeypatch):
     factory, _sessions = _canonical_session_factory(monkeypatch)
     service = _service(tmp_path, session_factory=factory)
     asyncio.run(_open_test_project(service, tmp_path))
@@ -2633,7 +2593,7 @@ def test_installer_cleanup_conflict_is_visible_before_session_replacement(tmp_pa
         "cleanup_conflict": True, "cleanup_detail": "source changed", "backup_path": backup,
     })
     with pytest.raises(DesktopServiceError) as error:
-        asyncio.run(service.dispatch(method, {"loadMcp": False} if method == "session.create" else {}))
+        asyncio.run(service.dispatch("session.create", {"loadMcp": False}))
     assert error.value.code == "SESSION_NOT_READY"
     assert backup in str(error.value)
     assert service.session is current
@@ -2786,7 +2746,6 @@ _BUSY_CALLS = {
     "rename": lambda service: service._session_rename({**_CONVERSATION, "title": "T"}, None),
     "delete": lambda service: service._session_delete(dict(_CONVERSATION), None),
     "workspace": lambda service: service._workspace_select({"rootPath": "/nonexistent"}, None),
-    "runtime_shutdown": lambda service: service._runtime_shutdown({}, None),
     "shutdown_session": lambda service: service._shutdown_session(),
 }
 
@@ -2804,10 +2763,6 @@ _BUSY_MATRIX = [
     *[("delete", condition, "delete_other") for condition in ("creating", "knowledge", "extension", "apply_lock", "tool_lock", "other_operation", "read_operation")],
     *[("workspace", condition, "workspace_turn") for condition in ("turn", "approval")],
     *[("workspace", condition, "workspace_other") for condition in ("opening", "one_operation", "creating", "closing", "knowledge", "extension", "apply_lock", "tool_lock")],
-    ("runtime_shutdown", "creating", "shutdown_creating"),
-    *[("runtime_shutdown", condition, "shutdown_turn") for condition in ("turn", "approval")],
-    ("runtime_shutdown", "knowledge", "shutdown_knowledge"),
-    ("runtime_shutdown", "extension", "shutdown_extension"),
     ("shutdown_session", "creating", "shutdown_creating"),
     *[("shutdown_session", condition, "shutdown_turn") for condition in ("turn", "approval")],
     ("shutdown_session", "closing", "shutdown_closing"),

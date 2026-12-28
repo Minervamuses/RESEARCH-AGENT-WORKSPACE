@@ -1,4 +1,4 @@
-"""Kill the real backend process at each step of a turn, restart it, and look.
+"""Kill or close the real backend process at each step of a turn, restart it, and look.
 
 The child runs the production server, session, tools and storage; only the
 model is scripted (``support/crash_server.py``). The React reducer, the Rust
@@ -131,6 +131,11 @@ class Backend:
             time.sleep(0.005)
         self.process.kill()
         self.process.wait(timeout=5)
+
+    def close_app(self) -> None:
+        """Close the backend's stdin, as the app does (or the system, when the app dies)."""
+        self.process.stdin.close()
+        assert self.process.wait(timeout=3) == 0
 
     def close(self) -> None:
         self.process.kill()
@@ -279,3 +284,46 @@ def test_kill_around_document_creation_never_overwrites_on_retry(start, tmp_path
     assert reply["ok"] is False and "already exists" in reply["error"]["message"]
     assert document.read_bytes() == written
     assert third.request("document.get_writing", {"path": str(document)}) == before
+
+
+def _commands(root: Path) -> list[str]:
+    """Shell commands of this test that are still running."""
+    found = []
+    for path in Path("/proc").glob("[0-9]*/cmdline"):
+        try:
+            line = path.read_bytes().decode(errors="replace")
+        except OSError:
+            continue
+        if f"{root}/effects" in line:
+            found.append(line)
+    return found
+
+
+def test_closing_the_app_during_a_command_stops_it_and_saves_interrupted(start, tmp_path):
+    first = start()
+    session_id, turn_id = first.open(), uuid.uuid4().hex
+    first.request("session.set_permission", {"permissionMode": "bypass"})
+    first.send("session.turn", {"text": "run the tool", "turnId": turn_id, "retry": False})
+    deadline = time.monotonic() + TIMEOUT_SECONDS
+    while _effects(tmp_path) != ["provider", "tool"]:
+        assert time.monotonic() < deadline
+        time.sleep(0.005)
+    assert _commands(tmp_path)
+    first.close_app()
+    assert _commands(tmp_path) == []
+    assert first.saved(turn_id).state == "interrupted"
+
+    second = start()
+    second.open(session_id)
+    [shown] = second.shown(turn_id)
+    assert (shown["state"], shown["failureRetryable"]) == ("interrupted", True)
+
+
+def test_closing_the_app_with_an_unanswered_approval_runs_nothing(start, tmp_path):
+    first = start()
+    first.open()
+    turn_id = uuid.uuid4().hex
+    first.send("session.turn", {"text": "run the tool", "turnId": turn_id, "retry": False})
+    first.wait_for(lambda message: message.get("event") == "approval.required")
+    first.close_app()
+    assert first.saved(turn_id).state == "interrupted" and _effects(tmp_path) == ["provider"]

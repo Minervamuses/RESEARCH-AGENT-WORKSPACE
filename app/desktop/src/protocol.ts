@@ -115,7 +115,6 @@ export type RequestEvent = keyof EventData | RequestEventWithoutDataDto;
 export type ProcessEvent =
   | "backend.ready"
   | "backend.crashed"
-  | "backend.shutting_down"
   | "backend.protocol_error";
 
 
@@ -270,7 +269,7 @@ export interface SessionTranscriptDto {
 }
 
 export interface RuntimeDiagnosticsDto {
-  backendState: "starting" | "ready" | "shutting_down" | "stopped" | "crashed";
+  backendState: "ready";
   platform: "linux";
   appRoot: string;
   workingDirectory: string;
@@ -438,10 +437,6 @@ export interface WritingSpecDto {
   issue?: string;
 }
 
-export interface RuntimeShutdownDto {
-  status: "stopped" | "no_session";
-}
-
 export interface BibliographySetStyleDto {
   styleId: string;
   researchFingerprint: string;
@@ -522,7 +517,6 @@ export interface SessionPermissionSetDto {
  */
 export interface MethodResults {
   "runtime.diagnostics": RuntimeDiagnosticsDto;
-  "runtime.shutdown": RuntimeShutdownDto;
   "workspace.select": ProjectWorkspaceDto;
   "research.status": ResearchReport;
   "research.cancel": { status: "stopped" };
@@ -560,7 +554,6 @@ export interface MethodResults {
  */
 export interface MethodParams {
   "runtime.diagnostics": Record<string, never>;
-  "runtime.shutdown": Record<string, never>;
   "workspace.select": {
     rootPath: string;
     action?: "inspect" | "open" | "initialize";

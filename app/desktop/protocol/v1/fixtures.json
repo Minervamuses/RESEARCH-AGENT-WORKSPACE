@@ -3007,31 +3007,6 @@
       }
     },
     {
-      "name": "runtime-shutdown-request",
-      "valid": true,
-      "message": {
-        "protocolVersion": 1,
-        "messageType": "request",
-        "requestId": "00000000-0000-4000-8000-000000000703",
-        "method": "runtime.shutdown",
-        "params": {}
-      }
-    },
-    {
-      "name": "runtime-shutdown-rejects-params",
-      "valid": false,
-      "errorCode": "PROTOCOL_INVALID",
-      "message": {
-        "protocolVersion": 1,
-        "messageType": "request",
-        "requestId": "00000000-0000-4000-8000-000000000704",
-        "method": "runtime.shutdown",
-        "params": {
-          "force": true
-        }
-      }
-    },
-    {
       "name": "document-open-request",
       "valid": true,
       "message": {

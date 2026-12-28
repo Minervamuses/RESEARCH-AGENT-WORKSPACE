@@ -43,7 +43,7 @@
 | LangGraph recursion & finalization fuse | `64` steps (`< 3` forces final) / `2` empty retries | `app/agent/config.py::AgentConfig`, `app/agent/graph.py::build_graph` | Forces tool-free answer before `GraphRecursionError` |
 | Extended-thinking proposer timeout & quorum | `180.0` s / quorum `2` / `4,096` tokens | `app/agent/config.py::AgentConfig` | Bounds fusion proposers and reviewer/aggregator replies |
 | Skill & extension caps | `200,000` skill chars; `512` files / `64 MiB` bundle | `app/agent/config.py::AgentConfig` | Bounds pinned skill references and extension bundles |
-| Rust supervisor caps | `64` pending; `15 s` start; `5+5 s` stop; `500 ms` EOF | `app/desktop/src-tauri/src/backend.rs` | Bounds queue depth, hung startups, shutdowns, and crash classification |
+| Rust supervisor caps | `15 s` start; `10 s` stop; `500 ms` EOF | `app/desktop/src-tauri/src/backend.rs` | Bounds hung startups, shutdowns, and crash classification |
 | Desktop Ask approval & candidate wait | `60.0` s (`120.0` s candidate); `8,192` B summary | `app/agent/desktop/service.py::DesktopService.__init__`, `approvals.py` | Auto-denies expired prompts; summaries `> 8 KiB` fail closed (`FAIL-025`) |
 | `bash` & `web_search` caps | `bash`: `30`/`300 s`, `256 KB`; `web_search`: `15 s`/`300 s` | `app/agent/tools/bash.py`, `app/agent/mcp.py::WEB_SEARCH_STARTUP_TIMEOUT_MS` | Bounds subprocess runtime, output bytes, and Chromium calls |
 | Citation cache, Pandoc & `bime_word` caps | `15 min`/`24 h` TTL; `16 MiB` NeurIPS; `60 s` / `180 s` | `app/skills/citation/providers/net.py`, `authority.py`, `csl_render.py`, `bime_export.py` | Bounds bibliographic fetches and export subprocesses |

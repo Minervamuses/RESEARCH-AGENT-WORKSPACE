@@ -33,7 +33,6 @@ from agent.paths import find_app_root
 
 
 logger = logging.getLogger(__name__)
-_DEFAULT_EOF_GRACE_SECONDS = 5.0
 
 
 @dataclass
@@ -169,53 +168,33 @@ class DesktopServer:
         self,
         service: Any,
         writer: ProtocolWriter,
-        *,
-        eof_grace_seconds: float = _DEFAULT_EOF_GRACE_SECONDS,
     ) -> None:
         self._service = service
         self._writer = writer
         self._seen_request_ids: set[str] = set()
         self._active_tasks: set[asyncio.Task[None]] = set()
-        self._stop_event = asyncio.Event()
-        self._input_failed = False
-        self._stdin_eof = False
-        self._eof_grace_seconds = eof_grace_seconds
 
     async def run(self, reader: asyncio.StreamReader) -> int:
+        """Serve until stdin closes, which is how the app (or its death) ends the backend."""
         self._writer.start()
         await self._writer.send(process_event("backend.ready", {"status": "ready"}))
         try:
-            await self._read_requests(reader)
-            active_tasks_finished = await self._finish_active_tasks()
-            cleanup_succeeded = True
-            if self._service.lifecycle != "stopped":
-                cleanup_succeeded = await self._best_effort_close()
-            if not cleanup_succeeded:
-                return 1
-            if self._input_failed:
-                return 2
-            return 0 if active_tasks_finished else 1
+            input_valid = await self._read_requests(reader)
+            # Nobody is waiting for answers any more: a turn saves "interrupted" and stops its commands.
+            tasks = tuple(self._active_tasks)
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            await self._service.close()
+            return 0 if input_valid else 2
         finally:
             await self._writer.stop()
 
-    async def _read_requests(self, reader: asyncio.StreamReader) -> None:
-        while not self._stop_event.is_set():
-            read_task = asyncio.create_task(reader.readline())
-            stop_task = asyncio.create_task(self._stop_event.wait())
-            done, pending = await asyncio.wait(
-                {read_task, stop_task},
-                return_when=asyncio.FIRST_COMPLETED,
-            )
-            for task in pending:
-                task.cancel()
-            if stop_task in done and stop_task.result():
-                if not read_task.done():
-                    read_task.cancel()
-                await asyncio.gather(read_task, return_exceptions=True)
-                return
-            await asyncio.gather(stop_task, return_exceptions=True)
+    async def _read_requests(self, reader: asyncio.StreamReader) -> bool:
+        """Accept requests until EOF; False when the input can no longer be trusted."""
+        while True:
             try:
-                raw_line = read_task.result()
+                raw_line = await reader.readline()
             except ValueError:
                 await self._protocol_failure(
                     ProtocolError(
@@ -224,32 +203,10 @@ class DesktopServer:
                     ),
                     None,
                 )
-                self._input_failed = True
-                return
+                return False
             if not raw_line:
-                self._stdin_eof = True
-                return
-            line = raw_line.removesuffix(b"\n").removesuffix(b"\r")
-            await self._accept_line(line)
-
-    async def _finish_active_tasks(self) -> bool:
-        tasks = tuple(self._active_tasks)
-        if not tasks:
-            return True
-        if not (self._stdin_eof or self._input_failed):
-            await asyncio.gather(*tasks, return_exceptions=True)
-            return True
-        _done, pending = await asyncio.wait(
-            tasks,
-            timeout=self._eof_grace_seconds,
-        )
-        if not pending:
-            return True
-        for task in pending:
-            task.cancel()
-        await asyncio.gather(*pending, return_exceptions=True)
-        logger.error("Cancelled %d desktop request(s) after stdin closed", len(pending))
-        return False
+                return True
+            await self._accept_line(raw_line.removesuffix(b"\n").removesuffix(b"\r"))
 
     async def _accept_line(self, line: bytes) -> None:
         try:
@@ -338,14 +295,6 @@ class DesktopServer:
                     + incident_reference(incident, exc),
                 )
             )
-            return
-        if context.method == "runtime.shutdown":
-            await self._writer.send(
-                process_event(
-                    "backend.shutting_down", {"status": "shutting_down"}
-                )
-            )
-            self._stop_event.set()
 
     def _request_finished(self, task: asyncio.Task[None]) -> None:
         self._active_tasks.discard(task)
@@ -356,39 +305,6 @@ class DesktopServer:
             logger.error(
                 "Desktop request task ended with %s", type(exception).__name__
             )
-
-    async def _best_effort_close(self) -> bool:
-        try:
-            await self._service.dispatch("runtime.shutdown", {})
-            return True
-        except ProtocolError as exc:
-            await self._writer.send(
-                process_event(
-                    "backend.shutting_down",
-                    {
-                        "status": "shutdown_failed",
-                        "code": exc.code,
-                        "message": bounded_error_message(str(exc)),
-                    },
-                )
-            )
-            logger.error("Desktop EOF shutdown returned %s", exc.code)
-            return False
-        except Exception as exc:
-            logger.error(
-                "Desktop EOF cleanup failed with %s", type(exc).__name__
-            )
-            await self._writer.send(
-                process_event(
-                    "backend.shutting_down",
-                    {
-                        "status": "shutdown_failed",
-                        "code": "INTERNAL_ERROR",
-                        "message": "The desktop backend could not shut down cleanly.",
-                    },
-                )
-            )
-            return False
 
 
 async def open_stdin_reader(

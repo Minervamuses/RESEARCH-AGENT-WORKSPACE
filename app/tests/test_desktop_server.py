@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from agent.desktop.protocol import PROTOCOL_VERSION, ProtocolError, parse_line
+from agent.desktop.protocol import MAX_PROTOCOL_LINE_BYTES, PROTOCOL_VERSION, ProtocolError, parse_line
 from agent.desktop.server import DesktopServer, ProtocolWriter
 from agent.desktop.service import DesktopService
 
@@ -33,12 +33,28 @@ def _request(request_id: str, method: str, params: dict[str, Any]) -> bytes:
     ).encode("utf-8")
 
 
-def _reader(*lines: bytes) -> asyncio.StreamReader:
+async def _serve(service: Any, *lines: bytes) -> list[dict[str, Any]]:
+    """Run the server until every request has its result, then close stdin as the app does."""
+    output = io.StringIO()
     reader = asyncio.StreamReader()
+    running = asyncio.create_task(DesktopServer(service, ProtocolWriter(output)).run(reader))
     for line in lines:
         reader.feed_data(line)
-    reader.feed_eof()
-    return reader
+    wanted = {json.loads(line)["requestId"] for line in lines if b'"requestId"' in line}
+    async with asyncio.timeout(10):
+        while not wanted <= {
+            message.get("requestId") for message in map(json.loads, output.getvalue().splitlines())
+            if message["messageType"] == "result"
+        }:
+            await asyncio.sleep(0.001)
+        reader.feed_eof()
+        assert await running == 0
+    return _messages(output)
+
+
+class _Service:
+    async def close(self) -> None:
+        pass
 
 
 def _turn_params(text: str, request_id: str) -> dict[str, Any]:
@@ -51,16 +67,19 @@ def _turn_params(text: str, request_id: str) -> dict[str, Any]:
 
 
 def _messages(output: io.StringIO) -> list[dict[str, Any]]:
+    """Every line must parse alone; one full-text result may be over the ordinary line limit."""
     lines = output.getvalue().splitlines()
     assert lines
-    return [parse_line(line) for line in lines]
+    return [
+        parse_line(line) if len(line.encode()) <= MAX_PROTOCOL_LINE_BYTES else json.loads(line)
+        for line in lines
+    ]
 
 
-def test_malformed_input_does_not_kill_diagnostics_or_shutdown(
+def test_malformed_input_does_not_stop_later_requests(
     tmp_path: Path,
 ) -> None:
     async def run() -> list[dict[str, Any]]:
-        output = io.StringIO()
         service = DesktopService(
             original_cwd=tmp_path,
             environ={
@@ -68,22 +87,15 @@ def test_malformed_input_does_not_kill_diagnostics_or_shutdown(
                 "CONDA_PREFIX": "/conda/envs/app",
             },
         )
-        server = DesktopServer(service, ProtocolWriter(output))
-        reader = _reader(
+        return await _serve(
+            service,
             b"{not-json}\n",
             _request(
                 "00000000-0000-4000-8000-000000000201",
                 "runtime.diagnostics",
                 {},
             ),
-            _request(
-                "00000000-0000-4000-8000-000000000202",
-                "runtime.shutdown",
-                {},
-            ),
         )
-        assert await server.run(reader) == 0
-        return _messages(output)
 
     messages = asyncio.run(run())
 
@@ -100,26 +112,10 @@ def test_malformed_input_does_not_kill_diagnostics_or_shutdown(
     )
     assert diagnostics["ok"] is True
     assert diagnostics["data"]["openRouterConfigured"] is False
-    shutdown = next(
-        message
-        for message in messages
-        if message.get("requestId")
-        == "00000000-0000-4000-8000-000000000202"
-        and message["messageType"] == "result"
-    )
-    assert shutdown == {
-        "protocolVersion": 1,
-        "messageType": "result",
-        "requestId": "00000000-0000-4000-8000-000000000202",
-        "ok": True,
-        "data": {"status": "stopped"},
-    }
-    assert messages[-1]["event"] == "backend.shutting_down"
 
 
-class _ConcurrentService:
+class _ConcurrentService(_Service):
     def __init__(self) -> None:
-        self.lifecycle = "ready"
         self.turn_started = asyncio.Event()
         self.release_turn = asyncio.Event()
 
@@ -144,18 +140,14 @@ class _ConcurrentService:
             assert self.turn_started.is_set()
             self.release_turn.set()
             return {"ready": True}
-        if method == "runtime.shutdown":
-            self.lifecycle = "stopped"
-            return {"status": "stopped"}
         raise AssertionError(method)
 
 
 def test_reader_accepts_status_while_turn_is_active_and_lines_never_interleave() -> None:
-    async def run() -> tuple[str, list[dict[str, Any]]]:
-        output = io.StringIO()
+    async def run() -> list[dict[str, Any]]:
         service = _ConcurrentService()
-        server = DesktopServer(service, ProtocolWriter(output))
-        reader = _reader(
+        return await _serve(
+            service,
             _request(
                 "00000000-0000-4000-8000-000000000203",
                 "session.turn",
@@ -168,18 +160,10 @@ def test_reader_accepts_status_while_turn_is_active_and_lines_never_interleave()
                 "session.set_thinking",
                 {"mode": "normal"},
             ),
-            _request(
-                "00000000-0000-4000-8000-000000000205",
-                "runtime.shutdown",
-                {},
-            ),
         )
-        assert await server.run(reader) == 0
-        return output.getvalue(), _messages(output)
 
-    raw, messages = asyncio.run(run())
+    messages = asyncio.run(run())
 
-    assert len(raw.splitlines()) == len(messages)
     turn_result = next(
         message
         for message in messages
@@ -199,9 +183,8 @@ def test_reader_accepts_status_while_turn_is_active_and_lines_never_interleave()
     assert "界" * 100 in turn_result["data"]["text"]
 
 
-class _ApprovalRelayService:
+class _ApprovalRelayService(_Service):
     def __init__(self) -> None:
-        self.lifecycle = "ready"
         self.staged = asyncio.Event()
         self.released = asyncio.Event()
 
@@ -242,9 +225,6 @@ class _ApprovalRelayService:
             }
             self.released.set()
             return {"approvalId": "approval-server-1", "approved": True}
-        if method == "runtime.shutdown":
-            self.lifecycle = "stopped"
-            return {"status": "stopped"}
         raise AssertionError(method)
 
 
@@ -253,9 +233,8 @@ def test_server_correlates_and_relays_approval_while_parent_turn_is_pending() ->
     resolve_id = "00000000-0000-4000-8000-000000000213"
 
     async def run() -> list[dict[str, Any]]:
-        output = io.StringIO()
-        server = DesktopServer(_ApprovalRelayService(), ProtocolWriter(output))
-        reader = _reader(
+        return await _serve(
+            _ApprovalRelayService(),
             _request(turn_id, "session.turn", _turn_params("approve", turn_id)),
             _request(resolve_id, "approval.resolve", {
                 "approvalId": "approval-server-1",
@@ -263,14 +242,7 @@ def test_server_correlates_and_relays_approval_while_parent_turn_is_pending() ->
                 "turnId": "00000000000040008000000000000212",
                 "approved": True,
             }),
-            _request(
-                "00000000-0000-4000-8000-000000000214",
-                "runtime.shutdown",
-                {},
-            ),
         )
-        assert await server.run(reader) == 0
-        return _messages(output)
 
     messages = asyncio.run(run())
     approval_event = next(
@@ -300,9 +272,8 @@ def test_server_correlates_and_relays_approval_while_parent_turn_is_pending() ->
     }
 
 
-class _DurableLocalCommandService:
+class _DurableLocalCommandService(_Service):
     def __init__(self) -> None:
-        self.lifecycle = "ready"
         self.turn_calls = 0
 
     async def dispatch(self, method, params, *, event_sink=None):
@@ -321,9 +292,6 @@ class _DurableLocalCommandService:
                 "toolSummaries": [],
                 "responseKind": "command",
             }
-        if method == "runtime.shutdown":
-            self.lifecycle = "stopped"
-            return {"status": "stopped"}
         raise AssertionError(method)
 
 
@@ -331,19 +299,16 @@ def test_local_command_result_is_a_durable_completed_turn() -> None:
     request_id = "00000000-0000-4000-8000-000000000215"
 
     async def run() -> tuple[_DurableLocalCommandService, list[dict[str, Any]]]:
-        output = io.StringIO()
         service = _DurableLocalCommandService()
-        server = DesktopServer(service, ProtocolWriter(output))
-        assert await server.run(
-            _reader(
-                _request(
-                    request_id,
-                    "session.turn",
-                    _turn_params("/help", request_id),
-                )
+        messages = await _serve(
+            service,
+            _request(
+                request_id,
+                "session.turn",
+                _turn_params("/help", request_id),
             )
-        ) == 0
-        return service, _messages(output)
+        )
+        return service, messages
 
     service, messages = asyncio.run(run())
     result = next(
@@ -368,10 +333,7 @@ def test_local_command_result_is_a_durable_completed_turn() -> None:
     }
 
 
-class _LifecycleFailureService:
-    def __init__(self) -> None:
-        self.lifecycle = "ready"
-
+class _LifecycleFailureService(_Service):
     async def dispatch(self, method, params, *, event_sink=None):
         if method == "session.turn":
             raise ProtocolError(
@@ -385,9 +347,6 @@ class _LifecycleFailureService:
                     "persisted": True,
                 },
             )
-        if method == "runtime.shutdown":
-            self.lifecycle = "stopped"
-            return {"status": "stopped"}
         raise AssertionError(method)
 
 
@@ -395,18 +354,14 @@ def test_session_turn_failure_preserves_exact_durable_lifecycle_details() -> Non
     request_id = "00000000-0000-4000-8000-000000000216"
 
     async def run() -> list[dict[str, Any]]:
-        output = io.StringIO()
-        server = DesktopServer(_LifecycleFailureService(), ProtocolWriter(output))
-        assert await server.run(
-            _reader(
-                _request(
-                    request_id,
-                    "session.turn",
-                    _turn_params("fail", request_id),
-                )
+        return await _serve(
+            _LifecycleFailureService(),
+            _request(
+                request_id,
+                "session.turn",
+                _turn_params("fail", request_id),
             )
-        ) == 0
-        return _messages(output)
+        )
 
     messages = asyncio.run(run())
     result = next(
@@ -442,18 +397,11 @@ def test_duplicate_request_id_reports_process_error_without_second_result(
     async def run() -> list[dict[str, Any]]:
         output = io.StringIO()
         service = DesktopService(original_cwd=tmp_path)
-        server = DesktopServer(service, ProtocolWriter(output))
-        reader = _reader(
+        return await _serve(
+            service,
             _request(request_id, "runtime.diagnostics", {}),
             _request(request_id, "runtime.diagnostics", {}),
-            _request(
-                "00000000-0000-4000-8000-000000000207",
-                "runtime.shutdown",
-                {},
-            ),
         )
-        await server.run(reader)
-        return _messages(output)
 
     messages = asyncio.run(run())
 
@@ -471,10 +419,7 @@ def test_duplicate_request_id_reports_process_error_without_second_result(
     )
 
 
-class _InvalidResultService:
-    def __init__(self) -> None:
-        self.lifecycle = "ready"
-
+class _InvalidResultService(_Service):
     async def dispatch(self, method, _params, *, event_sink=None):
         if method == "runtime.diagnostics":
             return {}
@@ -489,9 +434,6 @@ class _InvalidResultService:
                 "validationErrors": [],
                 "toolSummaries": [],
             }
-        if method == "runtime.shutdown":
-            self.lifecycle = "stopped"
-            return {"status": "stopped"}
         raise AssertionError(method)
 
 
@@ -513,11 +455,7 @@ def test_invalid_success_payload_becomes_exactly_one_failure_result(
     request_id = "00000000-0000-4000-8000-000000000208"
 
     async def run() -> list[dict[str, Any]]:
-        output = io.StringIO()
-        service = _InvalidResultService()
-        server = DesktopServer(service, ProtocolWriter(output))
-        assert await server.run(_reader(_request(request_id, method, params))) == 0
-        return _messages(output)
+        return await _serve(_InvalidResultService(), _request(request_id, method, params))
 
     messages = asyncio.run(run())
     results = [
@@ -531,9 +469,8 @@ def test_invalid_success_payload_becomes_exactly_one_failure_result(
     assert results[0]["error"]["code"] == "PROTOCOL_INVALID"
 
 
-class _LargeAnswerService:
+class _LargeAnswerService(_Service):
     def __init__(self, answer: str) -> None:
-        self.lifecycle = "ready"
         self.answer = answer
 
     async def dispatch(self, method, params, *, event_sink=None):
@@ -573,9 +510,6 @@ class _LargeAnswerService:
                 "limit": params.get("limit", 20),
                 "hasMore": False,
             }
-        if method == "runtime.shutdown":
-            self.lifecycle = "stopped"
-            return {"status": "stopped"}
         raise AssertionError(method)
 
 
@@ -584,20 +518,14 @@ def test_large_complete_answer_is_written_as_one_result() -> None:
     answer = "完整 Unicode 回答🙂\n" + "界" * 750_000
 
     async def run() -> list[dict[str, Any]]:
-        output = io.StringIO()
-        server = DesktopServer(_LargeAnswerService(answer), ProtocolWriter(output))
-        assert await server.run(
-            _reader(
-                _request(
-                    request_id,
-                    "session.turn",
-                    _turn_params("large answer", request_id),
-                )
+        return await _serve(
+            _LargeAnswerService(answer),
+            _request(
+                request_id,
+                "session.turn",
+                _turn_params("large answer", request_id),
             )
-        ) == 0
-        lines = output.getvalue().splitlines()
-        assert lines
-        return [json.loads(line) for line in lines]
+        )
 
     messages = asyncio.run(run())
     result = next(
@@ -616,9 +544,7 @@ def test_large_transcript_answer_is_written_whole() -> None:
     answer = 'BEGIN 中文🙂\n"quoted"\\path\n' + "界" * 750_000 + "\nEND"
 
     async def run() -> list[dict[str, Any]]:
-        output = io.StringIO()
-        server = DesktopServer(_LargeAnswerService(answer), ProtocolWriter(output))
-        assert await server.run(_reader(_request(
+        return await _serve(_LargeAnswerService(answer), _request(
             request_id,
             "session.transcript",
             {
@@ -627,8 +553,7 @@ def test_large_transcript_answer_is_written_whole() -> None:
                 "offset": 0,
                 "limit": 20,
             },
-        ))) == 0
-        return [json.loads(line) for line in output.getvalue().splitlines()]
+        ))
 
     messages = asyncio.run(run())
     result = next(
@@ -641,40 +566,13 @@ def test_large_transcript_answer_is_written_whole() -> None:
     assert result["data"]["items"][0]["assistantText"] == answer
 
 
-class _ShutdownFailureService:
-    lifecycle = "ready"
-
-    async def dispatch(self, method, _params, *, event_sink=None):
-        assert method == "runtime.shutdown"
-        raise ProtocolError(
-            "SHUTDOWN_FAILED",
-            "The desktop backend could not shut down cleanly.",
-            retryable=True,
-        )
-
-
-def test_eof_shutdown_failure_is_visible_and_returns_nonzero() -> None:
-    async def run() -> tuple[int, list[dict[str, Any]]]:
-        output = io.StringIO()
-        server = DesktopServer(_ShutdownFailureService(), ProtocolWriter(output))
-        exit_code = await server.run(_reader())
-        return exit_code, _messages(output)
-
-    exit_code, messages = asyncio.run(run())
-    assert exit_code == 1
-    failure = messages[-1]
-    assert failure["event"] == "backend.shutting_down"
-    assert failure["data"]["status"] == "shutdown_failed"
-    assert failure["data"]["code"] == "SHUTDOWN_FAILED"
-
-
 def test_overlong_physical_line_cannot_execute_json_tail(tmp_path: Path) -> None:
-    shutdown_id = "00000000-0000-4000-8000-000000000209"
+    request_id = "00000000-0000-4000-8000-000000000209"
 
     async def run() -> tuple[int, list[dict[str, Any]]]:
         output = io.StringIO()
         reader = asyncio.StreamReader(limit=64)
-        reader.feed_data(b"x" * 65 + _request(shutdown_id, "runtime.shutdown", {}))
+        reader.feed_data(b"x" * 65 + _request(request_id, "runtime.diagnostics", {}))
         reader.feed_eof()
         service = DesktopService(original_cwd=tmp_path)
         server = DesktopServer(service, ProtocolWriter(output))
@@ -684,12 +582,11 @@ def test_overlong_physical_line_cannot_execute_json_tail(tmp_path: Path) -> None
     exit_code, messages = asyncio.run(run())
     assert exit_code == 2
     assert any(message.get("event") == "backend.protocol_error" for message in messages)
-    assert not any(message.get("requestId") == shutdown_id for message in messages)
+    assert not any(message.get("requestId") == request_id for message in messages)
 
 
-class _StuckTurnService:
+class _StuckTurnService(_Service):
     def __init__(self) -> None:
-        self.lifecycle = "ready"
         self.turn_started = asyncio.Event()
         self.cancelled = False
 
@@ -700,40 +597,29 @@ class _StuckTurnService:
                 await asyncio.Event().wait()
             finally:
                 self.cancelled = True
-        if method == "runtime.shutdown":
-            self.lifecycle = "stopped"
-            return {"status": "stopped"}
         raise AssertionError(method)
 
+    async def close(self) -> None:
+        self.closed_after_cancel = self.cancelled
 
-def test_stdin_eof_cancels_stuck_request_after_bounded_grace() -> None:
+
+def test_closing_stdin_cancels_a_running_request_at_once() -> None:
     request_id = "00000000-0000-4000-8000-000000000210"
 
-    async def run() -> tuple[int, _StuckTurnService, list[dict[str, Any]]]:
+    async def run() -> tuple[_StuckTurnService, list[dict[str, Any]]]:
         output = io.StringIO()
         service = _StuckTurnService()
-        server = DesktopServer(
-            service,
-            ProtocolWriter(output),
-            eof_grace_seconds=0.01,
-        )
-        exit_code = await asyncio.wait_for(
-            server.run(
-                _reader(
-                    _request(
-                        request_id,
-                        "session.turn",
-                        _turn_params("wait", request_id),
-                    )
-                )
-            ),
-            timeout=1,
-        )
-        return exit_code, service, _messages(output)
+        reader = asyncio.StreamReader()
+        reader.feed_data(_request(request_id, "session.turn", _turn_params("wait", request_id)))
+        running = asyncio.create_task(DesktopServer(service, ProtocolWriter(output)).run(reader))
+        await service.turn_started.wait()
+        reader.feed_eof()
+        assert await asyncio.wait_for(running, timeout=1) == 0
+        return service, _messages(output)
 
-    exit_code, service, messages = asyncio.run(run())
-    assert exit_code == 1
+    service, messages = asyncio.run(run())
     assert service.cancelled is True
+    assert service.closed_after_cancel is True
     terminal = [
         message for message in messages
         if message.get("requestId") == request_id
@@ -743,9 +629,8 @@ def test_stdin_eof_cancels_stuck_request_after_bounded_grace() -> None:
     assert terminal[0]["error"]["code"] == "TURN_CANCELLED"
 
 
-class _LateProgressService:
+class _LateProgressService(_Service):
     def __init__(self) -> None:
-        self.lifecycle = "ready"
         self.late_error: ProtocolError | None = None
         self.late_task: asyncio.Task[None] | None = None
 
@@ -762,9 +647,6 @@ class _LateProgressService:
 
             self.late_task = asyncio.create_task(emit_late_progress())
             return {"ready": False, "lifecycle": "ready"}
-        if method == "runtime.shutdown":
-            self.lifecycle = "stopped"
-            return {"status": "stopped"}
         raise AssertionError(method)
 
 
@@ -772,15 +654,13 @@ def test_late_progress_cannot_follow_terminal_result() -> None:
     request_id = "00000000-0000-4000-8000-000000000211"
 
     async def run() -> tuple[_LateProgressService, list[dict[str, Any]]]:
-        output = io.StringIO()
         service = _LateProgressService()
-        server = DesktopServer(service, ProtocolWriter(output))
-        assert await server.run(
-            _reader(_request(request_id, "session.set_thinking", {"mode": "normal"}))
-        ) == 0
+        messages = await _serve(
+            service, _request(request_id, "session.set_thinking", {"mode": "normal"})
+        )
         assert service.late_task is not None
         await service.late_task
-        return service, _messages(output)
+        return service, messages
 
     service, messages = asyncio.run(run())
     result_index = next(
@@ -870,20 +750,12 @@ def test_dynamic_service_error_redacts_credentials_and_truncates_safely(
 
         req1 = "00000000-0000-4000-8000-000000000251"
         req2 = "00000000-0000-4000-8000-000000000252"
-        shutdown_id = "00000000-0000-4000-8000-000000000253"
 
-        async def run() -> list[dict[str, Any]]:
-            output = io.StringIO()
-            server = DesktopServer(service, ProtocolWriter(output))
-            reader = _reader(
-                _request(req1, "document.open", {"path": "draft.md"}),
-                _request(req2, "document.open", {"path": "boundary.md"}),
-                _request(shutdown_id, "runtime.shutdown", {}),
-            )
-            assert await server.run(reader) == 0
-            return _messages(output)
-
-        messages = asyncio.run(run())
+        messages = asyncio.run(_serve(
+            service,
+            _request(req1, "document.open", {"path": "draft.md"}),
+            _request(req2, "document.open", {"path": "boundary.md"}),
+        ))
     finally:
         diagnostics.uninstall_diagnostic_log()
 
@@ -909,44 +781,19 @@ def test_dynamic_service_error_redacts_credentials_and_truncates_safely(
 
 
 def test_server_framework_errors_redact_credentials_at_protocol_exit() -> None:
-    class _CredentialFrameworkErrorService:
-        lifecycle = "ready"
-
-        async def dispatch(self, method, _params, *, event_sink=None):
-            assert method == "runtime.shutdown"
-            raise ProtocolError(
-                "SHUTDOWN_FAILED",
-                "Shutdown token check failed: Authorization: Bearer shut_tok_123456 "
-                "and sk-or-v1-shutdownsecret987654",
-                retryable=True,
-            )
-
-    async def run() -> tuple[int, list[dict[str, Any]]]:
+    async def run() -> list[dict[str, Any]]:
         output = io.StringIO()
         writer = ProtocolWriter(output)
-        server = DesktopServer(_CredentialFrameworkErrorService(), writer)
-        # The writer consumer must run before a direct framework-error send;
-        # run() reuses this already-started task.
         writer.start()
-        await server._protocol_failure(
+        await DesktopServer(_Service(), writer)._protocol_failure(
             ProtocolError(
                 "PROTOCOL_INVALID",
                 "Frame error at https://bob:framepass@host.example/rpc with sk-or-v1-framesecret123456",
             ),
             None,
         )
-        exit_code = await server.run(_reader())
-        return exit_code, _messages(output)
+        await writer.stop()
+        return _messages(output)
 
-    exit_code, messages = asyncio.run(run())
-    assert exit_code == 1
-    proto_err = next(m for m in messages if m.get("event") == "backend.protocol_error")
-    assert "framepass" not in proto_err["data"]["message"]
-    assert "sk-or-v1-framesecret123456" not in proto_err["data"]["message"]
-    assert "Frame error at https://[redacted]@host.example/rpc with [redacted]" == proto_err["data"]["message"]
-
-    shutdown_err = messages[-1]
-    assert shutdown_err["event"] == "backend.shutting_down"
-    assert "shut_tok_123456" not in shutdown_err["data"]["message"]
-    assert "sk-or-v1-shutdownsecret987654" not in shutdown_err["data"]["message"]
-    assert "Shutdown token check failed: Authorization: Bearer [redacted] and [redacted]" == shutdown_err["data"]["message"]
+    [error] = asyncio.run(run())
+    assert error["data"]["message"] == "Frame error at https://[redacted]@host.example/rpc with [redacted]"

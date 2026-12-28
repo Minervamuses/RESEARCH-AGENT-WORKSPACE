@@ -17,13 +17,11 @@
   "processEvents": [
     "backend.ready",
     "backend.crashed",
-    "backend.shutting_down",
     "backend.protocol_error"
   ],
   "processEventOrigins": {
     "backend.ready": ["python"],
     "backend.crashed": ["rust"],
-    "backend.shutting_down": ["python", "rust"],
     "backend.protocol_error": ["python", "rust"]
   },
   "forbiddenDataKeyFragments": [
@@ -483,7 +481,7 @@
       }
     },
     "runtime.diagnostics": {
-      "backendState": {"type": "string", "required": true, "enum": ["starting", "ready", "shutting_down", "stopped", "crashed"]},
+      "backendState": {"type": "string", "required": true, "enum": ["ready"]},
       "platform": {"type": "string", "required": true, "enum": ["linux"]},
       "appRoot": {"type": "string", "required": true, "maxBytes": 8192},
       "workingDirectory": {"type": "string", "required": true, "maxBytes": 8192},
@@ -625,9 +623,6 @@
     },
     "research.cancel": {
       "status": {"type": "string", "required": true, "enum": ["stopped"]}
-    },
-    "runtime.shutdown": {
-      "status": {"type": "string", "required": true, "enum": ["stopped", "no_session"]}
     },
     "session.list": {
       "projectId": {"type": "string", "required": true, "maxBytes": 256},
@@ -1119,7 +1114,6 @@
         }
       }
     },
-    {"name": "runtime.shutdown", "params": {}},
     {
       "name": "bibliography.inspect",
       "params": {

@@ -135,11 +135,6 @@ class _ConversationOps:
             control_snapshot = self._control_snapshots.get(session_id)
             if control_snapshot is not None:
                 target.set_thinking_mode(control_snapshot.thinking_mode)
-            if self.lifecycle != "ready":
-                raise DesktopServiceError(
-                    "SESSION_NOT_READY",
-                    "The desktop backend changed state while selecting a conversation.",
-                )
         finally:
             self._session_creating = False
 
@@ -389,11 +384,6 @@ class _ConversationOps:
                 load_mcp=load_mcp,
                 project_id=project_id,
             )
-            if self.lifecycle != "ready":
-                raise DesktopServiceError(
-                    "SESSION_NOT_READY",
-                    "The desktop backend changed state while creating the session.",
-                )
         finally:
             self._session_creating = False
         saved_controls: _ConversationControlSnapshot | None = None

@@ -897,6 +897,23 @@ def test_retry_stop_reruns_failed_cleanup_and_then_accepts_a_new_turn(tmp_path, 
     asyncio.run(run())
 
 
+def test_closing_retries_the_cleanup_of_a_turn_held_by_a_failed_stop(tmp_path, monkeypatch):
+    async def run():
+        service, model, _path, context = await _setup(tmp_path, monkeypatch)
+        task, stop = await _turn_held_for_retry_stop(service, model, context)
+        _cleanup_failures(monkeypatch, "first cleanup failure")
+        with pytest.raises(DesktopServiceError):
+            await service.dispatch("session.stop", stop)
+        with pytest.raises(DesktopServiceError):
+            await task
+        stopped = []
+        monkeypatch.setattr("agent.tools.bash._stop_process_group", stopped.append)
+        await service.close()
+        assert len(stopped) == 1
+
+    asyncio.run(run())
+
+
 def test_retry_stop_reports_the_new_cleanup_failure_and_stays_blocked(tmp_path, monkeypatch):
     async def run():
         service, model, _path, context = await _setup(tmp_path, monkeypatch)

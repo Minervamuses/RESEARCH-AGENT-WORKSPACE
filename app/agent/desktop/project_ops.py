@@ -105,8 +105,6 @@ class _ProjectOps:
             # Injection never establishes ownership or skips the explicit open boundary.
             if self._injected_repository is not None and self._injected_repository.root.resolve() == repository.root.resolve():
                 repository = self._injected_repository
-            if self.lifecycle != "ready":
-                raise DesktopServiceError("SESSION_NOT_READY", "The backend changed state while opening the project.")
             await self._cancel_research()
             # Cleanup may fail; commit the new binding only after it succeeds.
             await self._shutdown_session()

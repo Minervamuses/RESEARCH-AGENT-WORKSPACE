@@ -379,7 +379,7 @@ def test_leaving_the_project_ends_the_update(tmp_path, monkeypatch, leave):
             await _open_test_project(service, tmp_path / "other")
             assert service._research_task is None and (await update)["projectId"] == project["projectId"]
         elif leave == "shutdown":
-            assert await service.dispatch("runtime.shutdown", {}) == {"status": "stopped"}
+            await service.close()
             await update
         else:
             update.cancel()

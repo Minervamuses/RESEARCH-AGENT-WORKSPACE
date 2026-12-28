@@ -689,7 +689,7 @@ export default function App() {
             if (
               message.messageType === "event" &&
               !("requestId" in message) &&
-              (message.event === "backend.crashed" || message.event === "backend.shutting_down")
+              message.event === "backend.crashed"
             ) {
               commitApproval(clearApproval(approvalRef.current));
               interruptExtensions();

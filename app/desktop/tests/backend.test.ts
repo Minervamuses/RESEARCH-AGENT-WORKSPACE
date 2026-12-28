@@ -26,8 +26,6 @@ const stoppedSnapshot: BackendSnapshot = {
   generation: 0,
   childRunning: false,
   pendingRequests: 0,
-  stderrLines: 0,
-  stderrBytes: 0,
   lastError: null,
   lastShutdown: null,
 };

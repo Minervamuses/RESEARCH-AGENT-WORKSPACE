@@ -75,7 +75,6 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
         self.original_cwd = (original_cwd or Path.cwd()).expanduser().resolve()
         self.environ = dict(os.environ if environ is None else environ)
         self.config = config or AgentConfig()
-        self.lifecycle = "ready"
         self.session: ChatSession | None = None
 
         self._session_factory = session_factory or ChatSession.create
@@ -216,7 +215,6 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
             "extensions.preview": self._extensions_preview,
             "extensions.apply": self._extensions_apply,
             "approval.resolve": self._approval_resolve,
-            "runtime.shutdown": self._runtime_shutdown,
             "bibliography.inspect": self._bibliography_inspect,
             "bibliography.render": self._bibliography_render,
             "bibliography.set_style": self._bibliography_set_style,
@@ -228,17 +226,6 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
         if handler is None:
             raise DesktopServiceError(
                 "PROTOCOL_INVALID", f"Unknown desktop method: {method}"
-            )
-        if self.lifecycle == "shutting_down" and method != "runtime.diagnostics":
-            raise DesktopServiceError(
-                "SESSION_NOT_READY", "The desktop backend is shutting down."
-            )
-        if self.lifecycle == "stopped" and method not in {
-            "runtime.diagnostics",
-            "runtime.shutdown",
-        }:
-            raise DesktopServiceError(
-                "SESSION_NOT_READY", "The desktop backend is shutting down or stopped."
             )
         if self._session_closing and method != "runtime.diagnostics":
             raise DesktopServiceError(
@@ -368,7 +355,7 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
         conda_environment = self.environ.get("CONDA_DEFAULT_ENV", "").strip() or None
         conda_prefix = self.environ.get("CONDA_PREFIX", "").strip() or None
         return {
-            "backendState": self.lifecycle,
+            "backendState": "ready",
             "platform": "linux",
             "appRoot": str(find_app_root().resolve()),
             "workingDirectory": str(Path.cwd().resolve()),
@@ -399,31 +386,18 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
     # --- bibliography.* (adapters over skills.citation) ---------------------
 
 
-    async def _runtime_shutdown(
-        self, _params: dict[str, Any], _event_sink: EventSink | None
-    ) -> dict[str, Any]:
-        if self.lifecycle == "stopped":
-            return {"status": "stopped"}
-        if self._session_creating:
-            raise DesktopServiceError(
-                "SESSION_NOT_READY",
-                "A desktop session is still being created.",
-                retryable=True,
-            )
-        if self._turn_or_approval_active:
-            raise DesktopServiceError(
-                "BUSY_TURN", "A session turn is still active.", retryable=True
-            )
-        self._raise_if_knowledge_or_extension_active()
+    async def close(self) -> None:
+        """End what outlives the requests; called once, after all of them have finished."""
         await self._cancel_research()
-        self.lifecycle = "shutting_down"
+        self._complete_pending_approval(False)
         try:
-            await self._shutdown_session()
-        except DesktopServiceError:
-            self.lifecycle = "ready"
-            raise
-        self.lifecycle = "stopped"
-        return {"status": "stopped"}
+            if self._turn_active and self._turn_work is not None:
+                # Held by a Stop that failed: its commands may still be running.
+                await self._finish_turn_work(self._turn_work)
+            if self.session is not None:
+                self._clear_installer_for_replacement(self.session)
+        except Exception:
+            logger.exception("Cleanup while closing did not finish")
 
     async def _shutdown_session(
         self, *, allow_current_project_operation: bool = False,
