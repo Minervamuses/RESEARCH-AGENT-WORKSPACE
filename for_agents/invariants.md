@@ -1,8 +1,8 @@
 # Invariants
 
-<!-- for_agents: verified=0ee8ef9 date=2026-12-13 -->
+<!-- for_agents: verified=af86c77 date=2026-12-28 -->
 
-> Rechecked desktop protocol, workflow, typography, outline and status. Other material (carried from 32cf47f).
+> Rechecked for the 2026-12-28 rework ([scope](README.md#freshness)).
 
 ## Invariants
 
@@ -13,13 +13,13 @@
 | INV-003 | `app/rag/` never imports `agent` or `skills`, and `import rag` defers vector backends. | `AGENTS.md` | `app/tests/rag/test_tools_contract.py::test_public_import_defers_vector_backends` | enforced |
 | INV-004 | Calls outside `effective_tools` are denied; desktop consent approves one admitted call at a time and fails closed. | `app/agent/README.md` | `app/agent/tools/policy_node.py::PolicyToolNode` | partial |
 | INV-005 | Each `ChatSession` serializes turns and passes every completed normal or extended turn through `finalize_and_record`. | `app/agent/README.md` | `app/agent/session.py::ChatSession.finalize_and_record` | partial |
-| INV-006 | Schema-v3 JSON is sole transcript authority (v1/v2 rejected); prompts persist `pending` first, crashes recover to `interrupted`, context uses 10 turns. | `app/agent/README.md` | `app/agent/conversations/repository.py::ConversationRepository` | enforced |
-| INV-007 | Repo-ingest IDs are scoped by `source_namespace`; `/sync` and `/prune` ignore other roots and single-file ingests. | `app/rag/sync.py` | `app/rag/utils/paths.py::source_namespace` | enforced |
-| INV-008 | `raw.json` replacement is atomic and discards its batch on mtime/size drift or `BaseException` (including Stop). | `app/rag/store/json_store.py` | `app/rag/store/json_store.py::deferred_save` | partial |
+| INV-006 | Conversation JSON is the only transcript authority: v4 is written, v3 is read and converted at the next write, v1/v2 are rejected. Prompts persist `pending` first, crashes recover to `interrupted`, context uses 10 turns. | `app/agent/README.md` | `app/agent/conversations/repository.py::ConversationRepository` | enforced |
+| INV-007 | Each project has its own index in `<historyDirectory>/index`; two projects never share one. | `app/rag/README.md` | `app/agent/project_index.py::project_index_directory` | enforced |
+| INV-008 | `index.json` names a file version only after its chunks are in Chroma, so a stopped `/index` continues where it ended. | `app/rag/README.md` | `app/rag/index.py::apply_index` | enforced |
 | INV-009 | Drop-ins never execute third-party code; startup loads only registry-bound managed copies and requires MCP binding approval. | `app/agent/README.md` | `app/agent/extensions/manager.py::ExtensionManager` | partial |
 | INV-010 | Search creates no citable source; only verified works persisted in the project library (Desktop) or task-verified (CLI) register and pass `[[cite:...]]` gate. | `README.md` | `app/skills/citation/service.py::CitationService.save`, `app/agent/skills/citation/session_policy.py::CitationSessionPolicy.finalize_answer` | partial |
 | INV-011 | Python checks v1 payloads, Rust frames, TS checks echoed IDs. Correlate status by request and project, turns by session and turn. | `app/desktop/protocol/v1/contract.json` | `app/agent/desktop/protocol.py`, `app/desktop/src/api.ts`, `app/desktop/tests/protocol_types.test.ts` | enforced |
-| INV-012 | Chroma, `raw.json`, and `folder_meta.json` describe the same corpus after completed or stopped RAG operations. | `inferred` | `app/rag/cli/ingest.py::ingest_repo` | violated (`FAIL-001`, `FAIL-002`, `FAIL-003`) |
+| INV-012 | Search returns nothing that the index record does not name; the index can be deleted and rebuilt from the project files. | `app/rag/README.md` | `app/rag/index.py::plan_index`, `app/tests/rag/` | enforced |
 | INV-013 | Applied extension Skills are re-hashed against approved startup identity before activation. | `app/agent/skills/runtime.py` | `app/agent/skills/runtime.py::load_skill_runtime` | partial |
 | INV-014 | Descriptive `earliest` citation resolution never breaks missing or tied years by search rank. | `app/skills/citation/resolution.py` | `app/skills/citation/resolution.py::decide_resolution` | enforced |
 | INV-015 | React calls domain ops only via `backend_request` (+ `pick_*`); Rust supervises 1 Python child generation and Python owns persistent writes. | `README.md` | `app/desktop/src-tauri/src/lib.rs::run`, `app/desktop/src/api.ts::createApi` | enforced |
@@ -34,17 +34,17 @@
 | INV-024 | `SkillInstaller` scopes preview/apply to user-selected ZIP/candidates without executing code and preserves user edits/backups. | `app/skills/skill-installer/SKILL.md` | `app/agent/extensions/manager.py::SkillInstaller` | partial |
 | INV-025 | Document ops stay inside `<projectRoot>` for `.md`/`.markdown`/`.tex` `<= 1 MiB` UTF-8, check editor+disk fingerprints, and require saved disk match for `bime_docx`. | `README.md` | `app/agent/desktop/documents.py::DocumentWorkspace` | partial |
 | INV-026 | Turn text and `submittedContext` are immutable per `turnId`; retries require matching controls; drafts clear only on `turn.accepted`. | `README.md` | `app/agent/desktop/turn_context.py::_TurnContextOps._submitted_turn_context` | enforced |
-| INV-027 | Stop cancels and settles the turn (`TURN_CANCELLED` + Stop result), reaps bash groups, drains sync work, and Retry Stop reruns failed cleanup. | `README.md` | `app/agent/desktop/turn_ops.py::_TurnOps._retry_stop`, `app/agent/ingest.py::LocalWorkScope.finish_stop` | partial |
+| INV-027 | Stop cancels and settles the turn (`TURN_CANCELLED` + Stop result), reaps bash groups, drains sync work, and Retry Stop reruns failed cleanup. | `README.md` | `app/agent/desktop/turn_ops.py::_TurnOps._retry_stop`, `app/agent/local_work.py::LocalWorkScope.finish_stop` | partial |
 | INV-028 | Logs (`0600`, 5 MiB x 3) exclude message/document text, tool args, and raw queries; `turn_trace` logs only counts, hashes, durations, and estimates. | `README.md` | `app/agent/diagnostics.py::RedactingFormatter`, `app/agent/observability.py::TurnTimingTrace` | partial |
 | INV-029 | Generated stores (`app/store/`, legacy `cite/`, `dist/`, `target/`), secrets, and `.env` stay uncommitted; `app/vendor/bime-word/` matches `manifest.sha256`. | `AGENTS.md` | `.gitignore`, `app/vendor/bime-word/manifest.sha256` | gap |
 | INV-030 | During `/citation` or `@citation`, discovery and metadata use only `citation_workflow` providers, never `web_search`. | `app/skills/citation/SKILL.md` | `app/skills/citation/SKILL.md` | gap |
 | INV-031 | `web_search` discovery (`<= 15 s`) and calls (`<= DEFAULT_TIMEOUT`, max 300 s) bound subprocesses, reap `/proc` trees, whitelist 5 env vars, and retain results. | `app/agent/mcp.py` | `app/agent/mcp.py::_bounded_web_search` | partial |
 | INV-032 | Documents cite by key only; style/preview/export never alter source files; the project library preserves entries/layout with SHA-256 checks; `document_edit` rejects unknown new keys. | `README.md` | `app/skills/citation/library.py::write_atomic`, `app/agent/desktop/document_ops.py::_DocumentOps._unknown_new_citation_keys` | partial |
 | INV-033 | `READ_ONLY_DOCUMENT_SKILLS` (`grill`, including in passage comments) keeps snapshots readable while removing `document_edit` for the whole turn. | `README.md` | `app/agent/session.py::READ_ONLY_DOCUMENT_SKILLS` | partial |
-| INV-034 | `replay_history_inputs` and `compact_edit_results` trim transient model prompts without mutating v3 JSON, graph state, or UI receipts. | `README.md` | `app/agent/document_context.py::replay_history_inputs` | enforced |
-| INV-035 | One project, conversation and turn at a time. Status refresh excludes turns and approvals. | `AGENTS.md`, `CLAUDE.md` | `app/agent/desktop/service.py::DesktopService` | enforced |
+| INV-034 | `replay_history_inputs` and `compact_edit_results` trim transient model prompts without mutating conversation JSON, graph state, or UI receipts. | `README.md` | `app/agent/document_context.py::replay_history_inputs` | enforced |
+| INV-035 | One project, conversation and turn at a time. A research status update runs beside other work; leaving the project or closing the app ends it. | `AGENTS.md`, `CLAUDE.md` | `app/agent/desktop/service.py::METHOD_CLASS` | enforced |
 | INV-036 | Outline jumps use raw UTF-16 positions and preserve text and undo without selecting text. | `README.md` | `app/desktop/src/lib/outline/tracking.ts::performOutlineClick`, `app/desktop/tests/outline_tracking.test.ts` | enforced |
-| INV-037 | Process completed project pairs past gaps. Retry gaps without replacing newer decisions. Save report and cursors together. | `README.md` | `app/agent/desktop/research_status.py::new_turns`, `app/tests/test_desktop_research_status.py` | enforced |
+| INV-037 | Process completed project pairs past gaps. Retry gaps without replacing newer decisions. Save the report and positions together after every batch. | `README.md` | `app/agent/desktop/research_status.py::new_turns`, `app/tests/test_desktop_research_status.py` | enforced |
 | INV-038 | Completion, settlement and abandonment require user evidence. | `app/agent/desktop/research_status_prompt.md` | `app/agent/desktop/research_status.py::_apply` | partial |
 
 ## Enforcement gaps
@@ -52,7 +52,6 @@
 - **Evidence (`INV-038`).** Quote checks prove substring presence. The model interprets consent and writes the overview, even for older retries.
 - **Startup & hygiene (`INV-001`, `INV-029`).** `main.py` skips Conda checks, `find_pandoc` runs lazily, and `.gitignore` / `manifest.sha256` lack pytest checks.
 - **Prose-only tool prohibitions (`INV-018`, `INV-025`, `INV-030`, `INV-032`, `INV-033`; `ASM-011`, `ASM-035`).** `bash` and `web_search` remain globally bound: under Bypass (or approved Ask), `bash` can mutate files without `DocumentWorkspace`, citekey, or `@grill` guards; `web_search` is forbidden on Citation turns only in prose; raw author-year text bypasses `_unknown_new_citation_keys`.
-- **Approval & file-scope edges (`INV-004`, `INV-009`, `INV-013`, `INV-018`, `INV-024`; `FAIL-025`, `ASM-010`, `ASM-032`).** Ask silently denies summaries `> 8,192` B (`FAIL-025`); Bypass auto-approves previewed MCP bindings and same-name `SkillInstaller` updates; direct UI RPCs (`document.save`, `bibliography.set_style`/`remove`/`export`) skip Ask; `read_file`/RAG reads are not confined to `<projectRoot>`; duplicate `tool_call_id`s are unchecked; `load_skill_runtime` has a hash-to-read TOCTOU window.
-- **RAG store divergence (`INV-008`, `INV-012`; `FAIL-001`..`FAIL-003`).** `folder_meta.json`, Chroma, and `raw.json` have no cross-store transaction across prune, emptied-file re-ingest, or Stop.
-- **Finalization, Stop drain & MCP bounds (`INV-005`, `INV-027`, `INV-031`; `ASM-013`, `ASM-031`).** Extended rewrite/config errors finalize as completed error text; `LocalWorkScope` has no hard drain deadline (CLI binds none); non-`web_search` MCP servers lack `get_tools()` timeouts.
+- **Approval & file-scope edges (`INV-004`, `INV-009`, `INV-013`, `INV-018`, `INV-024`; `ASM-010`, `ASM-032`).** Bypass auto-approves previewed MCP bindings and same-name `SkillInstaller` updates; direct UI RPCs (`document.save`, `bibliography.set_style`/`remove`/`export`) skip Ask; `read_file`/RAG reads are not confined to `<projectRoot>`; duplicate `tool_call_id`s are unchecked; `load_skill_runtime` has a hash-to-read TOCTOU window.
+- **Finalization & Stop drain (`INV-005`, `INV-027`; `ASM-031`).** Extended rewrite/config errors finalize as completed error text; `LocalWorkScope` has no hard drain deadline (CLI binds none).
 - **Log privacy & UI details (`INV-021`, `INV-022`, `INV-028`; `FAIL-036`).** Exception tracebacks can log `ToolInvocationError` kwargs or provider bodies (`FAIL-036`), extended-thinking sub-calls bypass `TurnTimingTrace`, `.annotation-comment` uses fixed `13px`, and `Composer` omits `keyCode === 229`.

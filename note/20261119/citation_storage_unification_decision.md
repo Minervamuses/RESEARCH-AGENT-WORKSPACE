@@ -8,7 +8,7 @@
   - 移除 `pybtex` 相依。
 - **2026-11-20 使用者追加決定的內容**（計劃 GOALS 的 U13）：存檔的成功語意。桌面端「可引用 ⇔ 已寫入書目庫」，寫入失敗回報 `storage_failed` 且不可引用；CLI 回報新狀態 `verified`，不叫 `saved`。見 §4.0 與 §10。
 - **計劃提出的內容**：第 4、5 節其餘的行為細節是撰寫計劃時提出的設計，使用者沒有逐項確認。其中會改變行為的部分，在計劃的 GOALS 列為 P8、P9、P13，使用者可以在啟動前否決。
-- 狀態：**合併與存檔語意已決定，尚未實作**。實作排在計劃 `harness/plans/2026-11-19-repo-debt-cleanup/` 的 C5 階段。
+- 狀態：**合併與存檔語意已決定，尚未實作**。實作排在計劃 `harness/plans/2026-11-19-repo-debt-cleanup/` 的 C5 階段（該計劃已完成並從工作樹移除，可用 `git show af86c77:harness/plans/2026-11-19-repo-debt-cleanup/build-log.md` 取回）。
 - 依據：2026-11-19 的 repo 債務稽核，項目 S105、S106。稽核全文在計劃目錄的 `context/repo-debt-audit-2026-11-19.md`。
 - 讀碼基準：branch `GUI`、HEAD `3b6cfd8`。以下行號都以這個 commit 為準。
 - 使用者原話：

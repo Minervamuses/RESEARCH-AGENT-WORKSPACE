@@ -2,7 +2,7 @@
 
 ## Project Scope & Operating Assumptions
 
-This is a student-owned, local-use research project, not a commercial or customer-facing production service. Prioritize correct research workflows, simplicity, reproducibility, short feedback loops, and debuggability. Do not add enterprise hardening, high-availability or multi-tenant design, broad compatibility layers, or generic abstractions unless the user explicitly requests them or a demonstrated problem requires them. Treat records in `issue/` and `note/` as context, not automatic implementation scope.
+This is a student-owned, local-use research project, not a commercial or customer-facing production service. Prioritize correct research workflows, simplicity, reproducibility, short feedback loops, and debuggability. Do not add enterprise hardening, high-availability or multi-tenant design, broad compatibility layers, or generic abstractions unless the user explicitly requests them or a demonstrated problem requires them. Treat records in `note/` as context, not automatic implementation scope.
 
 ## Desktop Product Boundary: One Active Research Workflow
 
@@ -16,7 +16,7 @@ Linux is the supported runtime. The working tree may be edited from Windows thro
 
 ## Project Structure & Module Organization
 
-This workspace contains one Python 3.12-3.13 Poetry project rooted at `app/`. Its single distribution contains the `agent`, `skills`, and `rag` import namespaces. `app/agent/` implements the LangGraph agent, CLI, tools, memory, and extension runtime; built-in skills live in `app/skills/`; the framework-neutral search index lives in `app/rag/`; all tests live in `app/tests/`, with RAG-specific tests under `app/tests/rag/`. Use `issue/` and `note/` for project records. Treat `cite/`, `app/store/`, `app/dist/`, and caches as generated output. Conversations and writing requirements are **user records, not generated output**: they live in each project's `historyDirectory` (default `~/.local/state/research-agent/projects/<id>`, root set by `RESEARCH_AGENT_STATE_DIR`). Never delete, rebuild, or point tests at them.
+This workspace contains one Python 3.12-3.13 Poetry project rooted at `app/`. Its single distribution contains the `agent`, `skills`, and `rag` import namespaces. `app/agent/` implements the LangGraph agent, CLI, tools, memory, and extension runtime; built-in skills live in `app/skills/`; the framework-neutral search index lives in `app/rag/`; all tests live in `app/tests/`, with RAG-specific tests under `app/tests/rag/`. Use `note/` for project records. Treat `cite/`, `app/store/`, `app/dist/`, and caches as generated output. Conversations and writing requirements are **user records, not generated output**: they live in each project's `historyDirectory` (default `~/.local/state/research-agent/projects/<id>`, root set by `RESEARCH_AGENT_STATE_DIR`). Never delete, rebuild, or point tests at them.
 
 ## Build, Test, and Development Commands
 

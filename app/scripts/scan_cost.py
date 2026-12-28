@@ -1,10 +1,9 @@
-"""C6-S4 (R3): measure conversation-list scan cost; measurement only, no cache.
+"""Measure how long opening a project and listing its conversations take.
 
-Run from app/: python <this file> <scratch dir>
-Builds a project whose history holds N valid v3 conversations of about 1 MiB
-each (written with ConversationRepository.create/complete_turn; four document
-turns whose frozen documentContext.sourceText carries the size), then times
-`workspace.select` (open) and one `session.list` through DesktopService.
+Run from app/: python -B scripts/scan_cost.py <empty scratch dir>
+Builds projects with 10 and 50 conversations (four document turns each, about
+1 MB per file) and times `workspace.select` (open) and one `session.list`.
+Offline; it never touches a real project.
 """
 
 from __future__ import annotations

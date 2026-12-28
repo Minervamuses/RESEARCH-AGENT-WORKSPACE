@@ -68,7 +68,7 @@ python main.py
 
 桌面開啟後自動啟動本地後端並顯示準備狀態，正常使用不需要再按 Start。Backend ready 表示本地連線就緒，尚未送出研究或模型請求。若啟動或環境檢查失敗，依畫面的錯誤與 `Retry start`、`Retry runtime check` 或 `Restart backend` 重試。
 
-側欄的 Restart 仍用於重新載入已設定的 MCP servers，也供需要重啟的擴充管理流程使用。停止目前回合請使用 Stop。
+側欄的 Restart 用於重新載入已設定的 MCP servers、需要重啟的擴充管理流程，以及任何操作卡住的時候：只要後端存在就能按。有回合正在進行時會先詢問，確認後該回合存成中斷，之後可以重送。平常要停止回合請用 Stop。
 
 ### 中文輸入（WSLg，目前不支援）
 
@@ -295,6 +295,6 @@ poetry run pytest
 poetry build
 ```
 
-桌面前端檢查位於 `app/desktop/`：`npm test`、`npm run build`；Rust 檢查位於 `app/desktop/src-tauri/`：`cargo test --locked`。
+桌面前端檢查位於 `app/desktop/`：`npm test`（含測試的型別檢查）、`npm run build`；Rust 檢查位於 `app/desktop/src-tauri/`：`cargo test --locked`。
 
 程式結構與開發入口見 [app/README.md](app/README.md)，專案索引的程式見 [rag](app/rag/README.md)。本次桌面改版的分段實機驗收、檢查結果與限制記在該計劃的 build log；計劃完成後已從工作樹移除，可用 `git show b4d56f1^:harness/plans/2026-10-18-desktop-interaction/build-log.md` 取回。
