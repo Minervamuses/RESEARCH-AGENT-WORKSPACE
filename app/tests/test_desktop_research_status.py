@@ -306,7 +306,7 @@ def test_status_update_rejects_duplicate_and_active_turn(tmp_path, monkeypatch):
         async def during_update(_messages):
             with pytest.raises(DesktopServiceError, match="research status update"):
                 await service.dispatch("research.status", params)
-            assert (await service.dispatch("session.list", {"projectId": project["projectId"]}))["total"] == 1
+            assert (await service.dispatch("session.list", {"projectId": project["projectId"], "refresh": True}))["total"] == 1
             return status.BatchResult(overview="準備改寫", changes=[_change("未開始", "準備修改")])
 
         model = _model(monkeypatch)
@@ -330,7 +330,7 @@ def test_a_provider_that_never_answers_ends_the_update_and_frees_the_app(tmp_pat
     monkeypatch.setattr(status, "get_chat_model", lambda _config: model)
     monkeypatch.setattr(status, "MODEL_TIMEOUT_SECONDS", 0.05)
     with pytest.raises(Exception) as failure:
-        asyncio.run(service.dispatch("research.status", {"projectId": project["projectId"]}))
+        asyncio.run(service.dispatch("research.status", {"projectId": project["projectId"], "refresh": True}))
     assert (failure.value.code, failure.value.retryable) == ("PROVIDER_REQUEST_FAILED", True)
     assert not service._research_updating
 

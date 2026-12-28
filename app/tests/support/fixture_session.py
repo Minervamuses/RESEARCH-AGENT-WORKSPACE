@@ -110,6 +110,8 @@ class FixtureConfigurationError(RuntimeError):
 class FixtureProviderError(RuntimeError):
     """A bounded synthetic provider failure used only by this fixture."""
 
+    model_provider = "fixture"
+
     def __init__(self, status_code: int) -> None:
         super().__init__("synthetic fixture provider failure")
         self.status_code = status_code

@@ -263,6 +263,8 @@ def test_provider_http_failures_are_safe_and_bounded(
     retryable: bool,
 ) -> None:
     class ProviderFailure(RuntimeError):
+        model_provider = "fixture"
+
         def __init__(self) -> None:
             super().__init__("raw provider payload with private headers")
             self.status_code = status_code
