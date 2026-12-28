@@ -1816,10 +1816,8 @@ def test_canonical_tool_summary_restore_never_replays_raw_tool_payload(
         "toolActivities": [{
             "callId": "call-persisted",
             "name": "rag_search",
-            "arguments": "(not retained)",
             "result": "Tool execution completed.",
             "status": "ok",
-            "promptEligible": False,
         }],
     }]
     prompt_messages = [

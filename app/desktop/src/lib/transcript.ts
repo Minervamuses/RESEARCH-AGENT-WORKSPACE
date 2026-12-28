@@ -1,9 +1,10 @@
 import type { Api } from "../api.ts";
-import type { ConversationFailure } from "../conversations.ts";
+import type { ConversationFailure, FinalConversationAnswer } from "../conversations.ts";
 import type {
   SessionSelectedDto,
   SessionSummaryDto,
   SessionTranscriptDto,
+  SubmittedContext,
   TranscriptTurnDto,
 } from "../protocol.ts";
 
@@ -28,6 +29,15 @@ export function mergeTranscriptItems(
   const byTurn = new Map<number, TranscriptTurnDto>();
   for (const item of [...older, ...current]) byTurn.set(item.turnNumber, item);
   return [...byTurn.values()].sort((left, right) => left.turnNumber - right.turnNumber);
+}
+
+/** An answer that just arrived, shown until the saved turn with its tool records is read. */
+export function answeredTurn(answer: FinalConversationAnswer, userText: string, submittedContext: SubmittedContext | null): TranscriptTurnDto {
+  return {
+    turnId: answer.turnId, turnNumber: answer.turnNumber, kind: answer.responseKind === "command" ? "display-only" : "conversational",
+    state: "completed", timestamp: new Date().toISOString(), userText, assistantText: answer.text,
+    failureCode: null, failureMessage: null, failureRetryable: null, toolActivities: [], submittedContext,
+  };
 }
 
 export function failureLifecycleLabel(failure: ConversationFailure): string {
@@ -56,6 +66,15 @@ export async function fetchTranscriptPage(
   sessionTranscript: Api["sessionTranscript"],
 ): Promise<SessionTranscriptDto> {
   return sessionTranscript({ projectId, sessionId, offset, limit });
+}
+
+/** The end of a conversation expected to have *total* turns. */
+export async function fetchTranscriptTail(
+  projectId: string, sessionId: string, total: number, sessionTranscript: Api["sessionTranscript"],
+): Promise<SessionTranscriptDto> {
+  const page = (count: number) => fetchTranscriptPage(projectId, sessionId, transcriptTailOffset(count), TRANSCRIPT_PAGE_SIZE, sessionTranscript);
+  const data = await page(total);
+  return data.total > data.offset + data.items.length || data.offset > data.total ? page(data.total) : data;
 }
 
 export async function selectConversationWithPreview(
@@ -119,6 +138,13 @@ export function transcriptViewFrom(
     total: data.total,
     hasOlder: data.status === "ready" && data.offset > 0,
   };
+}
+
+/** The end of a conversation read again, joined to the older turns already shown if none is missing between them. */
+export function mergeTranscriptTail(shown: TranscriptView | null, tail: TranscriptView): TranscriptView {
+  if (shown === null || shown.projectId !== tail.projectId || shown.sessionId !== tail.sessionId || tail.status !== "ready" ||
+      shown.offset >= tail.offset || shown.offset + shown.items.length < tail.offset) return tail;
+  return { ...tail, items: mergeTranscriptItems(shown.items, tail.items), offset: shown.offset, hasOlder: shown.offset > 0 };
 }
 
 export function visibleMessageRange(root: Node, startNode: Node, startOffset: number, endNode: Node, endOffset: number): { visibleText: string; text: string; startUtf16: number; endUtf16: number } | null {

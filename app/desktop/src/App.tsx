@@ -37,16 +37,15 @@ import {
   ownsWorkspaceOperation,
   type WorkspaceOperationOwner,
   sameSelection,
-  upsertLiveTurn,
   type ConversationAction,
   type ConversationSelection,
-  type LiveTurn,
 } from "./conversations.ts";
 import type {
   DocumentContextDto,
   PermissionMode,
   ProjectWorkspaceDto,
   SessionListDto,
+  SessionTranscriptDto,
   SessionSummaryDto,
   SubmittedContext,
 } from "./protocol.ts";
@@ -144,7 +143,9 @@ import {
   isPersistedTurnFailure,
   mergeTranscriptItems,
   selectConversationWithPreview,
-  transcriptTailOffset,
+  answeredTurn,
+  fetchTranscriptTail,
+  mergeTranscriptTail,
   transcriptViewFrom,
   visibleMessageRange,
   type TranscriptView,
@@ -219,7 +220,6 @@ export default function App() {
   const [workspaceIssue, setWorkspaceIssue] = useState<SafeUiError | null>(null);
   const [transcript, setTranscript] = useState<TranscriptView | null>(null);
   const [selectionPreview, setSelectionPreview] = useState<{ title: string; transcript: TranscriptView } | null>(null);
-  const [liveTurns, setLiveTurns] = useState<LiveTurn[]>([]);
   const [pendingUserText, setPendingUserText] = useState<string | null>(null);
   const [historyIssue, setHistoryIssue] = useState<string | null>(null);
   const {
@@ -279,6 +279,8 @@ export default function App() {
   const [exclusiveSettled, setExclusiveSettled] = useState(0);
   const generationRef = useRef(0);
   const conversationRef = useRef(conversation);
+  const sessionRef = useRef(state.session);
+  sessionRef.current = state.session;
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const transcriptRef = useRef<HTMLDivElement>(null);
   const transcriptEndRef = useRef<HTMLDivElement>(null);
@@ -472,7 +474,6 @@ export default function App() {
       setSessionList(null);
       setTranscript(null);
       setSelectionPreview(null);
-      setLiveTurns([]);
       setPendingUserText(null);
       setHistoryIssue(null);
       commitApproval(clearApproval(approvalRef.current));
@@ -667,6 +668,30 @@ export default function App() {
     }
   }, [captureOwner, ownsOperation, setHistoryGeneration]);
 
+  /**
+   * Read the saved list and the end of the selected conversation again; older turns already shown stay.
+   * The author is told *problem* if that fails. Returns the page read, or null.
+   */
+  const reloadConversation = useCallback(async (
+    { projectId, sessionId }: ConversationSelection, wanted: () => boolean, problem: string,
+  ): Promise<SessionTranscriptDto | null> => {
+    const isCurrent = () => wanted() && sameSelection(conversationRef.current.selected, { projectId, sessionId }) &&
+      sessionRef.current?.sessionId === sessionId;
+    try {
+      await loadHistory(generationRef.current);
+      if (!isCurrent()) return null;
+      const data = await fetchTranscriptTail(projectId, sessionId, sessionRef.current!.turnCount + 1, api.sessionTranscript);
+      if (!isCurrent()) return null;
+      dispatch({ type: "session-created", session: { ...sessionRef.current!, turnCount: data.total } });
+      setTranscript((shown) => mergeTranscriptTail(shown, transcriptViewFrom(projectId, sessionId, data)));
+      setHistoryIssue(null);
+      return data;
+    } catch (error) {
+      if (isCurrent()) setHistoryIssue(`${problem} ${workspaceError(error).message}`);
+      return null;
+    }
+  }, [loadHistory]);
+
   const renameConversation = useCallback(async () => {
     const target = renameDialog;
     if (target === null || !ownsOperation(target.owner, target.owner) ||
@@ -756,7 +781,6 @@ export default function App() {
       setSlashCatalogOwner(null);
       setTranscript(null);
       setSelectionPreview(null);
-      setLiveTurns([]);
       setPendingUserText(null);
       setHistoryIssue(null);
       resetExtensions();
@@ -983,30 +1007,17 @@ export default function App() {
           generation !== generationRef.current || projectEpoch !== projectEpochRef.current || !sameSelection(next.selected, target)) return;
       const operation = beginWorkspaceOperation("Refreshing saved conversation");
       if (operation === null) return;
-      try {
-        await loadHistory(generation);
-        if (!ownsOperation(operation, workspaceOperation.current) || state.session?.sessionId !== target.sessionId) return;
-        if (next.failure?.turnLifecycle?.accepted) {
-          const data = await fetchTranscriptPage(target.projectId, target.sessionId,
-            transcriptTailOffset(state.session.turnCount + 1), TRANSCRIPT_PAGE_SIZE, api.sessionTranscript);
-          if (!ownsOperation(operation, workspaceOperation.current)) return;
-          dispatch({ type: "session-created", session: { ...state.session, turnCount: data.total } });
-          setTranscript(transcriptViewFrom(target.projectId, target.sessionId, data));
-          setLiveTurns([]);
-        }
-        setPendingUserText(null);
-      } catch (error: unknown) {
-        if (ownsOperation(operation, workspaceOperation.current)) {
-          setHistoryIssue(`The turn stopped, but its saved conversation could not be refreshed. ${workspaceError(error).message}`);
-        }
-      } finally { finishWorkspaceOperation(operation); }
+      const data = await reloadConversation(target, () => ownsOperation(operation, workspaceOperation.current),
+        "The turn stopped, but its saved conversation could not be refreshed.");
+      if (data !== null) setPendingUserText(null);
+      finishWorkspaceOperation(operation);
     }).catch((error: unknown) => {
       applyConversation({ type: "stop-failed", ...correlation, message: workspaceError(error).message });
     }).finally(() => {
       if (stopPromiseRef.current === pending) stopPromiseRef.current = null;
     });
     stopPromiseRef.current = pending;
-  }, [applyConversation, beginWorkspaceOperation, finishWorkspaceOperation, loadHistory, ownsOperation, state.session]);
+  }, [applyConversation, beginWorkspaceOperation, documentSession, finishWorkspaceOperation, ownsOperation, reloadConversation]);
 
   const deleteConversation = useCallback(async () => {
     const target = deleteDialog;
@@ -1060,7 +1071,6 @@ export default function App() {
         setSlashCatalogOwner(null);
         setTranscript(null);
         setSelectionPreview(null);
-        setLiveTurns([]);
         setPendingUserText(null);
         setHistoryIssue(null);
         resetExtensions();
@@ -1166,7 +1176,6 @@ export default function App() {
             resumeSelectionRef.current = null;
           }
           setHistoryIssue(null);
-          setLiveTurns([]);
           setPendingUserText(null);
           setTranscript({ projectId, sessionId: session.sessionId, status: "unavailable", issue: "Loading saved transcript…", items: [], offset: 0, total: selected.turnCount, hasOlder: false });
         },
@@ -1255,7 +1264,6 @@ export default function App() {
         setChatSelection(null);
         setReferenceIssue(null);
         setTranscript({ projectId: activeProjectId, sessionId: session.sessionId, status: "ready", issue: null, items: [], offset: 0, total: 0, hasOlder: false });
-        setLiveTurns([]);
         setPendingUserText(null);
         setHistoryIssue(null);
         focusComposer(operation);
@@ -1381,15 +1389,8 @@ export default function App() {
         }
         return;
       }
-      setLiveTurns((turns) => upsertLiveTurn(turns, {
-        sessionId: answer.sessionId,
-        turnId: answer.turnId,
-        turnNumber: answer.turnNumber,
-        userText: draft,
-        submittedContext,
-        assistantText: answer.text,
-        responseKind: answer.responseKind,
-      }));
+      setTranscript((shown) => shown?.sessionId !== answer.sessionId ? shown
+        : { ...shown, items: mergeTranscriptItems(shown.items, [answeredTurn(answer, draft, submittedContext)]) });
       setPendingUserText(null);
       setWritingProposal((current) => proposalFromTurn(submittedContext, result, specVersion, current) ?? current);
       setWritingSuggestion(suggestionFromTurn(result, documentSession.getState().document?.path ?? null, suggestedRef.current));
@@ -1397,19 +1398,11 @@ export default function App() {
       if (result.extensionAction === "preview") {
         startExtensions(result.turnId);
       }
-      if (state.session !== null) {
-        dispatch({
-          type: "session-created",
-          session: {
-            ...state.session,
-            turnCount: Math.max(state.session.turnCount, answer.turnNumber),
-          },
-        });
-      }
       setHistoryIssue(null);
       await stopPromiseRef.current;
       if (!isCurrent() || conversationRef.current.stopRequest !== null) return;
-      await loadHistory(generation);
+      // The saved turn also has its tool records.
+      await reloadConversation(selected, isCurrent, "The answer is saved, but the conversation could not be refreshed.");
       if (!isCurrent()) return;
       scheduleOwnedFrame(owner, () => transcriptEndRef.current?.scrollIntoView({ block: "end" }));
       focusComposer(owner);
@@ -1441,54 +1434,23 @@ export default function App() {
       if (operation === null) return;
       // beginWorkspaceOperation clears the banner for user gestures; this refresh is not one.
       setWorkspaceIssue(safe);
-      const selectionIsCurrent = () => (
-        ownsOperation(operation, workspaceOperation.current) && sameSelection(conversationRef.current.selected, selected)
-      );
-      await (async () => {
-        try {
-          await loadHistory(generation);
-          const currentSession = state.session;
-          if (
-            !selectionIsCurrent() ||
-            currentSession === null ||
-            currentSession.sessionId !== selected.sessionId
-          ) return;
-          // A new durable failure adds one turn; a same-ID retry updates the last one.
-          const data = await fetchTranscriptPage(
-            selected.projectId,
-            selected.sessionId,
-            transcriptTailOffset(currentSession.turnCount + 1),
-            TRANSCRIPT_PAGE_SIZE,
-            api.sessionTranscript,
-          );
-          if (!selectionIsCurrent()) return;
-          const savedTurn = data.items.find((turn) => turn.turnId === turnId);
-          if (savedTurn !== undefined) {
-            applyConversation({ type: "turn-acceptance-reconciled", generation, projectEpoch: operation.projectEpoch,
-              projectId: selected.projectId, sessionId: selected.sessionId, turnId, state: savedTurn.state });
-          }
-          dispatch({
-            type: "session-created",
-            session: { ...currentSession, turnCount: data.total },
-          });
-          setTranscript(transcriptViewFrom(selected.projectId, selected.sessionId, data));
-          setLiveTurns([]);
-          setHistoryIssue(null);
-          scheduleOwnedFrame(operation, () => transcriptEndRef.current?.scrollIntoView({ block: "end" }));
-        } catch (reconciliationError: unknown) {
-          if (!selectionIsCurrent()) return;
-          const issue = workspaceError(reconciliationError);
-          setWorkspaceIssue(safe);
-          setHistoryIssue(`${next.submittedTurn?.accepted || isPersistedTurnFailure(next.failure) ? "The prompt is saved, but" : "Delivery is unconfirmed and"} the conversation state could not be refreshed. ${issue.message}`);
-        } finally {
-          finishWorkspaceOperation(operation);
-        }
-      })();
+      const refreshing = () => ownsOperation(operation, workspaceOperation.current);
+      const saved = next.submittedTurn?.accepted || isPersistedTurnFailure(next.failure);
+      const data = await reloadConversation(selected, refreshing,
+        `${saved ? "The prompt is saved, but" : "Delivery is unconfirmed and"} the conversation state could not be refreshed.`);
+      const savedTurn = data?.items.find((turn) => turn.turnId === turnId);
+      if (savedTurn !== undefined) {
+        applyConversation({ type: "turn-acceptance-reconciled", generation, projectEpoch: operation.projectEpoch,
+          projectId: selected.projectId, sessionId: selected.sessionId, turnId, state: savedTurn.state });
+      }
+      if (data !== null) scheduleOwnedFrame(operation, () => transcriptEndRef.current?.scrollIntoView({ block: "end" }));
+      else if (refreshing()) setWorkspaceIssue(safe);
+      finishWorkspaceOperation(operation);
     }).finally(() => {
       if (turnSettlementPromiseRef.current === settlement) turnSettlementPromiseRef.current = null;
     });
     turnSettlementPromiseRef.current = settlement;
-  }, [captureOwner, ownsOperation, scheduleOwnedFrame, applyConversation, beginWorkspaceOperation, finishWorkspaceOperation, focusComposer, loadHistory, state.session]);
+  }, [captureOwner, ownsOperation, scheduleOwnedFrame, applyConversation, beginWorkspaceOperation, finishWorkspaceOperation, focusComposer, reloadConversation, state.session]);
 
   const sendNewTurn = useCallback(() => {
     applyConversation({ type: "new-turn-requested", generation: generationRef.current, projectEpoch: projectEpochRef.current });
@@ -1539,17 +1501,12 @@ export default function App() {
     if (operation === null) return;
     const isCurrent = () => ownsOperation(operation, workspaceOperation.current);
     updateExtensionsFor(flow.triggerTurnId, () => submitting);
-    void api.extensionsApply(request).then((report) => {
+    void api.extensionsApply(request).then(async (report) => {
       if (!isCurrent()) return;
-      if (report.sessionId !== state.session?.sessionId) {
+      const { selected } = conversationRef.current;
+      if (selected === null || report.sessionId !== state.session?.sessionId) {
         throw protocolMismatch("The backend returned an apply result for a different conversation turn.");
       }
-      const alreadyVisible =
-        (transcript?.sessionId === report.sessionId &&
-          transcript.items.some((turn) => turn.turnId === report.turnId)) ||
-        liveTurns.some((turn) =>
-          turn.sessionId === report.sessionId && turn.turnId === report.turnId
-        );
       updateExtensions((current) => settleExtensionApply(
         current,
         flow.triggerTurnId,
@@ -1557,25 +1514,9 @@ export default function App() {
         report,
         state.session?.extensionRevision ?? -1,
       ));
-      if (!alreadyVisible) {
-        setLiveTurns((turns) => upsertLiveTurn(turns, {
-          sessionId: report.sessionId,
-          turnId: report.turnId,
-          turnNumber: report.turnNumber,
-          userText: report.displayInput,
-          assistantText: report.text,
-          responseKind: "command",
-        }));
-      }
-      if (state.session !== null && !alreadyVisible) {
-        dispatch({
-          type: "session-created",
-          session: {
-            ...state.session,
-            turnCount: Math.max(state.session.turnCount, report.turnNumber),
-          },
-        });
-      }
+      await reloadConversation(selected, isCurrent,
+        "The extensions were applied, but the conversation could not be refreshed.");
+      if (!isCurrent()) return;
       scheduleOwnedFrame(operation, () => transcriptEndRef.current?.scrollIntoView({ block: "end" }));
     }).catch((error: unknown) => {
       if (!isCurrent()) return;
@@ -1583,7 +1524,7 @@ export default function App() {
       updateExtensionsFor(flow.triggerTurnId, (current) =>
         failExtensionApply(current, safe.message, safe.turnLifecycle));
     }).finally(() => finishWorkspaceOperation(operation));
-  }, [ownsOperation, scheduleOwnedFrame, beginWorkspaceOperation, extensionFlow, finishWorkspaceOperation, liveTurns, state.session, transcript, updateExtensions, updateExtensionsFor]);
+  }, [ownsOperation, scheduleOwnedFrame, beginWorkspaceOperation, extensionFlow, finishWorkspaceOperation, reloadConversation, state.session, updateExtensions, updateExtensionsFor]);
 
   const restartForExtensions = useCallback(() => {
     if (!canRestartForExtensions(extensionFlow)) return;
@@ -1596,27 +1537,12 @@ export default function App() {
     if (selected === null || conversation.activeTurn !== null) return;
     const operation = beginWorkspaceOperation("Refreshing saved conversation");
     if (operation === null) return;
-    const isCurrent = () => ownsOperation(operation, workspaceOperation.current) && sameSelection(conversationRef.current.selected, selected);
-    void (async () => {
-      try {
-        await loadHistory(operation.generation);
-        const currentSession = state.session;
-        if (!isCurrent() || currentSession === null || currentSession.sessionId !== selected.sessionId) return;
-        const data = await fetchTranscriptPage(selected.projectId, selected.sessionId,
-          transcriptTailOffset(currentSession.turnCount + 1), TRANSCRIPT_PAGE_SIZE, api.sessionTranscript);
-        if (!isCurrent()) return;
-        dispatch({ type: "session-created", session: { ...currentSession, turnCount: data.total } });
-        setTranscript(transcriptViewFrom(selected.projectId, selected.sessionId, data));
-        setLiveTurns([]);
-        setHistoryIssue(null);
-      } catch (error: unknown) {
-        if (isCurrent()) setHistoryIssue(`The conversation state could not be refreshed. ${workspaceError(error).message}`);
-      } finally {
-        if (isCurrent()) focusComposer(operation);
+    void reloadConversation(selected, () => ownsOperation(operation, workspaceOperation.current), "The conversation state could not be refreshed.")
+      .finally(() => {
+        focusComposer(operation);
         finishWorkspaceOperation(operation);
-      }
-    })();
-  }, [ownsOperation, beginWorkspaceOperation, conversation.activeTurn, conversation.selected, finishWorkspaceOperation, focusComposer, loadHistory, state.session]);
+      });
+  }, [ownsOperation, beginWorkspaceOperation, conversation.activeTurn, conversation.selected, finishWorkspaceOperation, focusComposer, reloadConversation]);
 
   const updateThinkingMode = useCallback(async (
     mode: "normal" | "extended",
@@ -1686,7 +1612,7 @@ export default function App() {
   useEffect(() => { if (workspaceIssue !== null) focusComposer(); }, [focusComposer, workspaceIssue]);
   useEffect(() => {
     if (pendingUserText !== null) transcriptEndRef.current?.scrollIntoView({ block: "end" });
-  }, [liveTurns.length, pendingUserText]);
+  }, [pendingUserText]);
 
   // A selected session with a saved prompt is already in the list (or will be after the next refresh).
   const selectedSaved = (state.session?.turnCount ?? 0) > 0;
@@ -1735,7 +1661,6 @@ export default function App() {
     visibleTranscript === null
       ? []
       : visibleTranscript.items.map((turn) => ({ sessionId: visibleTranscript.sessionId, turn })),
-    selectionPreview === null ? liveTurns : [],
     selectionPreview !== null || pendingUserText === null || conversation.activeTurn === null
       ? null
       : {
@@ -1745,7 +1670,7 @@ export default function App() {
           submittedContext: conversation.submittedContext,
           activity: conversation.activeTurn.activity,
         },
-  ), [conversation.activeTurn, liveTurns, pendingUserText, selectionPreview, visibleTranscript]);
+  ), [conversation.activeTurn, pendingUserText, selectionPreview, visibleTranscript]);
   const renderConversation = activeProjectId !== null && state.phase === "session-ready" && state.session !== null && conversation.selected?.projectId === activeProjectId;
   const retryControlsMatch = retrySettingsMatch(conversation.submittedContext, state.session?.permissionMode ?? "ask", state.session?.thinkingMode ?? "normal");
   const activeSession = renderConversation ? state.session : null;

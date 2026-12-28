@@ -277,24 +277,18 @@ test("the sent marker follows the turn's own record, never a local command", asy
   assert.equal(writingSentWith({ submittedContext: context(), localCommand: false }), null);
   assert.equal(writingSentWith({ submittedContext: null, localCommand: false }), null);
 
-  const { RestoredTurn, ConversationTurns } = await load<typeof import("../src/components/Transcript.tsx")>("/src/components/Transcript.tsx");
+  const { SavedTurn } = await load<typeof import("../src/components/Transcript.tsx")>("/src/components/Transcript.tsx");
   const turn = (kind: TranscriptTurnDto["kind"], submittedContext: SubmittedContext | null): TranscriptTurnDto => ({
     turnId: "1".repeat(32), turnNumber: 1, kind, state: "completed", userText: "改短", assistantText: "好", thinkingMode: "normal",
     failureMessage: null, retryable: false, submittedAt: "", finishedAt: "", toolActivities: [], submittedContext,
   } as unknown as TranscriptTurnDto);
-  const restored = (kind: TranscriptTurnDto["kind"], value: SubmittedContext | null) =>
-    renderToStaticMarkup(createElement(RestoredTurn, { turn: turn(kind, value) }));
-  assert.match(restored("conversational", carried), /Writing requirements: sent<\/summary><pre>每節先講結論🙂/);
-  for (const html of [restored("display-only", carried), restored("conversational", context()), restored("conversational", null)]) {
+  const shown = (kind: TranscriptTurnDto["kind"], value: SubmittedContext | null) =>
+    renderToStaticMarkup(createElement(SavedTurn, { turn: turn(kind, value) }));
+  assert.match(shown("conversational", carried), /Writing requirements: sent<\/summary><pre>每節先講結論🙂/);
+  for (const html of [shown("display-only", carried), shown("conversational", context()), shown("conversational", null)]) {
     assert.match(html, /Writing requirements: not sent/);
     assert.doesNotMatch(html, /每節先講結論/);
   }
-  const live = (responseKind: "agent" | "command") => renderToStaticMarkup(createElement(ConversationTurns, { turns: [{
-    source: "live", key: "k", sessionId: "s", turnId: "t",
-    turn: { sessionId: "s", turnId: "t", userText: "改短", assistantText: "好", responseKind, submittedContext: carried },
-  }] as never }));
-  assert.match(live("agent"), /Writing requirements: sent/);
-  assert.match(live("command"), /Writing requirements: not sent/);
 });
 
 test("the panel names its document and offers only what the saved state allows", async () => {

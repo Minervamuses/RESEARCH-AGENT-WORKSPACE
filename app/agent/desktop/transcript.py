@@ -91,10 +91,8 @@ class _TranscriptOps:
         return {
             "callId": activity.call_id,
             "name": activity.name,
-            "arguments": "(not retained)",
             "result": activity.summary or "(no summary)",
             "status": activity.status,
-            "promptEligible": False,
         }
 
     @staticmethod

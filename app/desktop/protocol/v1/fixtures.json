@@ -3602,10 +3602,8 @@
               {
                 "callId": "call-1",
                 "name": "rag_search",
-                "arguments": "{\"query\":\"研究\"}",
                 "result": "bounded local result",
-                "status": "ok",
-                "promptEligible": true
+                "status": "ok"
               }
             ]
           },

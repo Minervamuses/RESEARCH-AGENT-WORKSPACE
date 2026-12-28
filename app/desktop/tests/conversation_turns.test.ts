@@ -14,13 +14,11 @@ import {
   turnEventIsStale,
   type WorkspaceOperationOwner,
   mergeConversationTurns,
-  upsertLiveTurn,
   commentedReferences,
   turnSubmissionText,
   type AuthoritativeTurnResult,
   type ConversationAction,
   type ConversationState,
-  type LiveTurn,
 } from "../src/conversations.ts";
 import type { TranscriptTurnDto } from "../src/protocol.ts";
 import { plainContext } from "./support.ts";
@@ -409,40 +407,10 @@ function transcriptTurn(
   };
 }
 
-function liveTurn(
-  targetSessionId: string,
-  number: number,
-  id: string,
-  text = `retried answer ${number}`,
-): LiveTurn {
-  return {
-    sessionId: targetSessionId,
-    turnId: id,
-    turnNumber: number,
-    userText: `question ${number}`,
-    assistantText: text,
-    responseKind: "answer",
-  };
-}
-
-test("failed and interrupted retries replace one restored card without inflating the count", () => {
-  for (const state of ["failed", "interrupted"] as const) {
-    const visible = mergeConversationTurns(
-      [{ sessionId, turn: transcriptTurn(4, turnId, state) }],
-      [liveTurn(sessionId, 4, turnId)],
-    );
-
-    assert.equal(visible.length, 1, state);
-    assert.equal(visible[0]?.source, "live", state);
-    assert.equal(visible[0]?.turnId, turnId, state);
-  }
-});
-
 test("pending failed and interrupted retries replace the restored card before completion", () => {
   for (const state of ["failed", "interrupted"] as const) {
     const visible = mergeConversationTurns(
       [{ sessionId, turn: transcriptTurn(4, turnId, state) }],
-      [],
       {
         sessionId,
         turnId,
@@ -463,7 +431,6 @@ test("pending failed and interrupted retries replace the restored card before co
 test("a pending new turn remains appended after restored turns", () => {
   const visible = mergeConversationTurns(
     [{ sessionId, turn: transcriptTurn(4, turnId, "completed") }],
-    [],
     {
       sessionId,
       turnId: otherTurnId,
@@ -482,67 +449,15 @@ test("a pending new turn remains appended after restored turns", () => {
   assert.equal(visible[1]?.source === "pending" && visible[1].retrying, false);
 });
 
-test("completed duplicate replay upserts one live card", () => {
-  let live: LiveTurn[] = [];
-  live = upsertLiveTurn(live, liveTurn(sessionId, 4, turnId, "saved answer"));
-  live = upsertLiveTurn(live, liveTurn(sessionId, 4, turnId, "replayed saved answer"));
+test("a pending turn is numbered after the turns of its own conversation", () => {
   const visible = mergeConversationTurns(
-    [{ sessionId, turn: transcriptTurn(4, turnId, "completed") }],
-    live,
-  );
-
-  assert.equal(live.length, 1);
-  assert.equal(visible.length, 1);
-  assert.equal(visible[0]?.source, "live");
-  assert.equal(visible[0]?.turn.assistantText, "replayed saved answer");
-});
-
-test("a new turn increases the canonical count", () => {
-  const live = upsertLiveTurn([], liveTurn(sessionId, 5, otherTurnId));
-
-  assert.equal(live[0]?.turnNumber, 5);
-});
-
-test("logical turn identity includes the session and older retries keep canonical order", () => {
-  const sameIdOtherSession = liveTurn(otherSessionId, 1, turnId, "other session");
-  const crossSession = mergeConversationTurns(
-    [{ sessionId, turn: transcriptTurn(1, turnId, "failed") }],
-    [sameIdOtherSession],
-  );
-  assert.equal(crossSession.length, 2);
-
-  const pendingOtherSession = mergeConversationTurns(
     [
       { sessionId, turn: transcriptTurn(99, turnId, "completed") },
       { sessionId: otherSessionId, turn: transcriptTurn(2, otherTurnId, "completed") },
     ],
-    [],
-    {
-      sessionId: otherSessionId,
-      turnId: "323e4567e89b42d3a456426614174001",
-      userText: "other session question 3",
-      activity: [],
-    },
+    { sessionId: otherSessionId, turnId: "323e4567e89b42d3a456426614174001", userText: "other session question 3", activity: [] },
   );
-  assert.equal(
-    pendingOtherSession.find(({ source }) => source === "pending")?.turnNumber,
-    3,
-  );
-
-  const ordered = mergeConversationTurns(
-    [
-      { sessionId, turn: transcriptTurn(1, turnId, "failed") },
-      { sessionId, turn: transcriptTurn(2, otherTurnId, "completed") },
-    ],
-    [liveTurn(sessionId, 1, turnId)],
-  );
-  assert.deepEqual(
-    ordered.map(({ source, turnNumber }) => ({ source, turnNumber })),
-    [
-      { source: "live", turnNumber: 1 },
-      { source: "restored", turnNumber: 2 },
-    ],
-  );
+  assert.equal(visible.find(({ source }) => source === "pending")?.turnNumber, 3);
 });
 
 test("backend generation change drops stale selection, pending turn, answer, and failure", () => {

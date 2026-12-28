@@ -291,14 +291,12 @@ def test_transcript_tool_activity_schema_is_bounded_and_parser_derived() -> None
     assert activities["items"] == {
         "callId": {"type": "nullableString", "required": True, "maxBytes": 256},
         "name": {"type": "string", "required": True, "maxBytes": 256},
-        "arguments": {"type": "string", "required": True, "maxBytes": 32_768},
         "result": {"type": "string", "required": True, "maxBytes": 65_536},
         "status": {
             "type": "string",
             "required": True,
             "enum": ["ok", "failed", "denied", "incomplete"],
         },
-        "promptEligible": {"type": "boolean", "required": True},
     }
 
 

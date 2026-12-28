@@ -1,17 +1,14 @@
 import { memo, useState, type ReactNode, type RefObject } from "react";
 
 import type { TranscriptTurnDto } from "../protocol.ts";
-import type { LiveTurn, PendingConversationTurn, VisibleConversationTurn } from "../conversations.ts";
+import type { PendingConversationTurn, VisibleConversationTurn } from "../conversations.ts";
 import type { AnnotationControls } from "./Annotation.tsx";
 import { MessageBody, MessageCard, ReferenceCards, SafeContent } from "./messageParts.tsx";
 import { WritingResultNote, WritingSent } from "./WritingPanel.tsx";
 
 /**
- * A turn reaches the transcript in one of three ways, each with its own data and lifecycle:
- * `RestoredTurn` (saved history, any terminal state, lazy tool details), `CompletedTurn` (finished in
- * this session, plain answer or local command) and `PendingTurn` (still running: spinner and
- * activity list). They share `MessageCard`, `MessageBody` and `ReferenceCards` and stay separate
- * entries because their data and states do not overlap (U22).
+ * `SavedTurn` is a turn with an outcome: an answer, a failure or a local command. `PendingTurn` is
+ * the running one, with a spinner and its activity.
  */
 
 interface MessageSource { projectId: string; sessionId: string; turnId: string }
@@ -33,12 +30,8 @@ function ToolActivity({ activity }: {
     >
       <summary className="message-label">
         Tool activity · {activity.name} · {activity.status}
-        {activity.promptEligible ? " · restored context" : " · display only"}
       </summary>
       {expanded && <div className="tool-activity-content">
-        <MessageCard kind="tool" label={`Tool arguments · ${activity.name}`}>
-          <SafeContent content={activity.arguments} />
-        </MessageCard>
         <MessageCard kind="tool-result" label={`Tool result · ${activity.name}`}>
           <SafeContent content={activity.result} />
         </MessageCard>
@@ -47,12 +40,12 @@ function ToolActivity({ activity }: {
   );
 }
 
-export const RestoredTurn = memo(function RestoredTurn({ turn, projectId, sessionId, annotationControls }: { turn: TranscriptTurnDto; projectId?: string; sessionId?: string; annotationControls?: AnnotationControls }) {
+export const SavedTurn = memo(function SavedTurn({ turn, projectId, sessionId, annotationControls }: { turn: TranscriptTurnDto; projectId?: string; sessionId?: string; annotationControls?: AnnotationControls }) {
   const source = projectId === undefined || sessionId === undefined ? undefined : { projectId, sessionId, turnId: turn.turnId };
   const displayOnly = turn.kind === "display-only";
   return (
     <article className="turn-group">
-      <MessageCard kind="user" label={`You · restored turn ${turn.turnNumber}${displayOnly ? " · display-only" : ""}`}>
+      <MessageCard kind="user" label={`You · turn ${turn.turnNumber}`}>
         <MessageBody text={turn.userText} source={chatSource(source, "user")} annotationControls={annotationControls} />
         <ReferenceCards references={turn.submittedContext?.references ?? []} />
         <WritingSent submittedContext={turn.submittedContext} localCommand={displayOnly} />
@@ -65,7 +58,7 @@ export const RestoredTurn = memo(function RestoredTurn({ turn, projectId, sessio
       ))}
       {turn.state === "completed" && turn.assistantText !== null ? (
         <MessageCard kind={displayOnly ? "system" : "assistant"}
-          label={displayOnly ? "Local command output · restored · display-only" : "Assistant · restored"}>
+          label={displayOnly ? "Local command output" : "Assistant"}>
           <WritingResultNote submittedContext={displayOnly ? null : turn.submittedContext} />
           <MessageBody text={turn.assistantText} source={displayOnly ? undefined : chatSource(source, "assistant")} annotationControls={annotationControls} />
         </MessageCard>
@@ -81,21 +74,6 @@ export const RestoredTurn = memo(function RestoredTurn({ turn, projectId, sessio
     </article>
   );
 });
-
-function CompletedTurn({ turn, source, annotationControls }: { turn: LiveTurn; source: MessageSource | undefined; annotationControls?: AnnotationControls }) {
-  const command = turn.responseKind === "command";
-  return <article className="turn-group">
-    <MessageCard kind="user" label="You">
-      <MessageBody text={turn.userText} source={chatSource(source, "user")} annotationControls={annotationControls} />
-      <ReferenceCards references={turn.submittedContext?.references ?? []} />
-      <WritingSent submittedContext={turn.submittedContext} localCommand={command} />
-    </MessageCard>
-    <MessageCard kind={command ? "system" : "assistant"} label={`${command ? "Local command output" : "Assistant"} · complete`}>
-      <WritingResultNote submittedContext={command ? null : turn.submittedContext} />
-      <MessageBody text={turn.assistantText} source={command ? undefined : chatSource(source, "assistant")} annotationControls={annotationControls} />
-    </MessageCard>
-  </article>;
-}
 
 function PendingTurn({ turn, retrying, source }: { turn: PendingConversationTurn; retrying: boolean; source: MessageSource | undefined }) {
   return <article className="turn-group pending-turn">
@@ -114,9 +92,8 @@ export const ConversationTurns = memo(function ConversationTurns({ turns, projec
   return turns.map((item) => {
     const source = projectId === undefined ? undefined : { projectId, sessionId: item.sessionId, turnId: item.turnId };
     if (item.source === "restored") {
-      return <RestoredTurn turn={item.turn} projectId={projectId} sessionId={item.sessionId} annotationControls={annotationControls} key={item.key} />;
+      return <SavedTurn turn={item.turn} projectId={projectId} sessionId={item.sessionId} annotationControls={annotationControls} key={item.key} />;
     }
-    if (item.source === "live") return <CompletedTurn turn={item.turn} source={source} annotationControls={annotationControls} key={item.key} />;
     return <PendingTurn turn={item.turn} retrying={item.retrying} source={source} key={item.key} />;
   });
 });

@@ -235,10 +235,8 @@ export interface SessionSelectedDto extends SessionCreatedDto {
 export interface ToolActivityDto {
   callId: string | null;
   name: string;
-  arguments: string;
   result: string;
   status: "ok" | "failed" | "denied" | "incomplete";
-  promptEligible: boolean;
 }
 
 export interface TranscriptTurnDto {

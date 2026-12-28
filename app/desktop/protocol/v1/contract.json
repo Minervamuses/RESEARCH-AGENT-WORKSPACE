@@ -709,10 +709,8 @@
             "items": {
               "callId": {"type": "nullableString", "required": true, "maxBytes": 256},
               "name": {"type": "string", "required": true, "maxBytes": 256},
-              "arguments": {"type": "string", "required": true, "maxBytes": 32768},
               "result": {"type": "string", "required": true, "maxBytes": 65536},
-              "status": {"type": "string", "required": true, "enum": ["ok", "failed", "denied", "incomplete"]},
-              "promptEligible": {"type": "boolean", "required": true}
+              "status": {"type": "string", "required": true, "enum": ["ok", "failed", "denied", "incomplete"]}
             }
           }
         }

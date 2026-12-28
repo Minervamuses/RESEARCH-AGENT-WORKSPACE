@@ -62,16 +62,6 @@ export interface FinalConversationAnswer extends ConversationSelection {
   responseKind: "answer" | "command";
 }
 
-export interface LiveTurn {
-  submittedContext?: SubmittedContext | null;
-  sessionId: string;
-  turnId: string;
-  turnNumber: number;
-  userText: string;
-  assistantText: string;
-  responseKind: "answer" | "command";
-}
-
 export interface RestoredConversationTurn {
   sessionId: string;
   turn: TranscriptTurnDto;
@@ -93,14 +83,6 @@ export type VisibleConversationTurn =
       turnId: string;
       turnNumber: number;
       turn: TranscriptTurnDto;
-    }
-  | {
-      source: "live";
-      key: string;
-      sessionId: string;
-      turnId: string;
-      turnNumber: number;
-      turn: LiveTurn;
     }
   | {
       source: "pending";
@@ -332,21 +314,8 @@ function compareCanonicalTurns(
   );
 }
 
-export function upsertLiveTurn(
-  current: readonly LiveTurn[],
-  next: LiveTurn,
-): LiveTurn[] {
-  const byLogicalTurn = new Map<string, LiveTurn>();
-  for (const turn of current) {
-    byLogicalTurn.set(logicalTurnKey(turn.sessionId, turn.turnId), turn);
-  }
-  byLogicalTurn.set(logicalTurnKey(next.sessionId, next.turnId), next);
-  return [...byLogicalTurn.values()].sort(compareCanonicalTurns);
-}
-
 export function mergeConversationTurns(
   restored: readonly RestoredConversationTurn[],
-  live: readonly LiveTurn[],
   pending: PendingConversationTurn | null = null,
 ): VisibleConversationTurn[] {
   const byLogicalTurn = new Map<string, VisibleConversationTurn>();
@@ -359,17 +328,6 @@ export function mergeConversationTurns(
       turnId: item.turn.turnId,
       turnNumber: item.turn.turnNumber,
       turn: item.turn,
-    });
-  }
-  for (const turn of live) {
-    const key = logicalTurnKey(turn.sessionId, turn.turnId);
-    byLogicalTurn.set(key, {
-      source: "live",
-      key,
-      sessionId: turn.sessionId,
-      turnId: turn.turnId,
-      turnNumber: turn.turnNumber,
-      turn,
     });
   }
   if (pending !== null) {

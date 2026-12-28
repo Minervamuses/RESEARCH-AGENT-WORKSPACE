@@ -15,11 +15,14 @@ import {
 } from "../src/conversations.ts";
 import { composerSlashCommands, filterSlashCommands, handleComposerKey, insertSlashCommand, shouldSubmitComposerKey, slashPrefix } from "../src/lib/composer.ts";
 import { loadSelectedProjectHistory, mergeSessionItems, projectDisplayName, sidebarRowsForProject } from "../src/lib/sidebar.ts";
-import { isPersistedTurnFailure, selectConversationWithPreview, visibleMessageRange } from "../src/lib/transcript.ts";
+import {
+  answeredTurn, fetchTranscriptTail, isPersistedTurnFailure, mergeTranscriptItems, mergeTranscriptTail, selectConversationWithPreview, visibleMessageRange,
+  type TranscriptView,
+} from "../src/lib/transcript.ts";
 import { safeExternalUrl, openSafeExternalUrl } from "../src/lib/safeUrl.ts";
 import { parseProtocolMessage } from "../src/protocol.ts";
 import type { Api } from "../src/api.ts";
-import type { JsonObject, SessionCreatedDto, SessionListDto, SessionSelectedDto, SessionSummaryDto, SessionTranscriptDto } from "../src/protocol.ts";
+import type { JsonObject, SessionCreatedDto, SessionListDto, SessionSelectedDto, SessionSummaryDto, SessionTranscriptDto, TranscriptTurnDto } from "../src/protocol.ts";
 
 type FakeMethod = "session.list" | "session.select" | "session.transcript";
 
@@ -283,8 +286,8 @@ test("content-sized inputs reach the parser and the renderers whole, from first 
     },
   }));
 
-  const { RestoredTurn } = await loadTranscript();
-  const html = renderToStaticMarkup(createElement(RestoredTurn, {
+  const { SavedTurn } = await loadTranscript();
+  const html = renderToStaticMarkup(createElement(SavedTurn, {
     turn: {
       turnId: "123e4567e89b42d3a456426614174001",
       turnNumber: 1,
@@ -509,7 +512,6 @@ test("an unresolved retry renders one prompt without a stale failure card", asyn
           toolActivities: [],
         },
       }],
-      [],
       {
         sessionId,
         turnId,
@@ -526,32 +528,67 @@ test("an unresolved retry renders one prompt without a stale failure card", asyn
   }
 });
 
-test("a live turn renders its own cards: a complete answer or a local command, never restored labels", async () => {
+test("an answer that just arrived looks like the saved turn, and gains its tool records when that is read", async () => {
   const { ConversationTurns } = await loadTranscript();
   const { renderToStaticMarkup } = await import("react-dom/server");
   const { createElement } = await import("react");
-  const sessionId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-  const live = (turnId: string, responseKind: "answer" | "command", userText: string, assistantText: string) =>
-    ({ sessionId, turnId, turnNumber: 1, userText, assistantText, responseKind });
-  const answer = renderToStaticMarkup(createElement(ConversationTurns, {
-    turns: mergeConversationTurns([], [live("123e4567e89b42d3a456426614174001", "answer", "a question", "an <b>answer</b>")]),
-  }));
-  assert.match(answer, /<p[^>]*>You<\/p>/);
-  assert.match(answer, /<p[^>]*>Assistant · complete<\/p>/);
+  const sessionId = "a".repeat(32), projectId = "p1", turnId = "123e4567e89b42d3a456426614174001";
+  const arrived = (responseKind: "answer" | "command", text: string) => answeredTurn(
+    { projectId, sessionId, requestId: "r1", turnId, turnNumber: 1, text, responseKind }, "a question", null);
+  const render = (turn: TranscriptTurnDto) => renderToStaticMarkup(createElement(ConversationTurns, { turns: mergeConversationTurns([{ sessionId, turn }]) }));
+  const answer = render(arrived("answer", "an <b>answer</b>"));
+  assert.match(answer, /<p[^>]*>You · turn 1<\/p>/);
+  assert.match(answer, /<p[^>]*>Assistant<\/p>/);
   assert.match(answer, /a question/);
-  assert.doesNotMatch(answer, /<b>answer<\/b>|restored|pending/);
-  const command = renderToStaticMarkup(createElement(ConversationTurns, {
-    turns: mergeConversationTurns([], [live("123e4567e89b42d3a456426614174002", "command", "/help", "Available commands")]),
-  }));
-  assert.match(command, /<p[^>]*>Local command output · complete<\/p>/);
+  assert.doesNotMatch(answer, /<b>answer<\/b>|pending/);
+  const command = render(arrived("command", "Available commands"));
+  assert.match(command, /<p[^>]*>Local command output<\/p>/);
   assert.doesNotMatch(command, /Assistant/);
+
+  const activity = { callId: "c1", name: "rag_search", result: "found", status: "ok" } as const;
+  const saved = { ...arrived("answer", "answer"), toolActivities: [activity] };
+  const [merged, ...rest] = mergeTranscriptItems([arrived("answer", "answer")], [saved]);
+  assert.deepEqual([merged.toolActivities, rest], [[activity], []]);
+});
+
+const savedTurns = (from: number, to: number): TranscriptTurnDto[] => Array.from({ length: to - from + 1 }, (_, index) => answeredTurn(
+  { projectId: "p1", sessionId: "s1", requestId: "r", turnId: `turn-${from + index}`, turnNumber: from + index, text: "saved", responseKind: "answer" }, "q", null));
+const view = (from: number, to: number, total: number): TranscriptView => ({
+  projectId: "p1", sessionId: "s1", status: "ready", issue: null, items: savedTurns(from, to), offset: from - 1, total, hasOlder: from > 1,
+});
+
+test("reading the end of a conversation again keeps older turns only without a gap", () => {
+  const joined = mergeTranscriptTail(view(1, 31, 31), view(12, 32, 32));
+  assert.deepEqual(joined.items.map((turn) => turn.turnNumber), Array.from({ length: 32 }, (_, index) => index + 1));
+  assert.deepEqual([joined.offset, joined.hasOlder, joined.total], [0, false, 32]);
+  const tail = view(41, 60, 60);
+  assert.equal(mergeTranscriptTail(view(1, 30, 30), tail), tail, "turns 31 to 40 are not shown");
+  assert.equal(mergeTranscriptTail({ ...view(1, 60, 60), sessionId: "s2" }, tail), tail);
+  assert.equal(mergeTranscriptTail(null, tail), tail);
+  const unreadable: TranscriptView = { ...tail, status: "unavailable", items: [] };
+  assert.equal(mergeTranscriptTail(view(1, 60, 60), unreadable), unreadable);
+});
+
+test("the end of a conversation is found again when it has another length than expected", async () => {
+  const pages: number[] = [];
+  const read = (total: number) => async ({ projectId, sessionId, offset = 0, limit = 20 }: { projectId: string; sessionId: string; offset?: number; limit?: number }) => {
+    pages.push(offset);
+    const items = savedTurns(1, total).slice(offset, offset + limit);
+    return { projectId, sessionId, status: "ready" as const, issue: null, items, total, offset, limit, hasMore: offset + items.length < total };
+  };
+  assert.equal((await fetchTranscriptTail("p1", "s1", 31, read(31))).items.at(-1)?.turnNumber, 31);
+  assert.deepEqual(pages.splice(0), [11]);
+  assert.equal((await fetchTranscriptTail("p1", "s1", 31, read(33))).items.at(-1)?.turnNumber, 33);
+  assert.deepEqual(pages.splice(0), [11, 13]);
+  assert.equal((await fetchTranscriptTail("p1", "s1", 60, read(5))).items.length, 5);
+  assert.deepEqual(pages, [40, 0]);
 });
 
 test("a pending turn renders the prompt, a working card with a spinner and its stage and tool activity", async () => {
   const { ConversationTurns } = await loadTranscript();
   const { renderToStaticMarkup } = await import("react-dom/server");
   const { createElement } = await import("react");
-  const turns = mergeConversationTurns([], [], {
+  const turns = mergeConversationTurns([], {
     sessionId: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", turnId: "123e4567e89b42d3a456426614174003", userText: "still working",
     activity: [{ kind: "stage", label: "Retrieving", status: null }, { kind: "tool", label: "rag_search", status: "running" }],
   });
@@ -566,10 +603,10 @@ test("a pending turn renders the prompt, a working card with a spinner and its s
 });
 
 test("restored turns keep tool details lazy between user and assistant", async () => {
-  const { RestoredTurn } = await loadTranscript();
+  const { SavedTurn } = await loadTranscript();
   const { renderToStaticMarkup } = await import("react-dom/server");
   const { createElement } = await import("react");
-  const html = renderToStaticMarkup(createElement(RestoredTurn, {
+  const html = renderToStaticMarkup(createElement(SavedTurn, {
     turn: {
       turnId: "123e4567e89b42d3a456426614174001",
       turnNumber: 4,
@@ -584,17 +621,15 @@ test("restored turns keep tool details lazy between user and assistant", async (
       toolActivities: [{
         callId: "call-1",
         name: "rag_search",
-        get arguments(): string { throw new Error("Collapsed tool arguments must not be rendered"); },
         get result(): string { throw new Error("Collapsed tool result must not be rendered"); },
         status: "ok",
-        promptEligible: true,
       }],
     },
   }));
 
-  const user = html.indexOf("You · restored turn 4");
-  const tool = html.indexOf("Tool activity · rag_search · ok · restored context");
-  const assistant = html.indexOf("Assistant · restored");
+  const user = html.indexOf("You · turn 4");
+  const tool = html.indexOf("Tool activity · rag_search · ok");
+  const assistant = html.indexOf("Assistant<");
   assert.ok(user >= 0 && user < tool && tool < assistant);
   assert.match(html, /<details[^>]*><summary/);
   assert.doesNotMatch(html, /Tool result · rag_search/);
@@ -602,32 +637,32 @@ test("restored turns keep tool details lazy between user and assistant", async (
 });
 
 test("citation menu inserts a task and restore displays its saved answer and tool activity", async () => {
-  const { RestoredTurn } = await loadTranscript();
+  const { SavedTurn } = await loadTranscript();
   const { renderToStaticMarkup } = await import("react-dom/server");
   const { createElement } = await import("react");
   const commands = [{ name: "citation", description: "One citation task in normal thinking" }];
   assert.deepEqual(filterSlashCommands(commands, "CIT"), commands);
   assert.equal(insertSlashCommand("/cit", commands[0].name), "/citation ");
   const saved = "已保存並引用來源 [1]。\n\nSources:\n[1] Paper A. DOI: 10.1234/paper-a.";
-  const html = renderToStaticMarkup(createElement(RestoredTurn, { turn: {
+  const html = renderToStaticMarkup(createElement(SavedTurn, { turn: {
     turnId: "123e4567e89b42d3a456426614174001", turnNumber: 1,
     kind: "conversational", state: "completed", timestamp: "2026-09-12T00:00:00Z",
     userText: "/citation 保存 Paper A 並引用", assistantText: saved,
     failureCode: null, failureMessage: null, failureRetryable: null,
     toolActivities: [{
-      callId: "save-1", name: "citation_workflow", arguments: "save Paper A",
-      result: "Saved Paper A", status: "ok", promptEligible: false,
+      callId: "save-1", name: "citation_workflow",
+      result: "Saved Paper A", status: "ok",
     }],
   } }));
   assert.match(html, /已保存並引用來源 \[1\]/);
   assert.match(html, /10\.1234\/paper-a/);
-  assert.match(html, /Tool activity · citation_workflow · ok · display only/);
-  assert.ok(html.indexOf("Tool activity · citation_workflow") < html.indexOf("Assistant · restored"));
+  assert.match(html, /Tool activity · citation_workflow · ok</);
+  assert.ok(html.indexOf("Tool activity · citation_workflow") < html.indexOf("Assistant<"));
   assert.doesNotMatch(html, /Tool result · citation_workflow/);
 });
 
 test("restored transcript renders durable non-completed and display-only states without a fake answer", async () => {
-  const { RestoredTurn } = await loadTranscript();
+  const { SavedTurn } = await loadTranscript();
   const { renderToStaticMarkup } = await import("react-dom/server");
   const { createElement } = await import("react");
   const base = {
@@ -643,13 +678,13 @@ test("restored transcript renders durable non-completed and display-only states 
     toolActivities: [],
   };
 
-  const pending = renderToStaticMarkup(createElement(RestoredTurn, {
+  const pending = renderToStaticMarkup(createElement(SavedTurn, {
     turn: { ...base, state: "pending" },
   }));
   assert.match(pending, /pending/i);
-  assert.doesNotMatch(pending, /Assistant · restored/);
+  assert.doesNotMatch(pending, /Assistant</);
 
-  const failed = renderToStaticMarkup(createElement(RestoredTurn, {
+  const failed = renderToStaticMarkup(createElement(SavedTurn, {
     turn: {
       ...base,
       state: "failed",
@@ -660,9 +695,9 @@ test("restored transcript renders durable non-completed and display-only states 
   }));
   assert.match(failed, /failed/i);
   assert.match(failed, /The turn could not be completed\./);
-  assert.doesNotMatch(failed, /Assistant · restored/);
+  assert.doesNotMatch(failed, /Assistant</);
 
-  const interrupted = renderToStaticMarkup(createElement(RestoredTurn, {
+  const interrupted = renderToStaticMarkup(createElement(SavedTurn, {
     turn: {
       ...base,
       state: "interrupted",
@@ -672,9 +707,9 @@ test("restored transcript renders durable non-completed and display-only states 
     },
   }));
   assert.match(interrupted, /interrupted/i);
-  assert.doesNotMatch(interrupted, /Assistant · restored/);
+  assert.doesNotMatch(interrupted, /Assistant</);
 
-  const displayOnly = renderToStaticMarkup(createElement(RestoredTurn, {
+  const displayOnly = renderToStaticMarkup(createElement(SavedTurn, {
     turn: {
       ...base,
       turnId: "223e4567e89b42d3a456426614174001",
@@ -684,7 +719,7 @@ test("restored transcript renders durable non-completed and display-only states 
       assistantText: "Available commands",
     },
   }));
-  assert.match(displayOnly, /display.only/i);
+  assert.match(displayOnly, /Local command output/);
   assert.match(displayOnly, /Available commands/);
 });
 
