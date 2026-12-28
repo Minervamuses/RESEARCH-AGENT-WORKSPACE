@@ -1,7 +1,9 @@
 """Agent host settings layered on the framework-neutral RAG configuration."""
 
-from dataclasses import dataclass
+import os
+from dataclasses import dataclass, field
 
+from agent.paths import user_state_root
 from rag.config import RAGConfig
 
 MIN_GRAPH_RECURSION_LIMIT = 3  # Minimum graph steps needed for finalization.
@@ -17,9 +19,17 @@ def validate_graph_recursion_limit(value: object) -> int:
     return value
 
 
+def _default_state_dir() -> str:
+    """Resolve where conversations live: ``RESEARCH_AGENT_STATE_DIR`` or the XDG state root."""
+    return os.environ.get("RESEARCH_AGENT_STATE_DIR") or str(user_state_root(dict(os.environ)) / "research-agent")
+
+
 @dataclass
 class AgentConfig(RAGConfig):
     """Runtime settings for the agent graph, CLI, and local extensions."""
+
+    # Conversations and other user records. Unlike ``persist_dir``, this cannot be rebuilt.
+    state_dir: str = field(default_factory=_default_state_dir)
 
     # Core runtime
     # Main chat model. "gemini:<model>" calls the Gemini API; any other id is an OpenRouter model.

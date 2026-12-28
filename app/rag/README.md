@@ -61,10 +61,10 @@ to that namespace, so different roots may safely contain the same paths.
 
 The default `app/store/` is generated local state. The `/app/store/` rule in
 the workspace `.gitignore` excludes the whole directory, so a normal fresh
-clone has no Chroma database, `raw.json`, `folder_meta.json`, canonical
-conversations, or legacy `chat_history/`. The RAG package never creates or
-reads conversation history, and no current code reads a leftover
-`chat_history/`; the agent migration reader that used it has been removed.
+clone has no Chroma database, `raw.json` or `folder_meta.json`. Conversations
+are not part of this store: they live in each project's `historyDirectory`.
+Projects set up before 2026-12-28 may still point at `app/store/projects/`, so
+check `RESEARCH.md` before deleting or rebuilding the store.
 Branches and commits do not carry different copies of this state. A new user can run
 `/init`, `/ingest`, or the ingest CLI directly; there is no old database to
 migrate or rebuild first.

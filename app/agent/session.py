@@ -214,7 +214,7 @@ class ChatSession:
             raise ValueError("session_id must be canonical UUIDv4 hex")
         self.project_id = validate_project_id(project_id)
         self.conversation_repository = (
-            conversation_repository or ConversationRepository(config.persist_dir)
+            conversation_repository or ConversationRepository(config.state_dir)
         )
         self._conversation_root = self.conversation_repository.display_root()
         self._conversation_snapshot = self.conversation_repository.load_optional(
@@ -257,7 +257,7 @@ class ChatSession:
                          "and updates. cancel abandons the pending installation."),
         )
         bash_tool_options = {}
-        if self.conversation_repository.root.resolve() != (Path(config.persist_dir).expanduser() / "conversations").resolve():
+        if self.conversation_repository.root.resolve() != (Path(config.state_dir).expanduser() / "conversations").resolve():
             bash_tool_options["conversation_root"] = str(self.conversation_repository.root.resolve())
         if bash_approval_handler is not None:
             bash_tool_options["bash_approval_handler"] = bash_approval_handler

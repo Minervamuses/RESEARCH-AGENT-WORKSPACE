@@ -171,7 +171,7 @@ class _BibliographyOps:
         style_id = self._requested_style(params, "")
         project = self._require_project()
         fingerprint = await run_local_work(update_project_metadata, project["rootPath"], {"citationStyle": style_id})
-        current = await run_local_work(inspect_project, project["rootPath"], self.config.persist_dir)
+        current = await run_local_work(inspect_project, project["rootPath"], self.config.state_dir)
         if current["status"] == "ready" and all(
             current[field] == project[field] for field in ("rootPath", "projectId", "historyDirectory")
         ):

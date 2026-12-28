@@ -14,7 +14,7 @@ from agent.tools.read_file import MAX_BYTES, create_read_file_tool
 
 
 def _make_tool(tmp_path) -> StructuredTool:
-    return create_read_file_tool(AgentConfig(persist_dir=str(tmp_path)))
+    return create_read_file_tool(AgentConfig(state_dir=str(tmp_path)))
 
 
 def _invoke_tool_node(tool, state):

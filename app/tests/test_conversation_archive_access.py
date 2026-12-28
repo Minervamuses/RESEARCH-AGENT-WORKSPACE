@@ -193,14 +193,14 @@ def test_archive_lookup_uses_exact_approved_grep_without_rag_fallback(
     expected_text,
     expected_pending_reads,
 ):
-    persist_dir = (
+    state_dir = (
         tmp_path / "archive $HOME $(printf root) 'quoted'"
         if metachar_root
         else tmp_path
     )
     repository = None
     for _index in range(archive_copies):
-        repository = _canonical_fixture(persist_dir, marker)
+        repository = _canonical_fixture(state_dir, marker)
     assert repository is not None
     quoted_root = shlex.quote(str(repository.root.resolve()))
     encoded_query = json.dumps(query, ensure_ascii=False)[1:-1]
@@ -240,7 +240,7 @@ def test_archive_lookup_uses_exact_approved_grep_without_rag_fallback(
         lambda _config: [rag_explore, rag_search, rag_get_context],
     )
     config = AgentConfig(
-        persist_dir=str(persist_dir),
+        state_dir=str(state_dir),
         graph_recursion_limit=12,
     )
     session = ChatSession(
@@ -285,7 +285,7 @@ def test_large_canonical_archive_is_read_in_bounded_chunks_after_exact_grep(
         approvals.append(command)
         return True
 
-    config = AgentConfig(persist_dir=str(tmp_path))
+    config = AgentConfig(state_dir=str(tmp_path))
     bash = create_bash_tool(
         config,
         approval_handler=approve,

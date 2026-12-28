@@ -241,7 +241,7 @@ Delete 會先確認範圍：**只刪這則對話紀錄，不刪研究專案或�
 | --- | --- | --- | --- |
 | 診斷 log | `$AGENT_LOG_DIR`；未設定時為 `$XDG_STATE_HOME/research-agent/logs`，預設 `~/.local/state/research-agent/logs`。CLI 寫 `cli.log`，桌面後端寫 `desktop-backend.log`，各自在 5 MiB 時輪替並保留 3 份 | agent、skills、rag 的 INFO 以上訊息，以及第三方套件的 WARNING 以上訊息；錯誤的 traceback 與 incident ID（畫面上的錯誤代碼可在這裡找到）；每回合的 `turn_trace`（見下節） | 訊息內容、工具參數、原始查詢。金鑰形式的字串在寫入前會換成 `[redacted]` |
 | 桌面後端 stderr | 同一目錄的 `desktop-backend.stderr.log`，5 MiB 時輪替一次 | 後端程序的 stderr，以及每次啟動的 generation 標頭 | — |
-| 對話 | 桌面：專案的 `historyDirectory`（寫在專案的 `RESEARCH.md`，預設 `app/store/projects/<專案 ID>/conversations/`）。CLI：`<persist_dir>/conversations/`（預設 `app/store/conversations/`，可用 `KMS_STORE_DIR` 改） | 每回合的輸入、送出時的專案規則與引用、思考模式、回答全文、狀態與失敗原因、時間，以及工具活動（呼叫 ID、工具名稱、成功或失敗） | 工具參數與工具回傳的內容 |
+| 對話 | 桌面：專案的 `historyDirectory`（寫在專案的 `RESEARCH.md`，預設 `~/.local/state/research-agent/projects/<專案 ID>/conversations/`，根目錄可用 `RESEARCH_AGENT_STATE_DIR` 改）。CLI：`~/.local/state/research-agent/conversations/` | 每回合的輸入、送出時的專案規則與引用、思考模式、回答全文、狀態與失敗原因、時間，以及工具活動（呼叫 ID、工具名稱、成功或失敗） | 工具參數與工具回傳的內容 |
 | 研究進度 | 專案根目錄的 `RESEARCH-STATUS.md` | 概覽、事項、歷程、來源、決議引文、更新紀錄和各對話讀取位置 | 完整對話副本與工具輸出 |
 | MCP server log | `$XDG_CACHE_HOME/agent-mcp/<server>.stderr.log`，預設 `~/.cache/agent-mcp/`，5 MiB 時輪替並保留 3 份 | MCP server 的 stderr：每次載入一行標頭；web_search 每次搜尋解析到的結果數、`handleWebSearch` 的 limit 與 includeContent，以及錯誤訊息（可能含網址） | 查詢文字與頁面內容。server 的 stdout 只轉送 JSON-RPC，其餘印出的文字都被丟棄 |
 | 已儲存的文獻 | 只寫入專案書目庫（下一列）；CLI 沒有專案，不寫入任何檔案 | 只有在 Citation 中明確儲存（或在引用面板以 DOI／arXiv ID 加入）的來源 | 搜尋過但沒有儲存的候選。舊版留下的 `cite/` bundle 不再讀寫，可自行刪除 |

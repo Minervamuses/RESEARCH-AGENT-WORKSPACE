@@ -495,8 +495,11 @@ class _KnowledgeCommandOps:
         )
         roots = {
             Path(self.config.persist_dir).expanduser().resolve(),
+            Path(self.config.state_dir).expanduser().resolve(),
             skills_root,
             extension_paths.dropin_root.resolve(),
             extension_paths.state_root.resolve(),
         }
+        if self._project is not None:
+            roots.add(Path(self._project["historyDirectory"]))
         return tuple(sorted(roots, key=str))

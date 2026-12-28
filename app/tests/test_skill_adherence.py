@@ -174,7 +174,7 @@ def test_installer_explicit_request_uses_normal_skill_turn(tmp_path, monkeypatch
         lambda _cfg, **kwargs: _CaptureGraph(captured),
     )
     session = ChatSession(AgentConfig(
-        persist_dir=str(tmp_path / "history"),
+        state_dir=str(tmp_path / "history"),
         extension_dropin_dir=str(tmp_path / "dropins"),
         extension_state_dir=str(tmp_path / "state"),
     ))
@@ -267,7 +267,7 @@ def _real_installer_session(tmp_path, monkeypatch, steps, *, approve=True, proje
     monkeypatch.setattr("agent.graph.get_chat_model", lambda _cfg: model)
     monkeypatch.setattr("agent.tools.inventory.create_rag_tools", lambda _cfg: [])
     config = AgentConfig(
-        persist_dir=str(tmp_path / "history"),
+        state_dir=str(tmp_path / "history"),
         extension_dropin_dir=str(tmp_path / "dropins"),
         extension_state_dir=str(tmp_path / "state"),
     )
@@ -592,7 +592,7 @@ def test_installer_skill_switch_exposes_cleanup_conflict_without_execution(
         **_kwargs,
     ):
         assert load_mcp is False
-        assert config.persist_dir == session.config.persist_dir
+        assert config.state_dir == session.config.state_dir
         assert conversation_repository.root == session.conversation_repository.root
         assert project_id == session.project_id
         session.progress_cb = progress_cb

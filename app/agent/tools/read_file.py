@@ -163,7 +163,7 @@ def create_read_file_tool(
     """Build read_file with the selected canonical history's chunk allowlist."""
     archive_root = (
         Path(conversation_root) if conversation_root is not None
-        else Path(config.persist_dir).expanduser() / "conversations"
+        else Path(config.state_dir).expanduser() / "conversations"
     ).resolve()
 
     def _run(

@@ -48,7 +48,7 @@ class _ProjectOps:
     async def _refresh_project_rules(self, session: ChatSession) -> None:
         opened = self._require_project()
         current = await run_local_work(
-            inspect_project, opened["rootPath"], self.config.persist_dir,
+            inspect_project, opened["rootPath"], self.config.state_dir,
         )
         if current["status"] != "ready" or any(
             current[field] != opened[field]
@@ -86,13 +86,13 @@ class _ProjectOps:
                         "PROTOCOL_INVALID", "Inspect the project and confirm its history location before initialization.",
                     )
                 project = await asyncio.to_thread(
-                    initialize_project, params["rootPath"], self.config.persist_dir,
+                    initialize_project, params["rootPath"], self.config.state_dir,
                     history_directory=params["historyDirectory"],
                     expected_fingerprint=params["expectedFingerprint"],
                 )
             else:
                 project = await asyncio.to_thread(
-                    inspect_project, params["rootPath"], self.config.persist_dir,
+                    inspect_project, params["rootPath"], self.config.state_dir,
                     history_directory=params.get("historyDirectory"),
                 )
             if action == "inspect" or project["status"] != "ready":

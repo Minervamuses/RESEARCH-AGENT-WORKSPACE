@@ -341,8 +341,8 @@ def _same_logical_input(
 class ConversationRepository:
     """Own canonical JSON parsing, transitions, and durable publication."""
 
-    def __init__(self, persist_dir: str | os.PathLike[str]) -> None:
-        self.root = Path(persist_dir) / "conversations"
+    def __init__(self, state_dir: str | os.PathLike[str]) -> None:
+        self.root = Path(state_dir) / "conversations"
 
     def display_root(self) -> str:
         """Return one absolute, bounded path safe for prompt/status display."""

@@ -285,7 +285,7 @@ def _history_path(value: str, root: Path) -> Path:
 
 def inspect_project(
     root_path: str,
-    persist_dir: str | Path,
+    state_dir: str | Path,
     *,
     history_directory: str | None = None,
 ) -> dict[str, Any]:
@@ -295,7 +295,7 @@ def inspect_project(
     raw = _research_bytes(root / "RESEARCH.md")
     metadata, rules = _metadata_and_rules(raw)
     proposed = history_directory if history_directory is not None else str(
-        Path(persist_dir).resolve() / "projects" / project_id
+        Path(state_dir).resolve() / "projects" / project_id
     )
     history = _history_path(metadata["historyDirectory"] if metadata else proposed, root)
     if metadata is not None and history_directory is not None and _history_path(history_directory, root) != history:
@@ -351,13 +351,13 @@ def open_project_history(project_id: str, history_directory: str | Path) -> Conv
 
 def initialize_project(
     root_path: str,
-    persist_dir: str | Path,
+    state_dir: str | Path,
     *,
     history_directory: str,
     expected_fingerprint: str | None,
 ) -> dict[str, Any]:
     """Explicitly initialize empty history and append metadata without replacing prose."""
-    inspected = inspect_project(root_path, persist_dir, history_directory=history_directory)
+    inspected = inspect_project(root_path, state_dir, history_directory=history_directory)
     root = Path(inspected["rootPath"])
     path = root / "RESEARCH.md"
     if inspected["status"] == "ready":
@@ -422,7 +422,7 @@ def initialize_project(
         finally:
             if temporary is not None:
                 temporary.unlink(missing_ok=True)
-    result = inspect_project(root_path, persist_dir)
+    result = inspect_project(root_path, state_dir)
     if result["historyDirectory"] != str(history) or result["status"] != "ready":
         raise ProjectConflictError(f"project settings changed during initialization; history remains at {history}")
     open_project_history(result["projectId"], history)

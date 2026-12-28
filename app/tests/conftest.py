@@ -217,6 +217,14 @@ def offline_rag_config(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _isolated_user_records(monkeypatch, tmp_path):
+    """Keep conversations and indexes written by tests or child backends out of the
+    real state directory and ``app/store``."""
+    monkeypatch.setenv("RESEARCH_AGENT_STATE_DIR", str(tmp_path / "user-state"))
+    monkeypatch.setenv("KMS_STORE_DIR", str(tmp_path / "store"))
+
+
+@pytest.fixture(autouse=True)
 def _isolated_diagnostic_log_dir(monkeypatch, tmp_path_factory):
     """Keep diagnostic logs written by entry points or child backends out of
     the real user state directory."""
