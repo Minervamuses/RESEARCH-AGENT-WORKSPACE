@@ -362,8 +362,7 @@ def test_search_blocks_keep_each_records_identity_together():
         "   abstract status: unavailable (no abstract retrieved)",
     ]
     assert third[-1] == "   no DOI/arXiv identifier: saving needs descriptive fields"
-    assert "pass requested_label plus that block's DOI" in content
-    assert "never save identifiers" in content
+    assert content.count("No full text was retrieved.") == 1
 
 
 def _split_blocks(text):
@@ -381,6 +380,8 @@ def test_tool_contract_prefers_identifier_only_saves():
     work_fields = definitions["WorkIntentInput"]["properties"]
 
     assert "do not re-type title" in TOOL_DESCRIPTION
+    assert "Pass requested_label plus the record's DOI" in TOOL_DESCRIPTION
+    assert "or pass a result number" in TOOL_DESCRIPTION
     assert "preferred, sufficient save target" in work_fields["identifiers"]["description"]
     assert "only when no DOI/arXiv" in work_fields["title"]["description"]
     payload = CitationWorkflowInput.model_validate({

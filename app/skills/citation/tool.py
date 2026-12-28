@@ -18,20 +18,16 @@ from skills.citation.types import PublishedDateFilter, SourceRef
 
 TOOL_NAME = "citation_workflow"
 TOOL_DESCRIPTION = (
-    "Academic citation workflow. search(query, optional year range) is "
-    "stateless discovery that returns numbered records, each carrying its own "
-    "DOI/arXiv identifier plus the retrieved abstract and its source, or an "
-    "explicit unavailable status. Discovery is abstract-only: metadata/DOI "
-    "identity is not evidence that a claim is supported. "
-    "save(works=[WorkIntent...]) verifies and stores each "
-    "selected work. When the selected record shows a DOI or arXiv identifier, "
-    "pass requested_label plus that identifier; the workflow fetches "
-    "authoritative doi.org metadata itself, so do not re-type title, "
-    "authors, year, venue, or work_type. Only when no identifier exists, give "
-    "the known title, authors, year, venue, work_type, work_kind, and "
-    "version_kind as separate fields for a descriptive best match. Never invent "
-    "bibliographic facts, pass provider syntax, or pass a result number. save "
-    "returns the actual per-item persistence result."
+    "Find, verify, and save academic sources. "
+    "search(query, optional year range) returns numbered records with their "
+    "DOI/arXiv identifier and abstract; judge relevance and limitations only from "
+    "the abstracts, because a title, metadata, or a verified DOI does not show "
+    "that a work supports a claim. "
+    "save(works=[...]) verifies each selected work and returns the actual result "
+    "per item. Pass requested_label plus the record's DOI or arXiv identifier; "
+    "the workflow fetches authoritative metadata itself, so do not re-type title, "
+    "authors, year, venue, or work_type. Give those as separate fields only when "
+    "no identifier exists. Never invent bibliographic facts or pass a result number."
 )
 
 CitationAction = Literal["search", "save", "sources", "source", "explain"]
@@ -281,15 +277,8 @@ def _format_records(records, states, repeated: frozenset[int] = frozenset()) -> 
             "usable, but missing results cannot establish that relevant works do not exist."
         )
     lines.append(
-        "Relevance and limitations must be based only on retrieved abstracts. "
-        "Title similarity, metadata, or verified DOI identity does not establish "
-        "support for the selected claim. No full text was retrieved."
-    )
-    lines.append(
-        "To save a record, pass requested_label plus that block's DOI (or "
-        "arXiv identifier) in identifiers; the workflow fetches authoritative "
-        "metadata itself, so descriptive fields are unnecessary. Block numbers "
-        "are display labels, never save identifiers."
+        "No full text was retrieved. A title, metadata, or a verified DOI "
+        "does not establish support for the selected claim."
     )
     return "\n".join(lines)
 
