@@ -22,21 +22,6 @@ from agent.desktop.approvals import _CREDENTIAL_URL, _SECRET_APPROVAL_CONTEXT, _
 _BINDING_HASH = re.compile(r"^[0-9a-f]{64}$")
 
 
-_EXTENSION_APPLY_HEADER = re.compile(
-    r"^Extension Management applied revision (0|[1-9][0-9]*) -> (0|[1-9][0-9]*)$"
-)
-
-
-_EXTENSION_APPLY_OUTCOMES = frozenset({
-    "added",
-    "updated",
-    "removed",
-    "unchanged",
-    "blocked",
-    "pending_approval",
-})
-
-
 _MAX_LOCAL_COMMAND_BYTES = 65_536
 
 
@@ -181,7 +166,6 @@ class _ExtensionOps:
                     "PROTOCOL_INVALID",
                     "The approved extension binding list is invalid.",
                 )
-            self._validate_extension_apply_preview_capacity(preview)
             return await asyncio.to_thread(
                 self._extension_manager.apply,
                 preview,
@@ -200,24 +184,12 @@ class _ExtensionOps:
                 failure_retryable=False,
             )
 
-        report = self._parse_extension_apply_report(outcome.text)
-        if raw_report is not None:
-            current = self._extension_apply_dto(raw_report)
-            if current != report:
-                raise DesktopServiceError(
-                    "INTERNAL_ERROR",
-                    "The durable extension result could not be verified.",
-                )
-        if (
-            outcome.turn_id != params["turnId"]
-            or outcome.state != "completed"
-            or outcome.accepted is not True
-            or outcome.persisted is not True
-        ):
-            raise DesktopServiceError(
-                "INTERNAL_ERROR",
-                "The durable extension lifecycle result is invalid.",
-            )
+        # A repeated request runs nothing and gets the answer saved the first time.
+        report = (
+            self._saved_extension_apply_report(outcome.text)
+            if raw_report is None
+            else self._extension_apply_dto(raw_report)
+        )
         return {
             "sessionId": session.session_id,
             "turnId": outcome.turn_id,
@@ -365,236 +337,60 @@ class _ExtensionOps:
         }
 
     @classmethod
-    def _validate_extension_apply_preview_capacity(
-        cls,
-        preview: ExtensionPreview,
-    ) -> None:
-        revision = preview.registry.revision
-        changes = preview.diff.changes
-        diagnostics = preview.diff.diagnostics
-        if (
-            type(revision) is not int
-            or not 0 <= revision < 4_294_967_295
-            or len(changes) > 512
-            or len(diagnostics) > 128
-        ):
-            raise DesktopServiceError(
-                "EXTENSION_APPLY_FAILED",
-                "The extension preview cannot produce a bounded durable result.",
-            )
-        items: list[dict[str, str]] = []
-        for change in changes:
-            key = change.key
-            if (
-                not isinstance(key, str)
-                or not key
-                or len(key.encode("utf-8")) > 256
-            ):
-                raise DesktopServiceError(
-                    "EXTENSION_APPLY_FAILED",
-                    "The extension preview contains an invalid item key.",
-                )
-            items.append({
-                "key": key,
-                "outcome": "pending_approval",
-                "detail": cls._extension_outcome_detail("pending_approval"),
-            })
-        projected = {
-            "previousRevision": revision,
-            "appliedRevision": revision + 1,
-            "restartRequired": True,
-            "items": items,
-            "diagnostics": [
-                "The extension manager reported a host validation diagnostic."
-                for _diagnostic in diagnostics
-            ],
-        }
-        cls._serialize_extension_apply_dto(projected)
-
-    @classmethod
     def _extension_apply_dto(cls, report: ApplyReport) -> dict[str, Any]:
-        if (
-            not isinstance(report, ApplyReport)
-            or type(report.previous_revision) is not int
-            or type(report.applied_revision) is not int
-            or not 0 <= report.previous_revision <= 4_294_967_295
-            or not 0 <= report.applied_revision <= 4_294_967_295
-            or type(report.restart_required) is not bool
-            or len(report.items) > 512
-            or len(report.diagnostics) > 128
-        ):
-            raise DesktopServiceError(
-                "EXTENSION_APPLY_FAILED",
-                "The extension manager returned an invalid result.",
-            )
-        items: list[dict[str, str]] = []
-        for item in report.items:
-            if (
-                not isinstance(item.key, str)
-                or not item.key
-                or len(item.key.encode("utf-8")) > 256
-                or item.outcome not in _EXTENSION_APPLY_OUTCOMES
-            ):
-                raise DesktopServiceError(
-                    "EXTENSION_APPLY_FAILED",
-                    "The extension manager returned an invalid item result.",
-                )
-            items.append({
-                "key": item.key,
-                "outcome": item.outcome,
-                "detail": cls._extension_outcome_detail(item.outcome),
-            })
+        return cls._extension_report(
+            report.previous_revision, report.applied_revision, report.restart_required,
+            [(item.key, item.outcome) for item in report.items], len(report.diagnostics),
+        )
+
+    @classmethod
+    def _extension_report(
+        cls, previous: int, applied: int, restart_required: bool,
+        items: list[tuple[str, str]], diagnostics: int,
+    ) -> dict[str, Any]:
         return {
-            "previousRevision": report.previous_revision,
-            "appliedRevision": report.applied_revision,
-            "restartRequired": report.restart_required,
-            "items": items,
-            "diagnostics": [
-                "The extension manager reported a host validation diagnostic."
-                for _diagnostic in report.diagnostics
+            "previousRevision": previous,
+            "appliedRevision": applied,
+            "restartRequired": restart_required,
+            "items": [
+                {"key": key, "outcome": outcome, "detail": cls._extension_outcome_detail(outcome)}
+                for key, outcome in items
             ],
+            "diagnostics": ["The extension manager reported a host validation diagnostic."] * diagnostics,
         }
 
-    @classmethod
-    def _serialize_extension_apply_dto(cls, report: Mapping[str, Any]) -> str:
-        lines = [
-            (
-                "Extension Management applied revision "
-                f"{report['previousRevision']} -> {report['appliedRevision']}"
+    @staticmethod
+    def _render_extension_apply_report(report: ApplyReport) -> str:
+        return "\n".join([
+            f"Extension Management applied revision {report.previous_revision} -> {report.applied_revision}",
+            f"restart_required: {str(report.restart_required).lower()}",
+            f"items: {len(report.items)}",
+            *(
+                "- " + json.dumps(
+                    {"key": item.key, "outcome": item.outcome},
+                    ensure_ascii=False, separators=(",", ":"),
+                )
+                for item in report.items
             ),
-            (
-                "restart_required: true"
-                if report["restartRequired"]
-                else "restart_required: false"
-            ),
-            f"items: {len(report['items'])}",
-        ]
-        lines.extend(
-            "- " + json.dumps(
-                {"key": item["key"], "outcome": item["outcome"]},
-                ensure_ascii=False,
-                sort_keys=True,
-                separators=(",", ":"),
-            )
-            for item in report["items"]
-        )
-        lines.append(f"diagnostics: {len(report['diagnostics'])}")
-        text = "\n".join(lines)
-        if len(text.encode("utf-8")) > _MAX_LOCAL_COMMAND_BYTES:
-            raise DesktopServiceError(
-                "EXTENSION_APPLY_FAILED",
-                "The extension result is too large to save safely.",
-            )
-        return text
+            f"diagnostics: {len(report.diagnostics)}",
+        ])
 
     @classmethod
-    def _render_extension_apply_report(cls, value: object) -> str:
-        if not isinstance(value, ApplyReport):
-            raise DesktopServiceError(
-                "EXTENSION_APPLY_FAILED",
-                "The extension manager returned an invalid result.",
-            )
-        return cls._serialize_extension_apply_dto(
-            cls._extension_apply_dto(value)
-        )
-
-    @classmethod
-    def _parse_extension_apply_report(cls, text: str) -> dict[str, Any]:
-        if (
-            not isinstance(text, str)
-            or not text
-            or len(text.encode("utf-8")) > _MAX_LOCAL_COMMAND_BYTES
-        ):
-            raise DesktopServiceError(
-                "INTERNAL_ERROR",
-                "The saved extension result is invalid.",
-            )
-        lines = text.splitlines()
-        if len(lines) < 4:
-            raise DesktopServiceError(
-                "INTERNAL_ERROR",
-                "The saved extension result is invalid.",
-            )
-        header = _EXTENSION_APPLY_HEADER.fullmatch(lines[0])
-        restart_value = {
-            "restart_required: true": True,
-            "restart_required: false": False,
-        }.get(lines[1])
-        items_match = re.fullmatch(r"items: (0|[1-9][0-9]*)", lines[2])
-        if header is None or restart_value is None or items_match is None:
-            raise DesktopServiceError(
-                "INTERNAL_ERROR",
-                "The saved extension result is invalid.",
-            )
-        item_count = int(items_match.group(1))
-        if item_count > 512 or len(lines) != item_count + 4:
-            raise DesktopServiceError(
-                "INTERNAL_ERROR",
-                "The saved extension result is invalid.",
-            )
-        diagnostics_match = re.fullmatch(
-            r"diagnostics: (0|[1-9][0-9]*)",
-            lines[-1],
-        )
-        if diagnostics_match is None or int(diagnostics_match.group(1)) > 128:
-            raise DesktopServiceError(
-                "INTERNAL_ERROR",
-                "The saved extension result is invalid.",
-            )
-        items: list[dict[str, str]] = []
+    def _saved_extension_apply_report(cls, text: str) -> dict[str, Any]:
+        """Read back what ``_render_extension_apply_report`` saved in the conversation."""
         try:
-            for line in lines[3:-1]:
-                if not line.startswith("- "):
-                    raise ValueError("missing item marker")
-                item = json.loads(line[2:])
-                if not isinstance(item, dict) or set(item) != {"key", "outcome"}:
-                    raise ValueError("invalid item shape")
-                key = item["key"]
-                outcome = item["outcome"]
-                if (
-                    not isinstance(key, str)
-                    or not key
-                    or len(key.encode("utf-8")) > 256
-                    or outcome not in _EXTENSION_APPLY_OUTCOMES
-                ):
-                    raise ValueError("invalid item value")
-                items.append({
-                    "key": key,
-                    "outcome": outcome,
-                    "detail": cls._extension_outcome_detail(outcome),
-                })
-        except (TypeError, ValueError, json.JSONDecodeError) as exc:
+            header, restart, _count, *rows, diagnostics = text.splitlines()
+            previous, applied = header.rsplit(" revision ", 1)[1].split(" -> ")
+            items = [json.loads(row.removeprefix("- ")) for row in rows]
+            return cls._extension_report(
+                int(previous), int(applied), restart == "restart_required: true",
+                [(item["key"], item["outcome"]) for item in items],
+                int(diagnostics.removeprefix("diagnostics: ")),
+            )
+        except (IndexError, KeyError, TypeError, ValueError) as exc:
             raise DesktopServiceError(
-                "INTERNAL_ERROR",
-                "The saved extension result is invalid.",
+                "INTERNAL_ERROR", "The saved extension result is invalid.",
             ) from exc
-        previous_revision = int(header.group(1))
-        applied_revision = int(header.group(2))
-        diagnostic_count = int(diagnostics_match.group(1))
-        if (
-            previous_revision > 4_294_967_295
-            or applied_revision > 4_294_967_295
-        ):
-            raise DesktopServiceError(
-                "INTERNAL_ERROR",
-                "The saved extension result is invalid.",
-            )
-        report = {
-            "previousRevision": previous_revision,
-            "appliedRevision": applied_revision,
-            "restartRequired": restart_value,
-            "items": items,
-            "diagnostics": [
-                "The extension manager reported a host validation diagnostic."
-                for _index in range(diagnostic_count)
-            ],
-        }
-        if cls._serialize_extension_apply_dto(report) != text:
-            raise DesktopServiceError(
-                "INTERNAL_ERROR",
-                "The saved extension result is invalid.",
-            )
-        return report
 
     @staticmethod
     def _extension_outcome_detail(outcome: str) -> str:
