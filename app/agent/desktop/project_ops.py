@@ -9,7 +9,7 @@ from typing import Any
 from langchain_core.messages import SystemMessage
 from agent.desktop.project import inspect_project, initialize_project, open_project_history
 from agent.desktop.documents import DocumentWorkspace
-from agent.ingest import run_local_work
+from agent.local_work import run_local_work
 from agent.session import ChatSession, SYSTEM_PROMPT
 from agent.desktop.errors import DesktopServiceError, EventSink
 

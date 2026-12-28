@@ -17,7 +17,7 @@ from langchain_core.tools import StructuredTool
 from pydantic import Field
 
 from agent.config import AgentConfig
-from agent.ingest import run_local_work
+from agent.local_work import run_local_work
 from agent.conversations.models import is_canonical_uuid4_hex
 
 TOOL_NAME = "read_file"
@@ -52,7 +52,7 @@ def _would_escape_skill_root(path: Path, root: Path) -> bool:
     return not (root / path).resolve().is_relative_to(root)
 
 
-def _is_sensitive_path(path: Path) -> bool:
+def is_sensitive_path(path: Path) -> bool:
     parts = {part.casefold() for part in path.parts}
     if ".ssh" in parts:
         return True
@@ -98,7 +98,7 @@ def _read_resolved_file(
     conversation_root: Path | None,
 ) -> str:
 
-    if _is_sensitive_path(resolved):
+    if is_sensitive_path(resolved):
         return _error("path blocked by sensitive denylist")
 
     if not resolved.exists():

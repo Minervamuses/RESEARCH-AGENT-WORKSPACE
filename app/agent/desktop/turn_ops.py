@@ -23,7 +23,7 @@ from agent.desktop.documents import DocumentError, names_author_range
 from agent.document_context import (
     FROZEN_REFERENCES_HEADER, SNAPSHOT_HEADER, WRITING_COMPARISON_HEADER, WRITING_SPEC_HEADER, WRITING_TRIAL_HEADER,
 )
-from agent.ingest import LocalWorkScope, run_local_work
+from agent.local_work import LocalWorkScope, run_local_work
 from agent.session import ChatSession, READ_ONLY_DOCUMENT_SKILLS, TurnOptions
 from agent.skills.runtime import resolve_skill_references
 from agent.turns.trace import tool_status
@@ -47,7 +47,7 @@ from agent.desktop.writing_actions import (
 )
 
 
-_DESKTOP_KNOWLEDGE_COMMANDS = frozenset({"init", "ingest", "sync", "prune"})
+_DESKTOP_INDEX_COMMAND = "index"
 
 
 _DESKTOP_EXTENSION_COMMAND = "extension-management"
@@ -368,11 +368,8 @@ class _TurnOps:
                     turn_skill_name = result.skill_name
                 else:
                     async def execute_local_command() -> object:
-                        if command.name in _DESKTOP_KNOWLEDGE_COMMANDS:
-                            return await self._execute_desktop_knowledge_command(
-                                session,
-                                parsed,
-                            )
+                        if command.name == _DESKTOP_INDEX_COMMAND:
+                            return await self._execute_desktop_index_command(parsed)
                         if command.name == _DESKTOP_EXTENSION_COMMAND:
                             return await self._execute_desktop_extension_command(parsed)
                         return await execute_slash_command(

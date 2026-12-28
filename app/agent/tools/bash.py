@@ -24,7 +24,7 @@ from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
 
 from agent.config import AgentConfig
-from agent.ingest import current_local_work, run_local_work
+from agent.local_work import current_local_work, run_local_work
 from agent.paths import find_app_root
 from agent.tools.policy_node import ApprovalNotOffered
 from rag.types import check_cancelled
@@ -35,7 +35,7 @@ TOOL_DESCRIPTION = (
     "(prompting for user approval when required); the user reads `description` to decide. Use only "
     "when no narrower tool fits (e.g., listing/finding files when path is "
     "unknown, or quick disk inspection like ls/find/wc). Prefer read_file "
-    "or rag_search whenever they apply. Always include a `description` "
+    "whenever it applies. Always include a `description` "
     "explaining your intent in one sentence; vague descriptions get denied."
 )
 

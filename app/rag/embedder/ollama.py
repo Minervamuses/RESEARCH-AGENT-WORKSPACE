@@ -11,7 +11,7 @@ class OllamaEmbedder(Embeddings):
 
     Also implements langchain's `Embeddings` protocol (via `embed_documents`
     + `embed_query`) so it can be passed straight into `Chroma(
-    embedding_function=...)` — that lets `ChromaStore` depend on this
+    embedding_function=...)` — that lets `ChunkStore` depend on this
     rag-owned wrapper instead of reaching into `OllamaEmbeddings` directly.
     """
 

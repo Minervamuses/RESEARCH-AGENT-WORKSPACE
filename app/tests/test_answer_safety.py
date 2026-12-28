@@ -10,7 +10,7 @@ from agent.graph import build_graph
 from agent.desktop.approvals import _parameters_summary
 from agent.tools.bash import _run_bash
 from agent.tools.policy_node import ApprovalNotOffered
-from agent.tools.read_file import _is_sensitive_path
+from agent.tools.read_file import is_sensitive_path
 from agent.turns.safety import find_tool_protocol_artifact, finish_problem
 from agent.turns.trace import tool_status
 from skills.citation.gate import check_citations
@@ -126,7 +126,7 @@ def test_one_status_for_the_live_event_and_the_saved_turn(content, status, expec
     ("token.json", True), ("secrets.prod.json", True), ("credentials", True), (".env", True),
 ])
 def test_only_credential_file_names_are_blocked(tmp_path, name, blocked):
-    assert _is_sensitive_path(tmp_path / name) is blocked
+    assert is_sensitive_path(tmp_path / name) is blocked
 
 
 def test_a_long_list_is_counted_in_the_approval_instead_of_being_refused():

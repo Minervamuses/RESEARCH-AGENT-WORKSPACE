@@ -4,16 +4,15 @@ Built on the dedicated ``langchain-openrouter`` integration (pinned; the
 package is still marked beta) instead of ``ChatOpenAI``: it understands
 OpenRouter's tool calling, reasoning, and provider metadata natively, so
 finish_reason/native_finish_reason and usage reach ``response_metadata``
-for turn observability. The rag package keeps its own factory; only the
-agent layer migrates here.
+for turn observability.
 """
 
 import httpx
 import openrouter
 from langchain_openrouter import ChatOpenRouter
-from rag import OPENROUTER_BASE_URL, get_openrouter_api_key
 
 from agent.config import AgentConfig
+from agent.llm.keys import OPENROUTER_BASE_URL, get_openrouter_api_key
 from agent.llm.retry import RetryingAsyncClient, RetryingClient
 
 

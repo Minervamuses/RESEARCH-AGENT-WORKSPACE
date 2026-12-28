@@ -1,11 +1,7 @@
-"""Knowledge-base ingest service: the agent-side wrapper around rag.
+"""Cancellable local work of one turn: threads, processes and provider waits.
 
-The CLI layer (slash commands) only parses arguments and renders messages;
-every rag call goes through here so cli/ never imports rag directly.
-
-This module also owns the per-turn local-work scope (``LocalWorkScope``,
-``await_sync_work``, ``run_local_work``) that Stop uses to drain and cancel
-controlled local work.
+``LocalWorkScope``, ``await_sync_work`` and ``run_local_work`` let Stop cancel
+and drain what a turn started.
 """
 
 from __future__ import annotations
@@ -17,14 +13,9 @@ import threading
 from collections.abc import Awaitable, Callable
 from contextlib import contextmanager
 from contextvars import ContextVar
-from pathlib import Path
 from typing import Any, TypeVar
 
-from rag import ingest_repo, ingest_single, list_diff, prune_orphans
 from rag.types import WorkCallbacks, work_callbacks
-
-from agent.config import AgentConfig
-from agent.paths import find_app_root
 
 
 _T = TypeVar("_T")
@@ -175,40 +166,3 @@ async def run_local_work(call: Callable[..., _T], *args: Any, **kwargs: Any) -> 
         return result
 
     return await await_sync_work(run)
-
-
-async def init_workspace(config: AgentConfig) -> tuple[int, int, Path, set[str]]:
-    """Ingest the host workspace root, skipping the app project.
-
-    Returns (files, chunks, host_root, excluded_names).
-    """
-    app_root = find_app_root()
-    host_root = app_root.parent
-    skip = {app_root.name}
-    files, chunks = await run_local_work(
-        ingest_repo,
-        str(host_root),
-        config=config,
-        skip_rel_paths=skip,
-    )
-    return files, chunks, host_root, skip
-
-
-async def ingest_file(target: Path, config: AgentConfig) -> tuple[str, int]:
-    """Ingest one file; returns (pid, chunk count)."""
-    return await run_local_work(ingest_single, str(target), config=config)
-
-
-async def ingest_folder(target: Path, config: AgentConfig) -> tuple[int, int]:
-    """Ingest a directory tree; returns (files, chunks)."""
-    return await run_local_work(ingest_repo, str(target), config=config)
-
-
-async def diff_folder(target: Path, config: AgentConfig) -> dict:
-    """Diff the store against a directory tree."""
-    return await run_local_work(list_diff, str(target), config)
-
-
-async def prune_folder(target: Path, config: AgentConfig) -> list[str]:
-    """Remove store entries whose files no longer exist under target."""
-    return await run_local_work(prune_orphans, str(target), config)

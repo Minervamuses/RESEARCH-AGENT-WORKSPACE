@@ -443,7 +443,7 @@ def test_save_reporting_reaches_model_history_and_cli(
         monkeypatch.setattr(chat.ChatSession, "create", create)
         monkeypatch.setattr(session, "turn", record_turn)
         asyncio.run(chat._run(
-            SimpleNamespace(no_mcp=True, max_graph_steps=None), read_line=read_line,
+            SimpleNamespace(no_mcp=True, max_graph_steps=None, project=None), read_line=read_line,
         ))
         output = capsys.readouterr().out
         assert len(turn_answers) == 1
@@ -661,7 +661,7 @@ def test_one_shot_cli_cites_then_runs_ordinary_turn(monkeypatch, tmp_path, capsy
         return value
 
     monkeypatch.setattr(chat.ChatSession, "create", create)
-    asyncio.run(chat._run(SimpleNamespace(no_mcp=True, max_graph_steps=None), read_line=read_line))
+    asyncio.run(chat._run(SimpleNamespace(no_mcp=True, max_graph_steps=None, project=None), read_line=read_line))
     output = capsys.readouterr().out
     turns = session.conversation_repository.load(session.session_id).document.turns
     assert len(turns) == 2

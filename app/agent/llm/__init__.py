@@ -1,8 +1,4 @@
-"""LangChain chat-model access used by the agent layer.
-
-Kept here so the agent does not reach into rag's internals. rag has its own
-provider code for its internal tagger; the agent owns its own copy.
-"""
+"""LangChain chat-model access used by the agent layer."""
 
 from agent.llm.factory import get_chat_model, model_key_name
 from agent.llm.openrouter import get_openrouter_chat_model

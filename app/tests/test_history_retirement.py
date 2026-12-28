@@ -61,7 +61,7 @@ def test_session_guidance_and_status_expose_the_canonical_archive_root(
     assert "json.dumps" in hint and "shell-quote" in hint and "one literal argument" in hint
     assert "read_file" in hint and "offset_bytes=0" in hint and "at most 20 matches" in hint
     assert "only an earlier completed turn" in hint
-    assert "rag_search does not search conversations" in hint
+    assert "the project's search index does not hold conversations" in hint
     # Whether bash asks first depends on the Permission mode, so the hint does not say.
     assert "approval" not in hint
 

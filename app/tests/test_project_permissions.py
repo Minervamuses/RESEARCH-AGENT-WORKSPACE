@@ -10,7 +10,7 @@ import pytest
 from agent.desktop.protocol import request_event
 from agent.paths import find_app_root
 from agent.desktop.service import DesktopServiceError, _TurnWork
-from agent.ingest import LocalWorkScope, run_local_work
+from agent.local_work import LocalWorkScope, run_local_work
 from desktop_support import _FakeExtensionManager, _FakeSession, _SessionFactory, _open_test_project, _service, _turn_params
 
 
@@ -102,97 +102,6 @@ def test_tool_operations_receive_frozen_single_operation_consent(tmp_path, tool,
                 # This fixture session has no project bibliography, so the save writes nothing.
                 assert event["targetPath"] == "(not written to disk)"
                 assert "nothing is written to disk" in event["description"]
-    asyncio.run(run())
-
-
-@pytest.mark.parametrize("mode,approved,effects", [("ask", True, 1), ("ask", False, 0), ("bypass", False, 1)])
-@pytest.mark.parametrize("kind", ["init", "file", "folder", "prune"])
-def test_slash_index_mutations_ask_or_bypass_without_real_index(tmp_path, kind, mode, approved, effects):
-    async def run():
-        source = tmp_path / "source"
-        source.mkdir()
-        document = source / "paper.md"
-        document.write_text("source", encoding="utf-8")
-        writes = []
-        diffs = []
-
-        async def init(_config):
-            writes.append("init")
-            return 1, 2, source, {"app"}
-
-        async def file(_target, _config):
-            writes.append("file")
-            return "paper", 1
-
-        async def folder(_target, _config):
-            writes.append("folder")
-            return 1, 2
-
-        async def diff(_target, _config):
-            diffs.append("diff")
-            return {"missing_from_store": [], "missing_from_disk": ["removed.md"]}
-
-        async def prune(_target, _config):
-            writes.append("prune")
-            return ["removed"]
-
-        operations = SimpleNamespace(init_workspace=init, ingest_file=file, ingest_folder=folder,
-                                     diff_folder=diff, prune_folder=prune)
-        service = _service(tmp_path, session_factory=_SessionFactory(), knowledge_operations=operations)
-        await _open_test_project(service, tmp_path / "research")
-        await service.dispatch("session.create", {"loadMcp": False})
-        await service.dispatch("session.set_permission", {"permissionMode": mode})
-        command = {"init": "/init", "file": f"/ingest {document}", "folder": f"/ingest {source}", "prune": f"/prune {source}"}[kind]
-        if kind == "prune" and mode == "ask":
-            preview = await service.dispatch("session.turn", _turn_params(command))
-            assert "removed.md" in preview["text"] and writes == []
-            command += " --yes"
-        sink = _ApprovalSink(service, approve=approved)
-        if mode == "ask" and not approved:
-            with pytest.raises(DesktopServiceError) as raised:
-                await service.dispatch("session.turn", _turn_params(command), event_sink=sink)
-            assert raised.value.code == "APPROVAL_DENIED"
-        else:
-            await service.dispatch("session.turn", _turn_params(command), event_sink=sink)
-        await asyncio.gather(*sink.tasks)
-        assert len(writes) == effects
-        assert document.read_text() == "source"
-        assert len(sink.approvals) == (mode == "ask")
-        if kind == "prune" and effects:
-            assert len(diffs) == 2
-        if sink.approvals:
-            event = sink.approvals[0]
-            expected_target = {"file": document, "init": find_app_root().parent}.get(kind, source)
-            assert event["targetPath"] == str(expected_target)
-            assert "storePath" in json.loads(event["parametersSummary"])
-            assert event["parentRequestId"] == sink.request_id
-    asyncio.run(run())
-
-
-def test_bypass_prune_rechecks_preview_instead_of_silently_accepting_stale_set(tmp_path):
-    async def run():
-        source = tmp_path / "source"
-        source.mkdir()
-        called = []
-        diffs = 0
-
-        async def diff(_target, _config):
-            nonlocal diffs
-            diffs += 1
-            return {"missing_from_store": [], "missing_from_disk": [f"removed-{diffs}.md"]}
-
-        async def prune(*_args):
-            called.append(True)
-            return []
-
-        ops = SimpleNamespace(diff_folder=diff, prune_folder=prune)
-        service = _service(tmp_path, session_factory=_SessionFactory(), knowledge_operations=ops)
-        await _open_test_project(service, tmp_path / "research")
-        await service.dispatch("session.create", {"loadMcp": False})
-        await service.dispatch("session.set_permission", {"permissionMode": "bypass"})
-        with pytest.raises(DesktopServiceError) as raised:
-            await service.dispatch("session.turn", _turn_params(f"/prune {source}"))
-        assert raised.value.code == "PRUNE_PREVIEW_STALE" and called == []
     asyncio.run(run())
 
 

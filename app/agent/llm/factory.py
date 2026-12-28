@@ -1,10 +1,10 @@
 """Choose the provider of the main chat model from its configured id."""
 
 from langchain_core.language_models import BaseChatModel
-from rag import GEMINI_MODEL_PREFIX
 
 from agent.config import AgentConfig
 from agent.llm.gemini import get_gemini_chat_model
+from agent.llm.keys import GEMINI_MODEL_PREFIX
 from agent.llm.openrouter import get_openrouter_chat_model
 
 

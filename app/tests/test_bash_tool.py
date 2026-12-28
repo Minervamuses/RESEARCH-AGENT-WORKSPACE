@@ -319,7 +319,7 @@ def test_injected_denial_or_failure_never_calls_runner(monkeypatch):
 
 @pytest.mark.parametrize("background", [False, True], ids=["active-command", "finished-shell"])
 def test_stop_exits_owned_bash_child_before_returning(tmp_path, background):
-    from agent.ingest import LocalWorkScope
+    from agent.local_work import LocalWorkScope
     from agent.tools.bash import _group_running
 
     child = tmp_path / "child.py"
@@ -372,7 +372,7 @@ pathlib.Path({str(effect_file)!r}).write_text('too late')
 
 def test_finish_stop_reruns_cleanup_after_a_failure_and_skips_stopped_groups(monkeypatch):
     """FAIL-022 (a): a failed cleanup is not cached and replayed."""
-    from agent.ingest import LocalWorkScope
+    from agent.local_work import LocalWorkScope
 
     async def run():
         scope = LocalWorkScope()

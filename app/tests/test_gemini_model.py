@@ -175,7 +175,7 @@ def test_gemini_failures_map_to_desktop_errors(offline_gemini, status, code, ret
     assert len(offline_gemini.requests) == 1
 
 
-_ALL_METHODS = ["session.turn", "research.status", "knowledge.ingest_folder", "extensions.preview"]
+_ALL_METHODS = ["session.turn", "research.status", "knowledge.index", "extensions.preview"]
 
 
 @pytest.mark.parametrize("path", ["async", "sync"])
@@ -214,11 +214,11 @@ def test_an_unreachable_provider_is_reported_by_name_everywhere(monkeypatch, tmp
         assert (mapped.code, mapped.retryable) == ("PROVIDER_REQUEST_FAILED", True), method
 
 
-def test_a_provider_404_during_ingest_is_not_blamed_on_ollama(offline_gemini):
+def test_a_provider_404_during_indexing_is_not_blamed_on_ollama(offline_gemini):
     model = offline_gemini.build(lambda _request: _failure(404))
     with pytest.raises(Exception) as failure:
         asyncio.run(model.ainvoke([HumanMessage(content="hi")]))
-    assert _ErrorMapping()._map_exception("knowledge.ingest_folder", failure.value).code == "PROVIDER_REQUEST_FAILED"
+    assert _ErrorMapping()._map_exception("knowledge.index", failure.value).code == "PROVIDER_REQUEST_FAILED"
 
 
 def test_other_http_traffic_is_not_reported_as_the_model_provider():

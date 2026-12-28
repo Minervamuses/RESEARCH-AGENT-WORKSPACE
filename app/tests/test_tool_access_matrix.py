@@ -15,6 +15,7 @@ import asyncio
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool
 
@@ -28,6 +29,8 @@ from agent.skills.runtime import load_skill_runtime
 
 
 APP_ROOT = Path(__file__).resolve().parents[1]
+
+pytestmark = pytest.mark.usefixtures("project_has_index")
 
 
 @tool("rag_explore")

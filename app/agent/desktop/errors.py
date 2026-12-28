@@ -29,16 +29,8 @@ _SELF_EXPLANATORY_FAILURE_CODES = frozenset({
 EventSink = Callable[[str, dict[str, Any]], None]
 
 
-_KNOWLEDGE_MUTATIONS = {
-    "knowledge.init_workspace",
-    "knowledge.ingest_file",
-    "knowledge.ingest_folder",
-    "knowledge.prune_apply",
-}
-
-
 _PROVIDER_MODULES = (
-    "google.genai", "langchain_google_genai", "openrouter", "langchain_openrouter", "openai",
+    "google.genai", "langchain_google_genai", "openrouter", "langchain_openrouter",
 )
 
 
@@ -161,57 +153,21 @@ class _ErrorMapping:
                 "EXTENSION_APPLY_FAILED",
                 "The durable extension operation could not be completed.",
             )
-        if method.startswith("knowledge."):
-            if isinstance(exc, (FileNotFoundError, IsADirectoryError, NotADirectoryError)):
-                return DesktopServiceError("INVALID_PATH", "The selected path is invalid.")
+        if method == "knowledge.index":
+            # What was finished stays; the next /index continues from there.
             lowered = self._exception_chain_text(exc).lower()
-            partial_write = method in _KNOWLEDGE_MUTATIONS
-            if "model" in lowered and (
-                "not found" in lowered or "pull" in lowered
-            ):
+            if "model" in lowered and ("not found" in lowered or "pull" in lowered):
                 return DesktopServiceError(
                     "OLLAMA_MODEL_MISSING",
                     f"The configured Ollama model {self.config.embed_model} is unavailable.",
                     retryable=True,
-                    details={"partialWritePossible": partial_write},
                 )
-            if any(
-                marker in lowered
-                for marker in (
-                    "connection refused",
-                    "connection error",
-                    "connect error",
-                    "failed to connect",
-                    "timed out",
-                    "timeout",
-                )
-            ):
-                return DesktopServiceError(
-                    "OLLAMA_UNREACHABLE",
-                    "Ollama is unreachable.",
-                    retryable=True,
-                    details={"partialWritePossible": partial_write},
-                )
-            if "modified by another process" in lowered:
-                return DesktopServiceError(
-                    "RAG_PARTIAL_WRITE_POSSIBLE",
-                    "The knowledge store changed during the operation; refresh and retry.",
-                    retryable=True,
-                )
-            code = (
-                "RAG_WRITE_FAILED"
-                if partial_write
-                else "RAG_READ_FAILED"
-            )
+            if any(marker in lowered for marker in (
+                "connection refused", "connection error", "connect error", "failed to connect", "timed out", "timeout",
+            )):
+                return DesktopServiceError("OLLAMA_UNREACHABLE", "Ollama is unreachable.", retryable=True)
             return DesktopServiceError(
-                code,
-                "The knowledge operation could not be completed.",
-                retryable=True,
-                details=(
-                    {"partialWritePossible": True}
-                    if code == "RAG_WRITE_FAILED"
-                    else None
-                ),
+                "RAG_WRITE_FAILED", "The index could not be completed. Run /index again to continue.", retryable=True,
             )
         if isinstance(exc, (ValueError, KeyError)) and method.startswith("session."):
             return DesktopServiceError(

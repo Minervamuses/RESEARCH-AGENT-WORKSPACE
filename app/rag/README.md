@@ -1,82 +1,56 @@
 # rag
 
-`rag` is a framework-neutral Python library for ingesting text files into a local Chroma/JSON knowledge store and retrieving them through a small public API.
+`rag` keeps one search index per project and reads it back. It knows nothing
+about the agent: the caller names the directories and supplies the model that
+writes folder summaries. In the app this is the `/index` command
+(`agent/project_index.py`).
 
-## Install
+## What an index is
 
-`rag` ships inside the app distribution and uses the same `app` Conda
-environment, Poetry manifest, lock file, and local store as the chat agent.
-From the workspace root:
+One directory, `RAGConfig.persist_dir`, holding
 
-```bash
-conda env create -f app/env/env-app.yml
-conda activate app
-cd app
-poetry install
+- Chroma's files: the text chunks and their embeddings, and
+- `index.json`: which version (SHA-256) of each file the store holds, each
+  folder's tags and summary, and the settings the chunks were made with.
+
+It can be deleted and rebuilt at any time; the project's files are the source.
+The app uses `<historyDirectory>/index` for the opened project, and the chat
+CLI a directory per folder under the state directory. Two projects never share
+an index.
+
+## Updating
+
+```python
+from rag import RAGConfig, apply_index, plan_index
+
+config = RAGConfig(persist_dir="/path/to/index")
+plan = plan_index(root, config)              # reads only
+apply_index(plan, config, complete=ask_model)  # str -> str, one call per folder in plan.summarize
 ```
 
-External dependencies:
+- `plan_index` lists added, changed and removed files, and the folders whose
+  summary is missing or was written for a different set of files. Editing a
+  file does not summarize its folder again.
+- Text files listed in `rag/collect.py` are read, `.tex` and `.bib` included,
+  up to 1 MB each. Hidden and generated directories, links, and empty or
+  non-UTF-8 files are left out. PDF and Word files are not supported.
+- A run that fails or is stopped keeps what it finished; the next one does the
+  rest. Changing the embedding model or the chunk size rebuilds the store.
+- Embeddings come from a local Ollama (`ollama pull bge-m3`). For a folder
+  summary the model receives up to 20 file names and the first line of ten files.
 
-- Ollama for embeddings and semantic search.
-- The default embedding model is `bge-m3`:
+## Reading
 
-```bash
-ollama pull bge-m3
-```
+| Function | Tool | Returns |
+|---|---|---|
+| `search(query, k=5, folder_prefix, category, file_type, date_from, date_to)` | `rag_search` | the closest chunks (`Hit`) |
+| `explore(category)` | `rag_explore` | folders, tags, categories, date range (`Inventory`) |
+| `get_context(pid, chunk_id, window=1)` | `rag_get_context` | a chunk with up to three neighbours on each side; `None` for an unknown file |
 
-- Library reads need no model API key. Repo ingest folder tagging calls `tagger_model`: `gemini:<model>` (the default) needs `GEMINI_API_KEY`; any other id is an OpenRouter model and needs `OPENROUTER_API_KEY`.
+`pid` is the file's path in the project. A folder's category is its first tag.
+Dates (`YYYY-MM-DD`) refer to a `YYYYMMDD` folder in the path; a file outside
+one never matches a date. All functions take `config=`; the dataclasses are in
+`rag/types.py`.
 
-## Minimum Example
-
-Ingest one file:
-
-```bash
-python -m rag.cli.ingest README.md
-```
-
-Search the store and print hit text:
-
-```bash
-python - <<'PY'
-from rag import search
-
-for hit in search("What is this project?", k=3):
-    print(hit.text)
-    print("---")
-PY
-```
-
-For repo ingest instead of a single file:
-
-```bash
-python -m rag.cli.ingest -r /path/to/project
-```
-
-Each canonical repo root gets a deterministic source namespace. Repo-ingest
-PIDs combine that namespace with the root-relative path, while `file_path`
-stays root-relative for display. Sync, prune, and folder metadata are scoped
-to that namespace, so different roots may safely contain the same paths.
-
-## Local Store Lifecycle
-
-The default `app/store/` is generated local state. The `/app/store/` rule in
-the workspace `.gitignore` excludes the whole directory, so a normal fresh
-clone has no Chroma database, `raw.json` or `folder_meta.json`. Conversations
-are not part of this store: they live in each project's `historyDirectory`.
-Projects set up before 2026-12-28 may still point at `app/store/projects/`, so
-check `RESEARCH.md` before deleting or rebuilding the store.
-Branches and commits do not carry different copies of this state. A new user can run
-`/init`, `/ingest`, or the ingest CLI directly; there is no old database to
-migrate or rebuild first.
-
-Compatibility matters only when a machine or working copy has run an older
-version and keeps its gitignored `app/store/` while the code is updated, or
-when `KMS_STORE_DIR` points to a persistent store created earlier. If an
-on-disk schema is incompatible, this local project does not migrate it in
-place: stop the application, back up or move that generated store, then run
-`/init` or `/ingest` again. A full rebuild is a local maintenance/recovery
-operation, not a fresh-install step.
-
-## API Reference
-
-See [docs/API.md](docs/API.md) for the retrieval API contract, dataclass fields, configuration details, error model, and tool-calling interface.
+`TOOL_SCHEMAS` and `dispatch(name, args, config=…)` offer the same three
+functions as framework-neutral tools with JSON results.

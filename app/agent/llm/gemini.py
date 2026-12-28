@@ -12,9 +12,9 @@ import httpx
 from google import genai
 from google.genai import types
 from langchain_google_genai import ChatGoogleGenerativeAI
-from rag import get_gemini_api_key
 
 from agent.config import AgentConfig
+from agent.llm.keys import get_gemini_api_key
 from agent.llm.retry import RetryingAsyncClient, RetryingClient
 
 # The integration names every JSON Schema key that Gemini has no use for, for

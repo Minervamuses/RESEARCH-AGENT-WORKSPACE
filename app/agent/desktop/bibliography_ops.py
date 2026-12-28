@@ -14,7 +14,7 @@ from agent.desktop.project import (
     update_project_metadata,
 )
 from agent.desktop.documents import DocumentError
-from agent.ingest import run_local_work
+from agent.local_work import run_local_work
 from skills.citation.citekeys import format_for_path as citation_format_for_path
 from skills.citation import csl_render
 from skills.citation import library as citation_library

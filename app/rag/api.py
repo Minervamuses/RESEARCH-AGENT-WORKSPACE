@@ -1,43 +1,28 @@
-"""Public Python API for the KMS."""
+"""Read one project's index: search, inventory and context."""
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
-from typing import TYPE_CHECKING
+from langchain_core.documents import Document
 
-from rag.config import RAGConfig, KNOWLEDGE_COLLECTION
-from rag.filters import build_where, date_to_int
-from rag.store.cache import get_chroma_store, get_json_store
+from rag.config import RAGConfig
+from rag.filters import build_where
+from rag.index import folder_date, read_record
+from rag.store import get_store
 from rag.types import ContextChunk, ContextWindow, FolderSummary, Hit, Inventory
-from rag.utils.paths import extract_date
-
-if TYPE_CHECKING:
-    from langchain_core.documents import Document
 
 
-def _doc_to_hit(doc: "Document") -> Hit:
-    """Convert a LangChain document into a framework-neutral Hit."""
-    metadata = dict(doc.metadata or {})
-    raw_tags = metadata.get("tags")
-    tags = []
-    if isinstance(raw_tags, str):
-        try:
-            tags = json.loads(raw_tags)
-        except json.JSONDecodeError:
-            pass
+def _category(summary: dict) -> str:
+    tags = summary.get("tags") or []
+    return tags[0] if tags else "unknown"
 
+
+def _hit(chunk: Document, folders: dict[str, dict]) -> Hit:
+    metadata = dict(chunk.metadata)
+    summary = folders.get(metadata["folder"], {})
     return Hit(
-        pid=str(metadata.get("pid", "")),
-        chunk_id=int(metadata.get("chunk_id", 0) or 0),
-        text=doc.page_content,
-        file_path=str(metadata.get("file_path", "")),
-        category=metadata.get("category"),
-        file_type=metadata.get("file_type"),
-        folder=metadata.get("folder"),
-        date=int(metadata.get("date", 0) or 0),
-        tags=tags,
-        metadata=metadata,
+        pid=metadata["pid"], chunk_id=metadata["chunk_id"], text=chunk.page_content,
+        file_path=metadata["pid"], category=_category(summary), file_type=metadata["file_type"],
+        folder=metadata["folder"], date=metadata["date"], tags=list(summary.get("tags") or []),
     )
 
 
@@ -52,253 +37,75 @@ def search(
     date_to: str | None = None,
     config: RAGConfig | None = None,
 ) -> list[Hit]:
-    """Return the top semantic matches from the knowledge collection.
+    """Return the *k* chunks closest in meaning to *query*.
 
-    `query` is embedded with the configured Ollama embedding model and
-    matched against the Chroma `knowledge` collection. `k` limits the final
-    number of returned hits. `category`, `file_type`, `date_from`, and
-    `date_to` are Chroma metadata filters; dates are `YYYY-MM-DD` strings
-    compared as `YYYYMMDD` integers, and chunks with `date == 0` represent
-    files that did not live under a dated folder on disk. `folder_prefix` is
-    a strict `str.startswith` match on the stored folder path after trailing
-    slashes are stripped; Chroma cannot express that prefix query, so rag
-    fetches extra vector candidates and applies the prefix filter in Python.
-
-    Returns:
-        A list of `rag.types.Hit` objects. Each hit contains the document id,
-        chunk id, chunk text, source metadata, tags, and raw Chroma metadata.
-
-    Example:
-        ```python
-        from rag import search
-
-        hits = search(
-            "How is the embedding model configured?",
-            k=3,
-            folder_prefix="rag/embedder",
-            file_type=".py",
-        )
-        for hit in hits:
-            print(hit.pid, hit.chunk_id, hit.text[:120])
-        ```
+    ``folder_prefix`` matches the start of the folder path and ``category`` a
+    folder's first tag; both are resolved to folders before the search, so they
+    never cost results. Dates are ``YYYY-MM-DD`` and refer to a ``YYYYMMDD``
+    folder in the path; a file outside one never matches a date.
     """
-    cfg = config or RAGConfig()
-    where = build_where(
-        category=category,
-        file_type=file_type,
-        date_from=date_from,
-        date_to=date_to,
-    )
-    retrieval_k = k * 3 if folder_prefix else k
-    chroma_store = get_chroma_store(KNOWLEDGE_COLLECTION, cfg)
-    docs = chroma_store.as_retriever(retrieval_k, where=where).invoke(query)
-    hits = [_doc_to_hit(doc) for doc in docs]
-    if folder_prefix is not None:
-        prefix = folder_prefix.rstrip("/")
-        hits = [h for h in hits if (h.folder or "").startswith(prefix)]
-    return hits[:k]
+    config = config or RAGConfig()
+    record = read_record(config)
+    if not record["files"]:
+        return []
+    folders = record["folders"]
+    chosen = None
+    if folder_prefix is not None or category is not None:
+        prefix = (folder_prefix or "").rstrip("/")
+        chosen = [folder for folder, summary in folders.items()
+                  if folder.startswith(prefix) and category in (None, _category(summary))]
+        if not chosen:
+            return []
+    where = build_where(folders=chosen, file_type=file_type, date_from=date_from, date_to=date_to)
+    return [_hit(chunk, folders) for chunk in get_store(config).search(query, k, where)]
 
 
-def explore(
-    *,
-    category: str | None = None,
-    config: RAGConfig | None = None,
-) -> Inventory:
-    """Return folder-level inventory metadata for the knowledge base.
+def explore(*, category: str | None = None, config: RAGConfig | None = None) -> Inventory:
+    """Return the index's folders with their tags and summaries.
 
-    Inventory is read from `folder_meta.json`, which repo ingest creates next
-    to the raw JSON backup. If `category` is supplied, only matching folder
-    summaries are included in `Inventory.folders`; aggregate `categories`,
-    `tags`, and `date_range` still describe the whole metadata file. Folder
-    dates are extracted from folder paths as `YYYYMMDD` integers; folders
-    without a date do not contribute to `date_range`.
-
-    Returns:
-        A `rag.types.Inventory` containing category counts, all tags, an
-        optional `(min_date, max_date)` tuple, and folder summaries. If no
-        metadata file exists yet, the inventory is empty.
-
-    Example:
-        ```python
-        from rag import explore
-
-        inventory = explore(category="docs")
-        print(inventory.categories)
-        for folder in inventory.folders:
-            print(folder.folder, folder.summary)
-        ```
+    ``category`` narrows only ``folders``; the other fields describe the whole
+    index.
     """
-    cfg = config or RAGConfig()
-    meta_path = Path(cfg.folder_meta_path())
-    if not meta_path.exists():
-        return Inventory(categories={}, tags=[], date_range=None, folders=[])
-
-    with meta_path.open("r", encoding="utf-8") as file_obj:
-        folder_meta: dict[str, dict] = json.load(file_obj)
-
+    folders = read_record(config or RAGConfig())["folders"]
     categories: dict[str, int] = {}
-    all_tags: set[str] = set()
-    dates: list[int] = []
-    folders: list[FolderSummary] = []
-
-    for meta in folder_meta.values():
-        folder_rel = meta["folder"]
-        tags = meta.get("tags", [])
-        summary = meta.get("summary", "")
-        cat = tags[0] if tags else "unknown"
-
-        categories[cat] = categories.get(cat, 0) + 1
-        all_tags.update(tags)
-
-        date = extract_date(folder_rel)
-        if date:
-            dates.append(date)
-
-        if category and cat != category:
-            continue
-
-        folders.append(
-            FolderSummary(
-                folder=folder_rel,
-                category=cat,
-                tags=list(tags),
-                summary=summary,
-            )
-        )
-
-    date_range = (min(dates), max(dates)) if dates else None
+    for summary in folders.values():
+        categories[_category(summary)] = categories.get(_category(summary), 0) + 1
+    dates = [date for date in map(folder_date, folders) if date]
     return Inventory(
         categories=categories,
-        tags=sorted(all_tags),
-        date_range=date_range,
-        folders=folders,
+        tags=sorted({tag for summary in folders.values() for tag in summary["tags"]}),
+        date_range=(min(dates), max(dates)) if dates else None,
+        folders=[
+            FolderSummary(folder=folder, category=_category(summary), tags=list(summary["tags"]),
+                          summary=summary["summary"])
+            for folder, summary in sorted(folders.items()) if category in (None, _category(summary))
+        ],
     )
-
-
-def list_chunks(
-    *,
-    folder_prefix: str | None = None,
-    pid: str | None = None,
-    category: str | None = None,
-    file_type: str | None = None,
-    date_from: str | None = None,
-    date_to: str | None = None,
-    config: RAGConfig | None = None,
-) -> list[Hit]:
-    """Enumerate stored chunks from the raw JSON backup.
-
-    Filters mirror `search` so agents and eval harnesses can move between
-    ranked and unranked retrieval without relearning the surface. `pid`
-    restricts the scan to one document id. `folder_prefix` is a strict
-    `str.startswith` match on the stored folder path after trailing slashes
-    are stripped. `category` and `file_type` are exact metadata matches.
-    `date_from` and `date_to` are `YYYY-MM-DD` strings compared as
-    `YYYYMMDD` integers; any date filter drops chunks with `date == 0`, which
-    means the source file did not live under a dated folder on disk. All
-    filters are applied in Python, with no embedding model or Chroma
-    round-trip.
-
-    Returns:
-        A list of `rag.types.Hit` objects in raw JSON backup order. `score`
-        is currently `None` because this path is unranked.
-
-    Example:
-        ```python
-        from rag import list_chunks
-
-        chunks = list_chunks(
-            folder_prefix="docs",
-            file_type=".md",
-            date_from="2026-01-01",
-        )
-        for chunk in chunks:
-            print(chunk.file_path, chunk.chunk_id)
-        ```
-    """
-    cfg = config or RAGConfig()
-    json_store = get_json_store(cfg)
-    docs = json_store.get(pid=pid)
-    hits = [_doc_to_hit(doc) for doc in docs]
-    if folder_prefix is not None:
-        prefix = folder_prefix.rstrip("/")
-        hits = [h for h in hits if (h.folder or "").startswith(prefix)]
-    if category is not None:
-        hits = [h for h in hits if h.category == category]
-    if file_type is not None:
-        hits = [h for h in hits if h.file_type == file_type]
-    if date_from is not None:
-        lo = date_to_int(date_from)
-        hits = [h for h in hits if h.date and h.date >= lo]
-    if date_to is not None:
-        hi = date_to_int(date_to)
-        hits = [h for h in hits if h.date and h.date <= hi]
-    return hits
 
 
 def get_context(
-    pid: str,
-    chunk_id: int,
-    *,
-    window: int = 1,
-    config: RAGConfig | None = None,
+    pid: str, chunk_id: int, *, window: int = 1, config: RAGConfig | None = None,
 ) -> ContextWindow | None:
-    """Return a target chunk with neighboring chunks from the same document.
+    """Return a chunk with up to 3 neighbours on each side, or ``None`` for an unknown document.
 
-    `pid` selects the document and `chunk_id` selects the target chunk within
-    that document. `window` is clamped to the inclusive range `[0, 3]`; `0`
-    returns only the target chunk, while larger values include that many
-    chunks before and after the target when available. If the document id is
-    absent from the raw JSON backup, `None` is returned. If the document
-    exists but `chunk_id` is not present, `ValueError` lists the available
-    chunk ids.
-
-    Returns:
-        A `rag.types.ContextWindow` containing the target chunk, neighboring
-        `ContextChunk` objects, and the total chunk count for the document, or
-        `None` when `pid` does not exist.
-
-    Example:
-        ```python
-        from rag import get_context
-
-        window = get_context("readme", 2, window=2)
-        if window is not None:
-            for chunk in window.chunks:
-                marker = ">" if chunk.is_target else " "
-                print(marker, chunk.chunk_id, chunk.text[:120])
-        ```
+    Raises ``ValueError`` listing the chunk ids when the document has no such chunk.
     """
-    cfg = config or RAGConfig()
-    json_store = get_json_store(cfg)
-    bounded_window = min(max(window, 0), 3)
-    all_docs = json_store.get(pid=pid)
-    if not all_docs:
+    config = config or RAGConfig()
+    if pid not in read_record(config)["files"]:
         return None
-
-    all_docs.sort(key=lambda doc: doc.metadata.get("chunk_id", 0))
-    target_idx = next(
-        (idx for idx, doc in enumerate(all_docs) if doc.metadata.get("chunk_id") == chunk_id),
-        None,
-    )
-    if target_idx is None:
-        available = [doc.metadata.get("chunk_id") for doc in all_docs]
-        raise ValueError(
-            f"chunk_id={chunk_id} not found in pid={pid!r}. Available: {available}"
-        )
-
-    start = max(0, target_idx - bounded_window)
-    end = min(len(all_docs), target_idx + bounded_window + 1)
-    chunks = [
-        ContextChunk(
-            chunk_id=int(doc.metadata.get("chunk_id", 0) or 0),
-            text=doc.page_content,
-            is_target=(doc.metadata.get("chunk_id") == chunk_id),
-        )
-        for doc in all_docs[start:end]
-    ]
+    chunks = get_store(config).document(pid)
+    ids = [chunk.metadata["chunk_id"] for chunk in chunks]
+    if chunk_id not in ids:
+        raise ValueError(f"chunk_id={chunk_id} not found in pid={pid!r}. Available: {ids}")
+    window = min(max(window, 0), 3)
+    target = ids.index(chunk_id)
     return ContextWindow(
         pid=pid,
         target_chunk_id=chunk_id,
-        chunks=chunks,
-        total_chunks_in_doc=len(all_docs),
+        chunks=[
+            ContextChunk(chunk_id=chunk.metadata["chunk_id"], text=chunk.page_content,
+                         is_target=chunk.metadata["chunk_id"] == chunk_id)
+            for chunk in chunks[max(0, target - window):target + window + 1]
+        ],
+        total_chunks_in_doc=len(chunks),
     )

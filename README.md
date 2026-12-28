@@ -44,7 +44,7 @@ python app/vendor/bime-word/scripts/bime_word.py doctor
 
 更新版本時，把新的 zip 解壓到空目錄並在其中執行 `sha256sum -c manifest.sha256`，通過後整個取代 `app/vendor/bime-word/`，再到該目錄執行一次 `sha256sum -c manifest.sha256`。
 
-主模型與知識庫資料夾標籤預設直接呼叫 Gemini API 的 `gemini-4-neon`，使用啟動 shell 繼承的 `GEMINI_API_KEY`，例如：
+主模型與專案索引的資料夾摘要預設直接呼叫 Gemini API 的 `gemini-4-neon`，使用啟動 shell 繼承的 `GEMINI_API_KEY`，例如：
 
 ```bash
 export GEMINI_API_KEY='你的金鑰'
@@ -53,7 +53,7 @@ python main.py
 
 Neon 沒有免費層，金鑰所屬的 Google 專案必須是付費層。程式只讀 `GEMINI_API_KEY`，不會改用 `GOOGLE_API_KEY`。模型名稱以 `gemini:` 開頭時走 Gemini API，其他名稱（例如 `google/gemini-3.8-flash`）走 OpenRouter，需要 `OPENROUTER_API_KEY`。Extended 思考模式的其他角色仍使用 OpenRouter；預設是 Normal，只有手動切換才會啟用 Extended。
 
-程式不會自動讀取 `.env`。模型設定在 [AgentConfig](app/agent/config.py)。知識庫語義檢索另需可連線的 Ollama 與 `bge-m3` 模型，可用 `ollama pull bge-m3` 準備；其餘 RAG 設定見 [RAG 文件](app/rag/README.md)。
+程式不會自動讀取 `.env`。模型設定在 [AgentConfig](app/agent/config.py)。專案索引另需可連線的 Ollama 與 `bge-m3` 模型，可用 `ollama pull bge-m3` 準備，用法見[專案索引](#專案索引)。
 
 ## 日常啟動
 
@@ -92,6 +92,16 @@ python main.py
 每整理完一批就存檔。按 **Cancel**、切換專案、關閉程式或中途失敗時，已完成的批次會保留，下次從還沒整理的回合繼續；進行中的那一批會作廢，但仍可能計費。單一批次最多等 3 分鐘。模型回傳的事項若引文不在你的訊息裡，只略過那一項，並在面板與更新紀錄註明。失敗但還能重試的回合先略過，重試成功後下次補讀；你自己停止的回合不會再等。
 
 自動更新與 **Refresh** 都會使用設定的主模型。首次整理涵蓋該專案的所有既有對話，後續只處理各對話新完成的回合。長對話會分批送出，每批都可能產生費用。送出的資料包括使用者輸入、助理最終回覆、對話與回合識別資訊、標題、日期和已有的進度事項，以及你引用或留言的段落開頭（每段最多約 300 字）。必要時會回看同一對話的較早回合。工具輸出、中途訊息、摘要和其他專案文件不會另行送出。沒有新回合時不呼叫模型。請保留檔尾的資料區塊，它才是正式紀錄，上方的文字只是呈現。手動改過上方文字時不會自動更新；按 **Refresh** 會先把你改過的檔案備份成 `RESEARCH-STATUS.edited-<時間>.md`，再重新產生。
+
+### 專案索引
+
+輸入 `/index`，讓 agent 能依意思搜尋整個專案資料夾，不必你逐一指出檔名。
+
+- 指令先比對檔案，列出新增、改過和已刪除的檔案，以及需要寫摘要的資料夾，**核准一次後才開始**。沒有變動時會直接說明，不寫入也不收費。
+- 每個需要摘要的資料夾會送一個請求給主模型（**付費**），內容是最多 20 個檔名和其中 10 個檔案的第一行。只改檔案內容、沒有增減檔案時，不會重寫摘要。內文的索引用本機的 Ollama 計算，不外送。
+- 收錄純文字檔，包含 `.md`、`.tex`、`.bib`、`.txt`、`.csv` 和程式碼，單檔上限 1 MB。**不支援 PDF 和 Word**。隱藏資料夾、可能含金鑰的檔案和對話資料夾不會收錄。
+- 索引不會自動更新，檔案改過後再執行一次 `/index`。中途停止或失敗時，已完成的部分會保留，再執行一次就會接著做。
+- 每個專案各有一份，放在 `<historyDirectory>/index`，刪掉後可以重建。沒有索引的專案，agent 不會看到搜尋工具。
 
 ### 側欄、可拖曳欄寬與編輯器輔助
 
@@ -166,7 +176,7 @@ agent 可在同一回合依留言依序修改目前文件的多個段落，後�
 - **Analyze again**：已有使用中的要求時，會把它們當成比對材料，結果分成明確矛盾、值得檢查、看不出來三類，各附受影響的段落。清單可能有遺漏。不會改動你存好的要求或稿件，停用中的要求不參與比對。
 - **分析後又改了內容**：稿件、存好的要求或開啟的文件變了，舊的分析就不能再加入或用於試寫，畫面會說明原因。你寫的文字會保留，重新分析後可以接著用。
 - **採用**：按提案上的 **Add to Writing** 會把文字放進這份文件的草稿，到 **Writing** 按 **Save** 才算存好。提案只在這次開啟 App 期間保留，按 **Discard** 可關掉。
-- **只讀**：這些回合由程式限制，只能讀檔、查知識庫和書目，Ask 與 Bypass 都一樣。不能改文件、跑指令、存書目或呼叫 MCP 工具，所以也不會上網查。固定使用 Normal，也不能和斜線指令合用。
+- **只讀**：這些回合由程式限制，只能讀檔、查專案索引和書目，Ask 與 Bypass 都一樣。不能改文件、跑指令、存書目或呼叫 MCP 工具，所以也不會上網查。固定使用 Normal，也不能和斜線指令合用。
 - **沒有開啟文件時**也能提出規格和試寫，提案留在對話中，不會寫進 `RESEARCH.md`，也不會套到之後開啟的文件。它可以用在新稿。
 
 **Draft new document：從對話建立一份新稿。** 這個按鈕先請 agent 準備正文，還不會建立檔案。回覆下方的 **New document** 卡片列出三項，都可以直接改：要採用的要求、檔名、實際會寫入的正文。
@@ -287,4 +297,4 @@ poetry build
 
 桌面前端檢查位於 `app/desktop/`：`npm test`、`npm run build`；Rust 檢查位於 `app/desktop/src-tauri/`：`cargo test --locked`。
 
-程式結構與開發入口見 [app/README.md](app/README.md)，知識庫 API 見 [RAG API](app/rag/docs/API.md)。本次桌面改版的分段實機驗收、檢查結果與限制記在該計劃的 build log；計劃完成後已從工作樹移除，可用 `git show b4d56f1^:harness/plans/2026-10-18-desktop-interaction/build-log.md` 取回。
+程式結構與開發入口見 [app/README.md](app/README.md)，專案索引的程式見 [rag](app/rag/README.md)。本次桌面改版的分段實機驗收、檢查結果與限制記在該計劃的 build log；計劃完成後已從工作樹移除，可用 `git show b4d56f1^:harness/plans/2026-10-18-desktop-interaction/build-log.md` 取回。

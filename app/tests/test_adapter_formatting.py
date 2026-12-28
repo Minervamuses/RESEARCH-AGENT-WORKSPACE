@@ -5,8 +5,7 @@ import json
 from langchain_core.tools import StructuredTool
 
 
-def test_create_rag_tools_defaults_to_chat_safe_tools(tmp_path):
-    """Chat should not bind rag_list_chunks by default."""
+def test_create_rag_tools_wraps_the_three_retrieval_tools(tmp_path):
     from agent.adapters.langchain.rag_tools import create_rag_tools
     from agent.config import AgentConfig
 

@@ -366,23 +366,3 @@ def test_skill_command_is_consistent_across_help_completion_and_dispatch(
     assert result.followup_input == "improve  this"
     assert "/prompt-helper - Rewrite one prompt." in help_result.message
     assert [completion.text for completion in completions] == ["prompt-helper"]
-
-
-def test_handle_ingest_translates_value_error(monkeypatch, tmp_path):
-    def fail_ingest_single(*args, **kwargs):
-        raise ValueError("refusing to ingest")
-
-    target = tmp_path / "blocked.md"
-    target.write_text("blocked", encoding="utf-8")
-    monkeypatch.setattr("agent.ingest.ingest_single", fail_ingest_single)
-
-    with pytest.raises(SlashCommandError, match="refusing to ingest"):
-        asyncio.run(
-            execute_slash_command(
-                parse_slash_command(f"/ingest {target}"),
-                SlashCommandContext(
-                    session=FakeChatSession(config=object()),
-                    registry=build_default_registry(),
-                ),
-            )
-        )

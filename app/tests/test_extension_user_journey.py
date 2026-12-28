@@ -432,7 +432,7 @@ def test_conversational_zip_acceptance(entry, tmp_path, monkeypatch, capsys):
             inputs = iter([f'請用 skill-installer 安裝 "{archive}" 中的 pdf', "exit"])
             async def reader(_prompt):
                 return next(inputs)
-            await chat._run(argparse.Namespace(max_graph_steps=80, no_mcp=True), read_line=reader)
+            await chat._run(argparse.Namespace(max_graph_steps=80, no_mcp=True, project=None), read_line=reader)
             answers.append(capsys.readouterr().out)
             fresh = await ChatSession.create(config, load_mcp=False)
             assert "pdf" in {skill.name for skill in fresh.loaded_skills}

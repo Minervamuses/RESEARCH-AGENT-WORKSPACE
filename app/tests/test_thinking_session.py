@@ -16,6 +16,8 @@ from agent.session import ChatSession
 
 # --- Fake graph factory + scripted graphs ---------------------------------
 
+pytestmark = pytest.mark.usefixtures("project_has_index")
+
 
 class _QueueGraph:
     def __init__(self, factory, model_id):

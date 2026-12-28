@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 from agent.desktop.documents import utf16_length, utf16_to_index
 from agent.extensions.paths import resolve_extension_paths
-from agent.ingest import current_local_work
+from agent.local_work import current_local_work
 from agent.desktop.errors import DesktopServiceError, EventSink
 from agent.tools.policy_node import ApprovalNotOffered
 

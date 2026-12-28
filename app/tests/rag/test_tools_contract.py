@@ -12,7 +12,6 @@ def test_tool_schemas_have_stable_public_shape():
     assert {tool["name"] for tool in TOOL_SCHEMAS} == {
         "rag_search",
         "rag_explore",
-        "rag_list_chunks",
         "rag_get_context",
     }
 
@@ -36,12 +35,11 @@ def test_dispatch_serializes_inventory_dataclass(tmp_path):
     }
 
 
-def test_dispatch_serializes_empty_chunk_list(tmp_path):
+def test_an_unindexed_project_has_nothing_to_search(tmp_path):
     config = RAGConfig(persist_dir=str(tmp_path))
 
-    result = dispatch("rag_list_chunks", {}, config=config)
-
-    assert result == []
+    assert dispatch("rag_search", {"query": "x"}, config=config) == []
+    assert dispatch("rag_get_context", {"pid": "a.md", "chunk_id": 0}, config=config) is None
 
 
 def test_dispatch_rejects_unknown_tool():
@@ -60,7 +58,7 @@ def test_public_import_defers_vector_backends():
             sys.executable,
             "-c",
             "import sys; "
-            "from rag import ChromaStore, RAGConfig, TOOL_SCHEMAS, dispatch; "
+            "from rag import RAGConfig, TOOL_SCHEMAS, dispatch; "
             "assert not ({\"chromadb\", \"langchain_chroma\", "
             "\"langchain_ollama\", \"numpy\"} & sys.modules.keys())",
         ],

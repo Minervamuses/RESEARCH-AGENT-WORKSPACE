@@ -18,17 +18,17 @@ from agent.conversations import (
 from agent.conversations.models import MAX_TITLE_BYTES
 from agent.cli.slash_commands import SlashCommand, SlashCommandRegistry, build_default_registry
 from agent.desktop.project import project_conversations
-from agent.ingest import await_sync_work
+from agent.local_work import await_sync_work
 from agent.session import ChatSession
 from agent.desktop.errors import DesktopServiceError, EventSink
-from agent.desktop.turn_ops import _DESKTOP_EXTENSION_COMMAND, _DESKTOP_KNOWLEDGE_COMMANDS
+from agent.desktop.turn_ops import _DESKTOP_EXTENSION_COMMAND, _DESKTOP_INDEX_COMMAND
 
 
 _DESKTOP_SLASH_COMMANDS = frozenset({
     "help",
     "status",
     _DESKTOP_EXTENSION_COMMAND,
-    *_DESKTOP_KNOWLEDGE_COMMANDS,
+    _DESKTOP_INDEX_COMMAND,
 })
 
 
@@ -227,7 +227,7 @@ class _ConversationOps:
     ) -> ChatSession:
         # Every factory, production or test, receives the same complete arguments.
         session = await self._session_factory(
-            config,
+            self._project_config(config),
             load_mcp=load_mcp,
             progress_cb=self._on_session_progress,
             bash_approval_handler=self._desktop_bash_approval,

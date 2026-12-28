@@ -647,11 +647,11 @@
         "requestId": "00000000-0000-4000-8000-000000000097",
         "ok": false,
         "error": {
-          "code": "RAG_PARTIAL_WRITE_POSSIBLE",
-          "message": "A partial write may have occurred.",
+          "code": "RAG_WRITE_FAILED",
+          "message": "The index could not be completed.",
           "retryable": false,
           "details": {
-            "partialWritePossible": true
+            "path": "draft.md"
           }
         }
       }

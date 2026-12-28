@@ -80,28 +80,32 @@ def test_render_base_tool_prompt_has_no_import_or_runtime_side_effects(monkeypat
     prompt = tool_inventory.render_base_tool_prompt()
     names = tool_inventory.base_tool_names()
 
-    assert "**rag_explore**" in prompt
+    assert "**read_file**" in prompt
     assert "Tool selection policy:" in prompt
     assert "Workflow:" in prompt
     assert names[0] == "rag_explore"
 
 
-def test_render_base_tool_prompt_covers_every_base_tool():
-    prompt = tool_inventory.render_base_tool_prompt()
+def test_the_two_prompts_cover_every_base_tool_once():
+    base = tool_inventory.render_base_tool_prompt()
+    index = tool_inventory.render_index_tool_prompt()
     for name in tool_inventory.base_tool_names():
-        assert f"**{name}**" in prompt
+        shown, other = (index, base) if name in tool_inventory.INDEX_TOOL_NAMES else (base, index)
+        assert f"**{name}**" in shown and f"**{name}**" not in other
+    # Without an index the model must not hear about searching one.
+    assert "rag_" not in base
 
 
 def test_base_workflow_has_graceful_give_up_rule():
     prompt = tool_inventory.render_base_tool_prompt()
 
-    # The give-up discipline must be evidence-based: no numeric quota, no
-    # rag_get_context on irrelevant results, and an honest not-found answer.
+    # The give-up discipline must be evidence-based: no numeric quota, and an
+    # honest not-found answer.
     assert "After at most 1-3" not in prompt
     assert "available results provide enough relevant evidence" in prompt
     assert "Give up gracefully" in prompt
-    assert "indexed knowledge base does not contain enough evidence" in prompt
-    assert "do NOT call rag_get_context on irrelevant results" in prompt
+    assert "state plainly that the evidence is not enough" in prompt
+    assert "only when a result is clearly relevant" in tool_inventory.render_index_tool_prompt()
 
 
 def test_system_prompt_embeds_rendered_base_tool_prompt():

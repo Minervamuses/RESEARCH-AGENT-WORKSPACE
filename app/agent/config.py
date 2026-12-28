@@ -31,6 +31,9 @@ class AgentConfig(RAGConfig):
     # Conversations and other user records. Unlike ``persist_dir``, this cannot be rebuilt.
     state_dir: str = field(default_factory=_default_state_dir)
 
+    # The folder the chat CLI was started for; the desktop app uses the opened project.
+    project_dir: str | None = None
+
     # Core runtime
     # Main chat model. "gemini:<model>" calls the Gemini API; any other id is an OpenRouter model.
     llm_model: str = "gemini:gemini-4-neon"

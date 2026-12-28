@@ -191,9 +191,12 @@ class FusionOrchestrator:
         return render_tool_availability_block(
             resolution=self._proposer_resolution(),
             active_skill=getattr(runtime, "name", None) if runtime else None,
-            all_tool_names=tool_inventory.base_tool_names(
-                extra_tools=self._session.offered_extra_tools()
-            ),
+            all_tool_names=[
+                name for name in tool_inventory.base_tool_names(
+                    extra_tools=self._session.offered_extra_tools()
+                )
+                if self._session.index_ready or name not in tool_inventory.INDEX_TOOL_NAMES
+            ],
             mcp_families=None,
         )
 

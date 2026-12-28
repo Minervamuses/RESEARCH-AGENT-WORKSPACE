@@ -8,8 +8,6 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-KNOWLEDGE_COLLECTION = "knowledge"
-
 
 def validate_chunking(chunk_size: object, chunk_overlap: object) -> None:
     """Reject chunk windows that cannot advance safely."""
@@ -27,14 +25,9 @@ def validate_chunking(chunk_size: object, chunk_overlap: object) -> None:
 
 
 def _default_persist_dir() -> str:
-    """Resolve the store directory.
+    """Where a library caller's index goes: ``KMS_STORE_DIR``, or ``store/`` in the app folder.
 
-    The store is application-owned local state (Chroma + JSON). Default to
-    ``store/`` at the app project root, which remains excluded from workspace
-    ingest. Order:
-      1. ``KMS_STORE_DIR`` env var (explicit override, host may still pin
-         it wherever it wants).
-      2. ``<app project root>/store/``.
+    The app itself always names a directory: one index per project.
     """
     env = os.environ.get("KMS_STORE_DIR")
     if env:
@@ -45,7 +38,7 @@ def _default_persist_dir() -> str:
 
 @dataclass
 class RAGConfig:
-    """Configuration for rag storage, chunking, embedding, retrieval, and tagging.
+    """Configuration for rag storage, chunking, embedding, and retrieval.
 
     Subclassing is the supported extension pattern for host-specific settings;
     keep fields in this base class limited to values rag itself consumes.
@@ -53,7 +46,7 @@ class RAGConfig:
 
     # Storage
     persist_dir: str = field(default_factory=_default_persist_dir)
-    """Directory containing Chroma state, `raw.json`, and `folder_meta.json`."""
+    """Directory of one index: Chroma's files and `index.json`. It can be rebuilt."""
 
     # Chunking
     chunk_size: int = 1200
@@ -67,18 +60,9 @@ class RAGConfig:
     embed_model: str = "bge-m3"
     """Ollama embedding model name used for ingest and semantic search."""
 
-    # LLM used by rag's own tagger
-    tagger_model: str = "gemini:gemini-4-neon"
-    """Model used by repo ingest folder tagging: ``gemini:<model>`` calls the
-    Gemini API; any other id is an OpenRouter model."""
-
     def __post_init__(self) -> None:
         validate_chunking(self.chunk_size, self.chunk_overlap)
 
-    def raw_json_path(self) -> str:
-        """Path to the raw chunks JSON file."""
-        return f"{self.persist_dir}/raw.json"
-
-    def folder_meta_path(self) -> str:
-        """Path to the folder metadata JSON file."""
-        return f"{self.persist_dir}/folder_meta.json"
+    def record_path(self) -> Path:
+        """What the index holds: file versions and folder summaries."""
+        return Path(self.persist_dir) / "index.json"

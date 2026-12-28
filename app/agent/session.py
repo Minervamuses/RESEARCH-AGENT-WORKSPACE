@@ -22,8 +22,9 @@ from agent.turns.safety import (
     has_tool_results,
 )
 
+from rag import has_index
 from agent.config import AgentConfig
-from agent.ingest import current_local_work
+from agent.local_work import current_local_work
 from agent.diagnostics import attach_incident, incident_reference
 from agent.document_context import has_current_snapshot, replay_history_inputs
 from agent.extensions.manager import ExtensionManager, SkillInstaller
@@ -85,7 +86,7 @@ SYSTEM_PROMPT = f"""You are a research assistant with access to several tool fam
 Web Search MCP tools (global once loaded):
 - When the Web Search MCP server is configured AND loaded successfully, its tools are available in normal mode and under every skill.
 - Being configured does not guarantee availability: trust only the tools actually bound for this session and the [Tool availability] block. If no web tools are bound, treat Web Search as unavailable and fall back to what you have.
-- Use for current external information, general web discovery, or topics unlikely to exist in the local KB.
+- Use for current external information, general web discovery, or topics the project's own files cannot answer.
 
 Local skills (user-selected, one turn at a time):
 - Skill bundles live under `skills/<name>/`. The user selects one with `/<skill-name> <prompt>`; the slash wrapper is removed before the prompt reaches you, and you cannot self-select a skill.
@@ -637,6 +638,8 @@ class ChatSession:
             self.system_prompt_message,
             self._build_conversation_archive_hint(),
         ]
+        if self.index_ready:
+            messages.append(SystemMessage(content=tool_inventory.render_index_tool_prompt()))
         skills = self._build_skills_hint()
         if skills is not None:
             messages.append(skills)
@@ -679,7 +682,7 @@ class ChatSession:
             "with read_file (for a large file start at offset_bytes=0 and follow next_offset); if "
             "there is a 21st, ask for a more specific phrase instead. The current request is already "
             "saved as a pending turn, so accept only an earlier completed turn. If nothing is found, "
-            "say so; rag_search does not search conversations."
+            "say so; the project's search index does not hold conversations."
         ))
 
     def _build_skills_hint(self) -> SystemMessage | None:
@@ -1157,11 +1160,19 @@ class ChatSession:
         (e.g. ``citation_workflow``) that only an active skill manifest can
         surface.
         """
-        return [
+        names = [
             *tool_inventory.base_tool_names(extra_tools=self.offered_extra_tools()),
             self.citation_workflow_tool.name,
             self.skill_install_tool.name,
         ]
+        if self.index_ready:
+            return names
+        return [name for name in names if name not in tool_inventory.INDEX_TOOL_NAMES]
+
+    @property
+    def index_ready(self) -> bool:
+        """Whether the search tools have anything to search; /index changes it during a session."""
+        return has_index(self.config)
 
     def offered_extra_tools(self) -> list:
         """The extra tools without host tools that only some turns offer."""
@@ -1229,7 +1240,7 @@ class ChatSession:
     ) -> GraphTurnResult:
         """Run the session graph once with session policy (no candidate scope)."""
         skill_state = skill_runtime_to_agent_state(self.active_skill_runtime)
-        if self._turn_changes_tools:
+        if self._turn_changes_tools or not self.index_ready:
             skill_state["effective_tools"] = list(self.tool_access_resolution().effective_tools)
         return await self.execute_graph(
             graph=self.graph,

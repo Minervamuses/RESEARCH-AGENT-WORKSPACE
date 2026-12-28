@@ -26,7 +26,8 @@
 | `session.py` | Stateful public facade、turn lock 與跨子系統呼叫順序 |
 | `startup.py` | 整合 built-in skills、verified extensions 與 MCP 的 session bootstrap |
 | `paths.py` | 跨 extensions、tools、skills 的路徑解析 |
-| `ingest.py` | App 對 RAG ingest/sync 的 application entrypoint；也提供每回合的本地工作範圍 `LocalWorkScope`，Stop 靠它收束並取消可控制的本地工作 |
+| `local_work.py` | 每回合的本地工作範圍 `LocalWorkScope`，Stop 靠它收束並取消可控制的本地工作 |
+| `project_index.py` | `/index`：開啟中專案的索引放在哪裡、不讀哪些資料夾、核准時顯示什麼，以及寫資料夾摘要的模型 |
 | `mcp.py` | MCP specs、logging 與 async tool loading facade |
 | `observability.py` | 跨 turn/workflow 的 redaction-safe telemetry |
 
@@ -79,4 +80,4 @@ ChatSession.turn_outcome()  [session-wide async lock]
 - [Extended thinking](thinking/README.md)
 - [Tool policy](tools/README.md)
 - [Citation subsystem](../skills/citation/README.md)
-- [RAG API](../rag/docs/API.md)
+- [專案索引（rag）](../rag/README.md)

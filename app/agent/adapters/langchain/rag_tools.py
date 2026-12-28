@@ -9,7 +9,7 @@ from langchain_core.tools import StructuredTool
 from rag import TOOL_SCHEMAS, dispatch
 
 from agent.config import AgentConfig
-from agent.ingest import run_local_work
+from agent.local_work import run_local_work
 
 DEFAULT_RAG_TOOL_NAMES = ("rag_explore", "rag_search", "rag_get_context")
 

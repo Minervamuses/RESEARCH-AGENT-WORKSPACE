@@ -497,7 +497,7 @@ def test_latest_ten_pairs_and_current_prompt_appear_exactly_once(
 def test_cancelled_pending_save_retains_input_and_finishes_interrupted(
     monkeypatch, tmp_path, display_only,
 ):
-    from agent.ingest import LocalWorkScope
+    from agent.local_work import LocalWorkScope
 
     repository = ConversationRepository(tmp_path)
     graph = make_astream_graph(answer="next answer")

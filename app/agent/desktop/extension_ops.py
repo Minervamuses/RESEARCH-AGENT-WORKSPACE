@@ -12,7 +12,7 @@ from typing import Any
 from agent.cli.slash_commands import ParsedSlashCommand, SlashCommandResult
 from agent.conversations import truncate_utf8
 from agent.extensions.manager import ApplyReport, ExtensionPreview, ExtensionStatus
-from agent.ingest import run_local_work
+from agent.local_work import run_local_work
 from agent.session import ONE_SHOT_DISPLAY_INPUT_PREFIX
 from agent.desktop.errors import DesktopServiceError, EventSink
 from agent.desktop.approvals import _CREDENTIAL_URL, _SECRET_APPROVAL_CONTEXT, _SECRET_FLAG_VALUE

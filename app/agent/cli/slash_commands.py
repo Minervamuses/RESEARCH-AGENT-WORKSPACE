@@ -6,16 +6,17 @@ from dataclasses import dataclass
 from pathlib import Path
 import re
 import shlex
+import sys
 from typing import Awaitable, Callable, Sequence
 
-from agent.ingest import (
-    diff_folder,
-    ingest_file,
-    ingest_folder,
-    init_workspace,
-    prune_folder,
-)
 from agent.llm.thinking import ExtendedModeNotConfigured, require_thinking_models
+from agent.project_index import (
+    apply_project_index,
+    plan_project_index,
+    render_plan,
+    render_result,
+    up_to_date,
+)
 from agent.skills import SkillMetadata
 
 
@@ -171,24 +172,9 @@ def build_default_registry(session: object | None = None) -> SlashCommandRegistr
                 handler=handle_extension_management,
             ),
             SlashCommand(
-                name="init",
-                description="Ingest the host project workspace, excluding top-level app.",
-                handler=_handle_init,
-            ),
-            SlashCommand(
-                name="ingest",
-                description="Upsert a file or folder into the rag store.",
-                handler=_handle_ingest,
-            ),
-            SlashCommand(
-                name="sync",
-                description="Show files on disk vs in the rag store (dry run).",
-                handler=_handle_sync,
-            ),
-            SlashCommand(
-                name="prune",
-                description="Remove store entries whose source file is gone (add --yes to apply).",
-                handler=_handle_prune,
+                name="index",
+                description="Bring this project's search index up to date with its files.",
+                handler=_handle_index,
             ),
             SlashCommand(
                 name="citation",
@@ -500,132 +486,20 @@ async def _handle_quit(
     return SlashCommandResult(should_exit=True)
 
 
-def _resolve_target(arg: str | None) -> Path:
-    """Expand `~` and resolve the target path argument."""
-    raw = arg if arg else "."
-    return Path(raw).expanduser().resolve()
-
-
-async def _handle_init(
+async def _handle_index(
     context: SlashCommandContext,
     parsed: ParsedSlashCommand,
 ) -> SlashCommandResult:
+    """The terminal form; the desktop app runs its own with an approval dialog."""
     if parsed.args:
-        raise SlashCommandError("/init takes no arguments")
-
-    files, chunks, host_root, skip = await init_workspace(context.session.config)
-    return SlashCommandResult(
-        message=(
-            f"initialized: {files} files, {chunks} chunks "
-            f"(root={host_root}, excluded {', '.join(sorted(skip))})"
-        )
-    )
-
-
-async def _handle_ingest(
-    context: SlashCommandContext,
-    parsed: ParsedSlashCommand,
-) -> SlashCommandResult:
-    if not parsed.args:
-        return SlashCommandResult(message="usage: /ingest <file-or-folder>")
-    if len(parsed.args) > 1:
-        raise SlashCommandError("/ingest takes exactly one path argument")
-
-    target = _resolve_target(parsed.args[0])
-    if not target.exists():
-        raise SlashCommandError(f"path does not exist: {target}")
-
+        raise SlashCommandError("/index takes no arguments; start the chat with --project to choose a folder")
     config = context.session.config
-
-    try:
-        if target.is_file():
-            pid, count = await ingest_file(target, config)
-            return SlashCommandResult(
-                message=f"ingested {pid} ({count} chunks)"
-            )
-
-        if target.is_dir():
-            files, chunks = await ingest_folder(target, config)
-            return SlashCommandResult(
-                message=f"ingested {files} files ({chunks} chunks) under {target}"
-            )
-    except ValueError as exc:
-        raise SlashCommandError(str(exc)) from exc
-
-    raise SlashCommandError(f"unsupported path type: {target}")
-
-
-async def _handle_sync(
-    context: SlashCommandContext,
-    parsed: ParsedSlashCommand,
-) -> SlashCommandResult:
-    if len(parsed.args) > 1:
-        raise SlashCommandError("/sync takes at most one path argument")
-
-    target = _resolve_target(parsed.args[0] if parsed.args else None)
-    if not target.is_dir():
-        raise SlashCommandError(f"not a directory: {target}")
-
-    try:
-        diff = await diff_folder(target, context.session.config)
-    except ValueError as exc:
-        raise SlashCommandError(str(exc)) from exc
-
-    lines = [f"Diff against {target}:"]
-    missing_store = diff["missing_from_store"]
-    missing_disk = diff["missing_from_disk"]
-
-    lines.append(f"  on disk, not in store ({len(missing_store)}):")
-    if missing_store:
-        lines.extend(f"    + {path}" for path in missing_store)
-    else:
-        lines.append("    (none)")
-
-    lines.append(f"  in store, not on disk ({len(missing_disk)}):")
-    if missing_disk:
-        lines.extend(f"    - {path}" for path in missing_disk)
-    else:
-        lines.append("    (none)")
-
-    return SlashCommandResult(message="\n".join(lines))
-
-
-async def _handle_prune(
-    context: SlashCommandContext,
-    parsed: ParsedSlashCommand,
-) -> SlashCommandResult:
-    args = list(parsed.args)
-    apply = False
-    if "--yes" in args:
-        apply = True
-        args = [a for a in args if a != "--yes"]
-    if len(args) > 1:
-        raise SlashCommandError("/prune takes at most one path argument")
-
-    target = _resolve_target(args[0] if args else None)
-    if not target.is_dir():
-        raise SlashCommandError(f"not a directory: {target}")
-
-    config = context.session.config
-
-    if not apply:
-        try:
-            diff = await diff_folder(target, config)
-        except ValueError as exc:
-            raise SlashCommandError(str(exc)) from exc
-        orphans = diff["missing_from_disk"]
-        lines = [f"Would prune {len(orphans)} orphaned pid(s) under {target}:"]
-        if orphans:
-            lines.extend(f"  - {path}" for path in orphans)
-            lines.append("Re-run with --yes to apply.")
-        else:
-            lines.append("  (none)")
-        return SlashCommandResult(message="\n".join(lines))
-
-    try:
-        removed = await prune_folder(target, config)
-    except ValueError as exc:
-        raise SlashCommandError(str(exc)) from exc
-    return SlashCommandResult(
-        message=f"pruned {len(removed)} orphaned pid(s) under {target}"
-    )
+    plan = await plan_project_index(Path(config.project_dir or "."), config, private=(config.state_dir,))
+    if plan.empty:
+        return SlashCommandResult(message=up_to_date(plan))
+    if not sys.stdin.isatty():
+        raise SlashCommandError("/index needs a terminal to confirm the changes")
+    print(render_plan(plan, config))
+    if (await asyncio.to_thread(input, "Apply? [y/N] ")).strip().lower() not in {"y", "yes"}:
+        return SlashCommandResult(message="Nothing was indexed.")
+    return SlashCommandResult(message=render_result(plan, await apply_project_index(plan, config)))

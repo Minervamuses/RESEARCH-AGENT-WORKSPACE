@@ -547,7 +547,8 @@ def test_startup_keeps_local_and_healthy_tools_and_diagnostics(monkeypatch, tmp_
     expected = ["healthy_fetch", "extension_fetch"] if with_extension else ["healthy_fetch"]
     assert [item.name for item in session.extra_tools] == expected
     effective = session.tool_access_resolution().effective_tools
-    assert {"read_file", "bash", "rag_search", "healthy_fetch"}.issubset(effective)
+    assert {"read_file", "bash", "healthy_fetch"}.issubset(effective)
+    assert "rag_search" not in effective  # nothing has been indexed
     assert any("web_search: resolve: RuntimeError: resolver failed" in item
                for item in session.extension_startup_diagnostics)
 

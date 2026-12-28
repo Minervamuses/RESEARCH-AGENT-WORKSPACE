@@ -15,11 +15,6 @@ from types import SimpleNamespace
 import pytest
 from langchain_core.messages import AIMessage, ToolMessage
 
-import rag.cli.ingest as rag_ingest_module
-import rag.store.cache as rag_cache_module
-import rag.store.chroma_store as rag_chroma_store_module
-from rag.config import RAGConfig
-from rag.tagger.llm_tagger import FolderMeta
 
 
 @pytest.fixture(autouse=True)
@@ -177,48 +172,18 @@ class _DeterministicEmbeddings:
         return self._embed(text)
 
 
-class _DeterministicFolderTagger:
-    """Replace only the external LLM call while preserving tagging flow."""
-
-    def __init__(self, _config: RAGConfig):
-        pass
-
-    def tag(
-        self,
-        folder_path: str,
-        file_names: list[str],
-        _file_previews: dict[str, str],
-    ) -> FolderMeta:
-        return FolderMeta(
-            tags=["documentation", "offline-fixture"],
-            summary=f"{folder_path}: {', '.join(sorted(file_names))}",
-        )
+@pytest.fixture
+def project_has_index(monkeypatch):
+    """The session's project has an index, so the search tools are offered."""
+    monkeypatch.setattr("agent.session.has_index", lambda _config: True)
 
 
 @pytest.fixture
-def offline_rag_config(monkeypatch):
-    """Patch external model boundaries and return temp-store configs."""
-    rag_cache_module._store_cache.clear()
-    rag_cache_module._json_store_cache.clear()
+def offline_embeddings(monkeypatch):
+    """Index and search for real, with embeddings that need no Ollama."""
     monkeypatch.setenv("ANONYMIZED_TELEMETRY", "FALSE")
-    monkeypatch.setattr(
-        rag_chroma_store_module,
-        "OllamaEmbedder",
-        lambda _config: _DeterministicEmbeddings(),
-    )
-    monkeypatch.setattr(
-        rag_ingest_module,
-        "LLMTagger",
-        _DeterministicFolderTagger,
-    )
-
-    def make_config(persist_dir, **overrides) -> RAGConfig:
-        return RAGConfig(persist_dir=str(persist_dir), **overrides)
-
-    yield make_config
-
-    rag_cache_module._store_cache.clear()
-    rag_cache_module._json_store_cache.clear()
+    monkeypatch.setattr("rag.store._stores", {})
+    monkeypatch.setattr("rag.store.OllamaEmbedder", lambda _config: _DeterministicEmbeddings())
 
 
 @pytest.fixture(autouse=True)

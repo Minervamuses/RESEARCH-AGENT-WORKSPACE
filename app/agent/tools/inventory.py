@@ -41,17 +41,17 @@ BASE_TOOL_DOCS: tuple[BaseToolDoc, ...] = (
     BaseToolDoc(
         name="rag_explore",
         family="rag",
-        section="Local knowledge base tools (always available):",
+        section="Tools for this project's search index:",
         description=(
-            "Discover what's in the indexed knowledge base: categories, tags, "
-            "date ranges, folder summaries.\n"
-            "   Use this first when you're unsure what the knowledge base contains."
+            "List what the index holds: folders with summaries, categories, tags, "
+            "date range.\n"
+            "   Use this first when you're unsure what the project contains."
         ),
     ),
     BaseToolDoc(
         name="rag_search",
         family="rag",
-        section="Local knowledge base tools (always available):",
+        section="Tools for this project's search index:",
         description=(
             "Semantic search with optional filters (folder_prefix, category, "
             "file_type, date range).\n"
@@ -62,7 +62,7 @@ BASE_TOOL_DOCS: tuple[BaseToolDoc, ...] = (
     BaseToolDoc(
         name="rag_get_context",
         family="rag",
-        section="Local knowledge base tools (always available):",
+        section="Tools for this project's search index:",
         description=(
             "Expand a search result by retrieving surrounding chunks from the "
             "same file.\n"
@@ -91,9 +91,8 @@ BASE_TOOL_DOCS: tuple[BaseToolDoc, ...] = (
             "finding files when the\n"
             "   path is unknown (`ls`, `find`), quick disk inspection (`wc`, "
             "`du`, `head`), or one-off\n"
-            "   pipelines the user explicitly asked for. Prefer `read_file` / "
-            "`rag_search` when they\n"
-            "   apply. Always include a one-sentence `description` explaining "
+            "   pipelines the user explicitly asked for. Prefer `read_file` when it\n"
+            "   applies. Always include a one-sentence `description` explaining "
             "your intent — vague\n"
             "   descriptions will be rejected by the user. If a call returns "
             "`approved: false`, do\n"
@@ -106,20 +105,22 @@ BASE_TOOL_DOCS: tuple[BaseToolDoc, ...] = (
 _BASE_TOOL_NAMES: tuple[str, ...] = tuple(doc.name for doc in BASE_TOOL_DOCS)
 
 _TOOL_SELECTION_POLICY = """Tool selection policy:
-- Questions about the indexed project or research notes → prefer `rag_explore` / `rag_search` / `rag_get_context`.
 - Questions about local files → prefer `read_file`.
 - Filesystem enumeration or shell ops the user explicitly asked for → use `bash` (always with a clear description).
 - Questions needing live external information → prefer Web Search MCP.
 - If a tool family is not listed in the bound tools for this session, treat it as unavailable and fall back to what you have."""
 
 _BASE_WORKFLOW = """Workflow:
-- If the question is vague or you don't know the structure of the knowledge base, start with rag_explore.
-- Use rag_search with appropriate filters based on what you learned from rag_explore.
-- Use rag_get_context only when a result is clearly relevant but you need more of its surrounding text.
 - Use read_file when the answer depends on a local file.
 - Stop searching and synthesize as soon as the available results provide enough relevant evidence. Don't keep searching for perfection.
-- Give up gracefully: if the search results are empty, repetitive, or unrelated to the question, do NOT keep re-searching and do NOT call rag_get_context on irrelevant results. Instead, stop and state plainly that the indexed knowledge base does not contain enough evidence to answer.
+- Give up gracefully: if results are empty, repetitive, or unrelated to the question, stop and state plainly that the evidence is not enough to answer.
 - Do NOT make up information. Only answer based on tool results or your conversation with the user."""
+
+_INDEX_WORKFLOW = """- For questions about the project's documents or notes, prefer these tools. When the question is vague, start with rag_explore, then use rag_search with filters based on what it lists.
+- Use rag_get_context only when a result is clearly relevant but you need more of its surrounding text.
+- The index holds the files as they were when the user last ran /index. Read a file with read_file when its current wording matters."""
+
+INDEX_TOOL_NAMES: tuple[str, ...] = tuple(doc.name for doc in BASE_TOOL_DOCS if doc.family == "rag")
 
 
 def tool_name(tool: Any) -> str:
@@ -175,18 +176,27 @@ def build_base_tools(
     return tools
 
 
-def render_base_tool_prompt() -> str:
-    """Render the base tool descriptions, selection policy, and workflow.
-
-    Reads only the static :data:`BASE_TOOL_DOCS` metadata and the policy/
-    workflow text. It does not call :func:`build_base_tools` or read any store.
-    """
+def _render_docs(docs: Iterable[BaseToolDoc]) -> str:
     blocks: list[str] = []
     last_section: str | None = None
-    for index, doc in enumerate(BASE_TOOL_DOCS, start=1):
+    for index, doc in enumerate(docs, start=1):
         if doc.section != last_section:
             blocks.append(doc.section)
             last_section = doc.section
         blocks.append(f"{index}. **{doc.name}** — {doc.description}")
-    body = "\n\n".join(blocks)
-    return "\n\n".join([body, _TOOL_SELECTION_POLICY, _BASE_WORKFLOW])
+    return "\n\n".join(blocks)
+
+
+def render_base_tool_prompt() -> str:
+    """Render the tools every session has, their selection policy, and the workflow.
+
+    Reads only static text. It does not call :func:`build_base_tools` or read any store.
+    """
+    docs = (doc for doc in BASE_TOOL_DOCS if doc.name not in INDEX_TOOL_NAMES)
+    return "\n\n".join([_render_docs(docs), _TOOL_SELECTION_POLICY, _BASE_WORKFLOW])
+
+
+def render_index_tool_prompt() -> str:
+    """Render the search tools, for a session whose project has an index."""
+    docs = (doc for doc in BASE_TOOL_DOCS if doc.name in INDEX_TOOL_NAMES)
+    return "\n\n".join(["[Project index]", _render_docs(docs), _INDEX_WORKFLOW])

@@ -27,13 +27,14 @@ class TokenChunker:
 
         Args:
             text: The full document text to chunk.
-            pid: Paper/document identifier for metadata.
+            pid: Document identifier for metadata.
 
         Returns:
             List of Documents with page_content and metadata.
         """
         check_cancelled()
-        tokens = self._enc.encode(text)
+        # A document may quote a model's control tokens; here they are plain text.
+        tokens = self._enc.encode(text, disallowed_special=())
         if not tokens:
             return []
 
@@ -44,14 +45,14 @@ class TokenChunker:
         while start < len(tokens):
             check_cancelled()
             end = min(start + self.chunk_size, len(tokens))
-            chunk_text = self._enc.decode(tokens[start:end])
+            # A window can cut a character in half; the overlap keeps it whole in the next one.
+            chunk_text = self._enc.decode(tokens[start:end]).strip("\ufffd")
 
             documents.append(Document(
                 page_content=chunk_text,
                 metadata={
                     "pid": pid,
                     "chunk_id": chunk_id,
-                    "mode": "raw",
                     "token_count": end - start,
                 },
             ))

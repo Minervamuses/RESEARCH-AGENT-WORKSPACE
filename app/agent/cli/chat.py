@@ -5,6 +5,7 @@ import asyncio
 import logging
 import unicodedata
 import uuid
+from pathlib import Path
 
 from langgraph.errors import GraphRecursionError
 
@@ -26,6 +27,7 @@ from agent.diagnostics import (
     incident_reference,
     install_diagnostic_log,
 )
+from agent.project_index import cli_index_directory
 from agent.session import ChatSession
 from agent.turns.safety import build_recovery_message
 
@@ -143,7 +145,9 @@ async def _run(
         graph_recursion_limit=args.max_graph_steps
         if args.max_graph_steps is not None
         else AgentConfig.graph_recursion_limit,
+        project_dir=args.project,
     )
+    config.persist_dir = cli_index_directory(config.state_dir, Path(args.project or "."))
     session = await ChatSession.create(
         config,
         load_mcp=not args.no_mcp,
@@ -268,8 +272,7 @@ async def _run(
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Conversational agent interface over the RAG core. "
-        "Uses LangGraph with tool-calling to let the LLM search the knowledge base."
+        description="Chat with the research agent in the terminal."
     )
     parser.add_argument(
         "--max-graph-steps", type=_parse_graph_steps, default=None,
@@ -277,6 +280,10 @@ def main():
             "Max LangGraph supersteps per graph invocation "
             f"(default: {AgentConfig.graph_recursion_limit})"
         ),
+    )
+    parser.add_argument(
+        "--project", default=None,
+        help="Folder that /index makes searchable (default: the current directory)",
     )
     parser.add_argument(
         "--no-mcp", action="store_true",

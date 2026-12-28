@@ -8,7 +8,7 @@ from langchain_core.messages import SystemMessage
 from agent.conversations import ConversationTurn
 from agent.conversations.models import validate_submitted_context
 from agent.document_context import SNAPSHOT_HEADER
-from agent.ingest import run_local_work
+from agent.local_work import run_local_work
 from agent.session import ChatSession
 from agent.desktop.errors import DesktopServiceError
 from agent.desktop.writing_spec import WritingSpecStore

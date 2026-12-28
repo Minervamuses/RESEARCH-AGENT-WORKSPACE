@@ -13,7 +13,7 @@ from langchain_core.tools import InjectedToolCallId
 from agent.desktop.project import ProjectError, project_citation_settings
 from agent.desktop.documents import DocumentError, EditRefused
 from agent.desktop.writing_spec import WritingSpecStore, checked_spec_text
-from agent.ingest import await_sync_work, current_local_work, run_local_work
+from agent.local_work import await_sync_work, current_local_work, run_local_work
 from skills.citation.citekeys import format_for_path as citation_format_for_path
 from skills.citation.citekeys import keys_in as citation_keys_in
 from skills.citation.library import LibraryError

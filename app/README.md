@@ -31,7 +31,7 @@ Built-in skill 的 domain code 與 agent runtime 是不同邊界。例如 `skill
 - `agent.ChatSession`：stateful chat facade。
 - `agent.build_graph`：單回合 LangGraph workflow builder。
 - `python -m agent.cli.chat --no-mcp`：不啟動 MCP 的本機 CLI。
-- `python -m rag.cli.ingest -r /path/to/project`：直接管理知識庫。
+- `python -m agent.cli.chat --project /path/to/project`：終端對話；其中的 `/index` 建立或更新該資料夾的索引。
 
 安裝、環境變數、slash commands 與使用者操作以 [workspace README](../README.md) 為準。
 
@@ -43,6 +43,6 @@ Built-in skill 的 domain code 與 agent runtime 是不同邊界。例如 `skill
 - [Tool definitions and enforcement](agent/tools/README.md)
 - [Citation subsystem](skills/citation/README.md)
 - [@grill 使用與評估](skills/grill/README.md)
-- [RAG package](rag/README.md) 與 [RAG API](rag/docs/API.md)
+- [專案索引（rag）](rag/README.md)
 
 舊的 Skills 指南與 extension README 已在 2026-10-15 的整理中移除，內容可能已過時；需要時可用 `git show d497bd9^:app/SKILLS_GUIDE.md`、`git show be9c46e^:app/agent/extensions/README.md` 取回。

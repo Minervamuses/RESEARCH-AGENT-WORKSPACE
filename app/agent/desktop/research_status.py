@@ -22,7 +22,7 @@ from agent.desktop.errors import DesktopServiceError, EventSink
 from agent.desktop.project import ProjectConflictError, ProjectError, project_conversations
 from agent.desktop.protocol import ProtocolError, encode_success_result
 from agent.desktop.writing_actions import find_passage
-from agent.ingest import await_sync_work
+from agent.local_work import await_sync_work
 from agent.llm import get_chat_model
 
 logger = logging.getLogger(__name__)

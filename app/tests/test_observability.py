@@ -18,6 +18,8 @@ from agent.observability import (
     summarize_model_response,
 )
 
+pytestmark = pytest.mark.usefixtures("project_has_index")
+
 
 def _summary(message: AIMessage, **overrides) -> dict:
     kwargs = {

@@ -23,7 +23,6 @@ from agent.desktop.research_status import read_status, update_status
 from agent.desktop.protocol import DURABLE_TURN_METHODS, PROTOCOL_VERSION
 from agent.desktop.documents import DocumentError, DocumentWorkspace
 from agent.extensions.manager import ExtensionManager, ExtensionPreview
-from agent.ingest import diff_folder, ingest_file, ingest_folder, init_workspace, prune_folder
 from agent.llm import model_key_name
 from agent.paths import find_app_root
 from agent.session import ChatSession
@@ -36,9 +35,8 @@ from agent.desktop.approvals import _PendingApproval
 from agent.desktop.document_ops import _DocumentOps
 from agent.desktop.extension_ops import _ExtensionOps
 from agent.desktop.document_ops import _DocumentCandidate, _DocumentCreation
-from agent.desktop.command_ops import _KnowledgeCommandOps
+from agent.desktop.command_ops import _IndexCommandOps
 from agent.desktop.transcript import _TranscriptOps
-from agent.desktop.command_ops import DesktopKnowledgeOperations, _PrunePreview
 from agent.desktop.turn_context import _TurnContextOps
 from agent.desktop.turn_ops import _TurnOps
 from agent.desktop.turn_ops import _TurnWork
@@ -86,7 +84,7 @@ METHOD_CLASS: dict[str, str] = {
 _WITHOUT_PROJECT = frozenset({"workspace.select", "extensions.preview"})
 
 
-class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _WritingActionOps, _WritingSuggestionOps, _TranscriptOps, _KnowledgeCommandOps, _ExtensionOps, _DocumentOps, _BibliographyOps, _ApprovalOps, _ErrorMapping):
+class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _WritingActionOps, _WritingSuggestionOps, _TranscriptOps, _IndexCommandOps, _ExtensionOps, _DocumentOps, _BibliographyOps, _ApprovalOps, _ErrorMapping):
     """Own one backend lifecycle and adapt existing domain APIs to safe DTOs."""
 
     def __init__(
@@ -99,7 +97,6 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
         session_factory: Callable[..., Any] | None = None,
         slash_registry: SlashCommandRegistry | None = None,
         conversation_repository: ConversationRepository | None = None,
-        knowledge_operations: DesktopKnowledgeOperations | None = None,
         bash_command_runner: Callable[..., Any] | None = None,
         approval_timeout_seconds: float = 60.0,
     ) -> None:
@@ -115,13 +112,6 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
             min(float(approval_timeout_seconds), 3_600.0),
         )
         self._slash_registry_override = slash_registry
-        self._knowledge_operations = knowledge_operations or DesktopKnowledgeOperations(
-            init_workspace=init_workspace,
-            ingest_file=ingest_file,
-            ingest_folder=ingest_folder,
-            diff_folder=diff_folder,
-            prune_folder=prune_folder,
-        )
         self._extension_manager = extension_manager or ExtensionManager(self.config)
         # An explicit project open is the only entry to conversation storage.
         self._conversation_repository: ConversationRepository | None = None
@@ -142,7 +132,6 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
         self._last_stopped_turn: _TurnWork | None = None
         self._pending_approval: _PendingApproval | None = None
         self._extension_previews: dict[str, ExtensionPreview] = {}
-        self._composer_prune_preview: tuple[str, _PrunePreview] | None = None
         self._documents = DocumentWorkspace()
         self._document_candidates: dict[str, _DocumentCandidate] = {}
         self._document_creations: dict[str, _DocumentCreation] = {}
@@ -409,7 +398,10 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
             "openAlexConfigured": bool(
                 self.environ.get("OPENALEX_API_KEY", "").strip()
             ),
-            "storePath": str(Path(self.config.persist_dir).expanduser().resolve()),
+            "storePath": (
+                self._project["historyDirectory"] if self._project is not None
+                else str(Path(self.config.state_dir).expanduser().resolve())
+            ),
             "mcpEnabled": self._load_mcp,
             "mcpFamilies": mcp_families,
             "mcpDiagnostics": mcp_diagnostics,
@@ -446,7 +438,6 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
     def _clear_session_caches(self) -> None:
         self._complete_pending_approval(False)
         self._extension_previews.clear()
-        self._composer_prune_preview = None
 
     def _require_session(self) -> ChatSession:
         self._require_project()

@@ -129,7 +129,7 @@ def test_followup_text_runs_as_agent_turn_via_chat_loop(monkeypatch, capsys):
         return next(inputs)
 
     monkeypatch.setattr(chat.ChatSession, "create", fake_create)
-    args = argparse.Namespace(max_graph_steps=None, no_mcp=True)
+    args = argparse.Namespace(max_graph_steps=None, no_mcp=True, project=None)
     asyncio.run(chat._run(args, read_line=fake_read_line))
 
     assert [r["user_input"] for r in session.turn_requests] == [

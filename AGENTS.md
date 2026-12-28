@@ -16,7 +16,7 @@ Linux is the supported runtime. The working tree may be edited from Windows thro
 
 ## Project Structure & Module Organization
 
-This workspace contains one Python 3.12-3.13 Poetry project rooted at `app/`. Its single distribution contains the `agent`, `skills`, and `rag` import namespaces. `app/agent/` implements the LangGraph agent, CLI, tools, memory, and extension runtime; built-in skills live in `app/skills/`; the framework-neutral ingestion and retrieval subsystem lives in `app/rag/`; all tests live in `app/tests/`, with RAG-specific tests under `app/tests/rag/`. Use `issue/` and `note/` for project records. Treat `cite/`, `app/store/`, `app/dist/`, and caches as generated output. Conversations and writing requirements are **user records, not generated output**: they live in each project's `historyDirectory` (default `~/.local/state/research-agent/projects/<id>`, root set by `RESEARCH_AGENT_STATE_DIR`). Never delete, rebuild, or point tests at them.
+This workspace contains one Python 3.12-3.13 Poetry project rooted at `app/`. Its single distribution contains the `agent`, `skills`, and `rag` import namespaces. `app/agent/` implements the LangGraph agent, CLI, tools, memory, and extension runtime; built-in skills live in `app/skills/`; the framework-neutral search index lives in `app/rag/`; all tests live in `app/tests/`, with RAG-specific tests under `app/tests/rag/`. Use `issue/` and `note/` for project records. Treat `cite/`, `app/store/`, `app/dist/`, and caches as generated output. Conversations and writing requirements are **user records, not generated output**: they live in each project's `historyDirectory` (default `~/.local/state/research-agent/projects/<id>`, root set by `RESEARCH_AGENT_STATE_DIR`). Never delete, rebuild, or point tests at them.
 
 ## Build, Test, and Development Commands
 
@@ -36,7 +36,6 @@ From the `app/` project directory:
 - `poetry run pytest tests/rag/test_config.py -q` runs one focused RAG test module.
 - `poetry build` creates the single wheel and source distribution in `app/dist/`.
 - `python -m agent.cli.chat --no-mcp` starts the local agent CLI without MCP servers.
-- `python -m rag.cli.ingest README.md` ingests one file into the local store.
 
 Semantic search requires Ollama and `ollama pull bge-m3`.
 

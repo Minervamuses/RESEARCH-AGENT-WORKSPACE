@@ -489,7 +489,7 @@ export interface ApprovalRequiredDto {
   parentRequestId: string;
   turnId: string;
   command?: string;
-  operation?: "document.apply" | "document.undo" | "document.create" | "citation.save" | "knowledge.init_workspace" | "knowledge.ingest_file" | "knowledge.ingest_folder" | "knowledge.prune_apply" | "mcp.call" | "extension.install";
+  operation?: "document.apply" | "document.undo" | "document.create" | "citation.save" | "knowledge.index" | "mcp.call" | "extension.install";
   targetPath?: string;
   rangeStartUtf16?: number;
   rangeEndUtf16?: number;

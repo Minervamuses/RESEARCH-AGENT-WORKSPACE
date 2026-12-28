@@ -45,7 +45,7 @@ def _run_cli(
 
     monkeypatch.setattr(chat.ChatSession, "create", fake_create)
 
-    args = argparse.Namespace(max_graph_steps=max_graph_steps, no_mcp=no_mcp)
+    args = argparse.Namespace(max_graph_steps=max_graph_steps, no_mcp=no_mcp, project=None)
     asyncio.run(chat._run(args, read_line=fake_read_line))
     return create_kwargs
 
@@ -350,62 +350,10 @@ def test_chat_cli_extension_apply_stays_pending_through_confirmation(
     assert turn.assistant_output in capsys.readouterr().out
 
 
-def test_chat_cli_confirmed_prune_is_durable_before_side_effect(
-    monkeypatch,
-    tmp_path,
-    capsys,
-):
-    from agent.cli import slash_commands
-
-    source = tmp_path / "source"
-    source.mkdir()
-    session, repository = _canonical_cli_session(monkeypatch, tmp_path)
-    observed = []
-    prune_calls = 0
-
-    async def prune_folder(target, _config):
-        nonlocal prune_calls
-        prune_calls += 1
-        snapshot = repository.load_optional(session.session_id)
-        observed.append(
-            None
-            if snapshot is None
-            else (
-                snapshot.document.turns[-1].state,
-                snapshot.document.turns[-1].kind,
-                snapshot.document.turns[-1].display_input,
-            )
-        )
-        assert target == source.resolve()
-        return ["gone-pid"]
-
-    monkeypatch.setattr(slash_commands, "prune_folder", prune_folder)
-
-    command = f"/prune {source} --yes"
-    _run_cli(monkeypatch, session, [command, "q"])
-
-    snapshot = repository.load(session.session_id)
-    turn = snapshot.document.turns[0]
-    assert prune_calls == 1
-    assert observed == [("pending", "display-only", command)]
-    assert turn.state == "completed"
-    assert turn.kind == "display-only"
-    assert turn.semantic_input is None
-    assert turn.context_eligible is False
-    assert turn.assistant_output is not None
-    assert "pruned 1 orphaned pid(s)" in turn.assistant_output
-    assert repository.latest_context(snapshot) == ()
-    assert turn.assistant_output in capsys.readouterr().out
-
-
-@pytest.mark.parametrize("command_kind", ["extension", "prune"])
 def test_chat_cli_unclean_local_command_recovers_without_replay(
     monkeypatch,
     tmp_path,
-    command_kind,
 ):
-    from agent.cli import slash_commands
-
     session, repository = _canonical_cli_session(monkeypatch, tmp_path)
     calls = []
 
@@ -414,31 +362,20 @@ def test_chat_cli_unclean_local_command_recovers_without_replay(
         calls.append((turn.turn_id, turn.state, turn.kind))
         raise _UncleanExit("simulated process loss")
 
-    if command_kind == "extension":
-        preview = _extension_preview(tmp_path)
+    preview = _extension_preview(tmp_path)
 
-        class CrashingManager:
-            def preview(self):
-                return preview
+    class CrashingManager:
+        def preview(self):
+            return preview
 
-            def apply(self, selected, *, approved_mcp_bindings):
-                assert selected is preview
-                assert approved_mcp_bindings == set()
-                crash_side_effect()
-
-        session.extension_manager = CrashingManager()
-        monkeypatch.setattr("builtins.input", lambda _prompt: "yes")
-        command = "/Extension-Management"
-    else:
-        source = tmp_path / "source"
-        source.mkdir()
-
-        async def crashing_prune(target, _config):
-            assert target == source.resolve()
+        def apply(self, selected, *, approved_mcp_bindings):
+            assert selected is preview
+            assert approved_mcp_bindings == set()
             crash_side_effect()
 
-        monkeypatch.setattr(slash_commands, "prune_folder", crashing_prune)
-        command = f"/prune {source} --yes"
+    session.extension_manager = CrashingManager()
+    monkeypatch.setattr("builtins.input", lambda _prompt: "yes")
+    command = "/Extension-Management"
 
     with pytest.raises(_UncleanExit, match="simulated process loss"):
         _run_cli(monkeypatch, session, [command])
