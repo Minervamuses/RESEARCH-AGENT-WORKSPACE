@@ -6,7 +6,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type CSSProperties,
 } from "react";
 
 import {
@@ -48,7 +47,6 @@ import type {
   DocumentResultDto,
   PermissionMode,
   ProjectWorkspaceDto,
-  ResearchReport,
   SessionListDto,
   SessionSummaryDto,
   SubmittedContext,
@@ -61,7 +59,7 @@ import { WritingSuggestionCard } from "./components/WritingSuggestionCard.tsx";
 import { ApprovalDialog } from "./components/ApprovalDialog.tsx";
 import { ActivityBar } from "./components/ActivityBar.tsx";
 import { Composer, ComposerNotices } from "./components/Composer.tsx";
-import { ColumnResizer, type ResizerKeyboardAction } from "./components/ColumnResizer.tsx";
+import { ColumnResizer } from "./components/ColumnResizer.tsx";
 import { ConversationMenu, DeleteConversationDialog, RenameConversationDialog } from "./components/ConversationDialogs.tsx";
 import { DocumentPane } from "./components/DocumentPane.tsx";
 import { OutlineView } from "./components/OutlineView.tsx";
@@ -90,26 +88,9 @@ import {
 } from "./lib/approvalOwner.ts";
 import { applyReducerOnce } from "./lib/reducerOnce.ts";
 import {
-  ACTIVITY_BAR_WIDTH,
-  clearDocumentRatio,
-  clearSidebarWidth,
-  computeDraggedDocumentRatio,
-  computeDraggedSidebarWidth,
-  computeKeyboardDocumentRatio,
-  computeKeyboardSidebarWidth,
-  DEFAULT_DOCUMENT_RATIO,
-  DEFAULT_SIDEBAR_WIDTH,
-  documentSplitFrValues,
-  MAX_DOCUMENT_RATIO,
-  MAX_SIDEBAR_WIDTH,
-  MIN_DOCUMENT_RATIO,
-  MIN_SIDEBAR_WIDTH,
-  readDocumentRatio,
-  readSidebarWidth,
-  RESIZER_WIDTH,
-  writeDocumentRatio,
-  writeSidebarWidth,
+  DEFAULT_DOCUMENT_RATIO, DEFAULT_SIDEBAR_WIDTH, MAX_DOCUMENT_RATIO, MAX_SIDEBAR_WIDTH, MIN_DOCUMENT_RATIO, MIN_SIDEBAR_WIDTH,
 } from "./lib/layout.ts";
+import { DOCUMENT_COLUMN, SIDEBAR_COLUMN, useColumnResize } from "./hooks/useColumnResize.ts";
 import { useDocumentOutline } from "./hooks/useDocumentOutline.ts";
 import { useExtensions } from "./hooks/useExtensions.ts";
 import {
@@ -181,6 +162,7 @@ import { isIdle, RESTART_QUESTION, restartChoice } from "./lib/admission.ts";
 import { closeQuestion, unsavedWork } from "./lib/unsaved.ts";
 import { canAddToWriting, writingForSubmission } from "./lib/writing.ts";
 import { createWritingStore } from "./lib/writingStore.ts";
+import { createResearchStore } from "./lib/researchStore.ts";
 import {
   WRITING_ACTION_TEXT, afterCreation, creationAttempt, draftAction, linesToAdd, proposalFromTurn, proposalUnusable, replacesWork,
   trialAction, type ProposalTarget,
@@ -226,13 +208,8 @@ export default function App() {
   const [discardDraft, setDiscardDraft] = useState(false);
   const [dirtyChoice, setDirtyChoice] = useState<"save" | "discard">("save");
   const documentBaselineRef = useRef<DocumentContextDto | null>(null);
-  const openedForResearch = useRef(new Set<string>());
-  // The update runs beside other work, so it has its own owner instead of the workspace slot.
-  const researchRequest = useRef<{ requestId: string } | null>(null);
-  const [researchUpdating, setResearchUpdating] = useState(false);
-  const [researchProgress, setResearchProgress] = useState<{ completed: number; total: number } | null>(null);
-  const [researchReport, setResearchReport] = useState<ResearchReport | null>(null);
-  const [researchIssue, setResearchIssue] = useState<string | null>(null);
+  const [researchStore] = useState(() => createResearchStore(api));
+  const research = useSyncExternalStore(researchStore.subscribe, researchStore.getState);
   const [sessionList, setSessionList] = useState<SessionListDto | null>(null);
   const [conversationMenu, setConversationMenu] = useState<{ projectId: string; session: SidebarSessionRow; left: number; top: number } | null>(null);
   const [renameDialog, setRenameDialog] = useState<{ projectId: string; sessionId: string; title: string; issue: string | null; owner: WorkspaceOperationOwner } | null>(null);
@@ -409,9 +386,7 @@ export default function App() {
   const invalidateOperations = useCallback(() => {
     workspaceOperation.current = null;
     documentOperationRef.current = null;
-    researchRequest.current = null;
-    setResearchUpdating(false);
-    setResearchProgress(null);
+    researchStore.interrupt();
     historyLoading.current = null;
     commitApproval(forgetApprovalRequest(dropApprovalOwner(approvalRef.current), "document"));
     frameOwnerRef.current = null;
@@ -429,7 +404,7 @@ export default function App() {
     setConversationMenu(null);
     setRenameDialog(null);
     setDeleteDialog(null);
-  }, [commitApproval]);
+  }, [commitApproval, researchStore]);
 
   useEffect(() => {
     if (conversationMenu !== null) conversationMenuRef.current?.focus();
@@ -711,14 +686,7 @@ export default function App() {
               interruptExtensions();
             }
             if (message.messageType !== "event" || !("requestId" in message)) return;
-            if (message.requestId === researchRequest.current?.requestId) {
-              const { stage, completed, total } = message.data;
-              if (message.event === "stage.changed" && stage === "research" &&
-                  typeof completed === "number" && typeof total === "number" && completed >= 0 && completed < total) {
-                setResearchProgress({ completed, total });
-              }
-              return;
-            }
+            if (researchStore.receive(message.requestId, message.event, message.data)) return;
             const active = conversationRef.current.activeTurn;
             const documentRequest = documentRequestRef.current;
             const citationRequest = approvalRef.current.citationRequestId;
@@ -798,7 +766,7 @@ export default function App() {
       }
     })();
     return () => { disposed = true; removeListener?.(); };
-  }, [acceptApproval, applyBackendSnapshot, applyConversation, applyDocumentOperation, commitApproval, invalidateOperations, ownsOperation]);
+  }, [acceptApproval, applyBackendSnapshot, applyConversation, applyDocumentOperation, commitApproval, invalidateOperations, ownsOperation, researchStore]);
 
   const runExclusive = useCallback(async (action: BackendActionName, operation: (owner: WorkspaceOperationOwner) => Promise<void>) => {
     // Restart ends whatever is still waiting, so it also takes over from it.
@@ -912,52 +880,6 @@ export default function App() {
     }
   }, [beginWorkspaceOperation, finishWorkspaceOperation, ownsOperation, renameDialog, sessionList, state.activeAction, state.snapshot?.lifecycle]);
 
-  const loadResearchStatus = useCallback(async (trigger: "open" | "refresh") => {
-    const projectId = projectRef.current?.projectId;
-    if (!projectId || bindingGenerationRef.current !== generationRef.current) return;
-    const epoch = projectEpochRef.current;
-    const generation = generationRef.current;
-    const sameProject = () => projectEpochRef.current === epoch && generationRef.current === generation;
-    setResearchIssue(null);
-    try {
-      if (trigger === "open") {
-        // Count successful opens across backend restarts, even if the automatic update fails.
-        const firstOpen = !openedForResearch.current.has(projectId);
-        openedForResearch.current.add(projectId);
-        const saved = await api.researchStatusTracked({ projectId, refresh: false }).result;
-        if (!sameProject()) return;
-        setResearchReport(saved);
-        if (!firstOpen || saved.pendingTurns === 0 || saved.edited) return;
-      }
-      if (researchRequest.current !== null) return;
-      const update = api.researchStatusTracked({ projectId, refresh: true });
-      const run = { requestId: update.requestId };
-      researchRequest.current = run;
-      setResearchUpdating(true);
-      try {
-        const report = await update.result;
-        if (sameProject()) setResearchReport(report);
-      } finally {
-        if (researchRequest.current === run) {
-          researchRequest.current = null;
-          setResearchUpdating(false);
-          setResearchProgress(null);
-        }
-      }
-    } catch (error) {
-      if (!sameProject()) return;
-      setResearchIssue(workspaceError(error).message);
-      // A failed update keeps the batches it finished.
-      const saved = await api.researchStatusTracked({ projectId, refresh: false }).result.catch(() => null);
-      if (saved !== null && sameProject()) setResearchReport(saved);
-    }
-  }, []);
-
-  const cancelResearchUpdate = useCallback(() => {
-    // The update itself answers with what it had saved.
-    void api.researchCancel().catch((error: unknown) => setResearchIssue(workspaceError(error).message));
-  }, []);
-
   const chooseProject = useCallback(async (action: "inspect" | "open" | "initialize", browse = false) => {
     if (conversationRef.current.activeTurn !== null || approvalRef.current.pending !== null ||
         documentBusyRef.current || documentConflict !== null) return;
@@ -1016,8 +938,6 @@ export default function App() {
       projectRef.current = data;
       bindingGenerationRef.current = generation;
       setProject(data);
-      setResearchReport(null);
-      setResearchIssue(null);
       setRootPath(data.rootPath);
       applyConversation({ type: "project-opened", generation, projectEpoch: projectEpochRef.current });
       setHistoryGeneration(null);
@@ -1046,14 +966,14 @@ export default function App() {
       setReferenceIssue(null);
       setDiscardDraft(false);
       setDirtyChoice("save");
-      void loadResearchStatus("open");
+      void researchStore.open(data.projectId);
       await loadHistory(generation);
     } catch (error) {
       if (isCurrent()) {
         setChooserIssue(workspaceError(error).message);
       }
     } finally { finishWorkspaceOperation(operation); }
-  }, [applyConversation, beginWorkspaceOperation, candidate, candidateHistory, candidateRoot, dirtyChoice, discardDraft, documentConflict, finishWorkspaceOperation, loadHistory, ownsOperation, loadResearchStatus, saveDocument, setHistoryGeneration, updateDocument]);
+  }, [applyConversation, beginWorkspaceOperation, candidate, candidateHistory, candidateRoot, dirtyChoice, discardDraft, documentConflict, finishWorkspaceOperation, loadHistory, ownsOperation, researchStore, saveDocument, setHistoryGeneration, updateDocument]);
 
   const showProjectChooser = useCallback(() => {
     if (!isIdleNow()) return;
@@ -1119,7 +1039,7 @@ export default function App() {
       projectRef.current = opened;
       bindingGenerationRef.current = generation;
       setProject(opened);
-      void loadResearchStatus("open");
+      void researchStore.open(opened.projectId);
       await loadHistory(generation);
     }).catch((error: unknown) => {
       if (!isCurrent()) return;
@@ -1129,7 +1049,7 @@ export default function App() {
       setCandidateRoot(project.rootPath);
       setChooserOpen(true);
     }).finally(() => finishWorkspaceOperation(operation));
-  }, [applyConversation, beginWorkspaceOperation, historyGeneration, finishWorkspaceOperation, loadHistory, ownsOperation, project, loadResearchStatus, setHistoryGeneration, state.diagnostics, state.snapshot?.generation, state.snapshot?.lifecycle]);
+  }, [applyConversation, beginWorkspaceOperation, historyGeneration, finishWorkspaceOperation, loadHistory, ownsOperation, project, researchStore, setHistoryGeneration, state.diagnostics, state.snapshot?.generation, state.snapshot?.lifecycle]);
 
   const focusComposer = useCallback((owner: WorkspaceOperationOwner = captureOwner("composer focus")) => {
     scheduleOwnedFrame(owner, () => composerRef.current?.focus());
@@ -2101,144 +2021,8 @@ export default function App() {
     setSidebarViewState((prev) => selectSidebarView(prev, target));
   }, []);
 
-  const [sidebarWidthPx, setSidebarWidthPx] = useState<number | null>(() => readSidebarWidth());
-  const [documentRatio, setDocumentRatio] = useState<number | null>(() => readDocumentRatio());
-  const shellRef = useRef<HTMLDivElement>(null);
-  const workspaceRef = useRef<HTMLDivElement>(null);
-
-  const shellStyle = useMemo<CSSProperties>(() => {
-    if (sidebarWidthPx === null) return {};
-    return {
-      "--sidebar-width": `${sidebarWidthPx}px`,
-      "--sidebar-track": "clamp(160px, min(var(--sidebar-width), var(--sidebar-viewport-max)), 420px)",
-    } as CSSProperties;
-  }, [sidebarWidthPx]);
-
-  const workspaceStyle = useMemo<CSSProperties>(() => {
-    if (documentRatio === null) return {};
-    const { documentFr, conversationFr } = documentSplitFrValues(documentRatio);
-    return {
-      "--document-fr": documentFr,
-      "--conversation-fr": conversationFr,
-    } as CSSProperties;
-  }, [documentRatio]);
-
-  const readActivityBarWidth = useCallback((): number => {
-    const shellEl = shellRef.current;
-    if (!shellEl || typeof getComputedStyle !== "function") return ACTIVITY_BAR_WIDTH;
-    const raw = parseFloat(getComputedStyle(shellEl).getPropertyValue("--activity-bar-width"));
-    return Number.isFinite(raw) ? raw : ACTIVITY_BAR_WIDTH;
-  }, []);
-
-  const applySidebarWidthCss = useCallback((widthPx: number) => {
-    const el = shellRef.current;
-    if (!el) return;
-    el.style.setProperty("--sidebar-width", `${widthPx}px`);
-    el.style.setProperty("--sidebar-track", "clamp(160px, min(var(--sidebar-width), var(--sidebar-viewport-max)), 420px)");
-  }, []);
-
-  const applyDocumentRatioCss = useCallback((ratio: number) => {
-    const el = workspaceRef.current;
-    if (!el) return;
-    const { documentFr, conversationFr } = documentSplitFrValues(ratio);
-    el.style.setProperty("--document-fr", documentFr);
-    el.style.setProperty("--conversation-fr", conversationFr);
-  }, []);
-
-  const startSidebarDrag = useCallback(() => {
-    const shellEl = shellRef.current;
-    if (!shellEl) return null;
-    const sidebarEl = shellEl.querySelector<HTMLElement>(":scope > .sidebar");
-    return {
-      startPx: sidebarEl ? sidebarEl.getBoundingClientRect().width : (sidebarWidthPx ?? DEFAULT_SIDEBAR_WIDTH),
-      containerPx: shellEl.getBoundingClientRect().width,
-    };
-  }, [sidebarWidthPx]);
-
-  const moveSidebarDrag = useCallback((start: { startPx: number; containerPx: number }, deltaX: number) => {
-    const next = computeDraggedSidebarWidth(start.startPx, deltaX, start.containerPx, {
-      activityBarWidth: readActivityBarWidth(),
-      resizerWidth: RESIZER_WIDTH,
-    });
-    applySidebarWidthCss(next);
-  }, [applySidebarWidthCss, readActivityBarWidth]);
-
-  const endSidebarDrag = useCallback((start: { startPx: number; containerPx: number }, deltaX: number) => {
-    const next = computeDraggedSidebarWidth(start.startPx, deltaX, start.containerPx, {
-      activityBarWidth: readActivityBarWidth(),
-      resizerWidth: RESIZER_WIDTH,
-    });
-    applySidebarWidthCss(next);
-    writeSidebarWidth(next);
-    setSidebarWidthPx(next);
-  }, [applySidebarWidthCss, readActivityBarWidth]);
-
-  const stepSidebarWidth = useCallback((action: ResizerKeyboardAction) => {
-    const shellEl = shellRef.current;
-    const containerPx = shellEl ? shellEl.getBoundingClientRect().width : undefined;
-    const sidebarEl = shellEl?.querySelector<HTMLElement>(":scope > .sidebar");
-    const current = sidebarWidthPx ?? (sidebarEl ? sidebarEl.getBoundingClientRect().width : DEFAULT_SIDEBAR_WIDTH);
-    const next = computeKeyboardSidebarWidth(current, action, containerPx, {
-      activityBarWidth: readActivityBarWidth(),
-      resizerWidth: RESIZER_WIDTH,
-    });
-    applySidebarWidthCss(next);
-    writeSidebarWidth(next);
-    setSidebarWidthPx(next);
-  }, [applySidebarWidthCss, readActivityBarWidth, sidebarWidthPx]);
-
-  const resetSidebarWidth = useCallback(() => {
-    clearSidebarWidth();
-    const el = shellRef.current;
-    if (el) {
-      el.style.removeProperty("--sidebar-width");
-      el.style.removeProperty("--sidebar-track");
-    }
-    setSidebarWidthPx(null);
-  }, []);
-
-  const startWorkspaceDrag = useCallback(() => {
-    const wsEl = workspaceRef.current;
-    if (!wsEl) return null;
-    const docEl = wsEl.querySelector<HTMLElement>(":scope > .document-pane");
-    const containerPx = wsEl.getBoundingClientRect().width;
-    const startPx = docEl ? docEl.getBoundingClientRect().width : (containerPx - RESIZER_WIDTH) * (documentRatio ?? DEFAULT_DOCUMENT_RATIO);
-    return { startPx, containerPx };
-  }, [documentRatio]);
-
-  const moveWorkspaceDrag = useCallback((start: { startPx: number; containerPx: number }, deltaX: number) => {
-    const next = computeDraggedDocumentRatio(start.startPx, deltaX, start.containerPx, RESIZER_WIDTH);
-    applyDocumentRatioCss(next);
-  }, [applyDocumentRatioCss]);
-
-  const endWorkspaceDrag = useCallback((start: { startPx: number; containerPx: number }, deltaX: number) => {
-    const next = computeDraggedDocumentRatio(start.startPx, deltaX, start.containerPx, RESIZER_WIDTH);
-    applyDocumentRatioCss(next);
-    writeDocumentRatio(next);
-    setDocumentRatio(next);
-  }, [applyDocumentRatioCss]);
-
-  const stepWorkspaceRatio = useCallback((action: ResizerKeyboardAction) => {
-    const wsEl = workspaceRef.current;
-    const containerPx = wsEl ? wsEl.getBoundingClientRect().width : 0;
-    const docEl = wsEl?.querySelector<HTMLElement>(":scope > .document-pane");
-    const paneArea = containerPx > RESIZER_WIDTH ? containerPx - RESIZER_WIDTH : 1000;
-    const currentDocPx = docEl ? docEl.getBoundingClientRect().width : paneArea * (documentRatio ?? DEFAULT_DOCUMENT_RATIO);
-    const next = computeKeyboardDocumentRatio(currentDocPx, action, containerPx, RESIZER_WIDTH);
-    applyDocumentRatioCss(next);
-    writeDocumentRatio(next);
-    setDocumentRatio(next);
-  }, [applyDocumentRatioCss, documentRatio]);
-
-  const resetWorkspaceRatio = useCallback(() => {
-    clearDocumentRatio();
-    const el = workspaceRef.current;
-    if (el) {
-      el.style.removeProperty("--document-fr");
-      el.style.removeProperty("--conversation-fr");
-    }
-    setDocumentRatio(null);
-  }, []);
+  const sidebarColumn = useColumnResize(SIDEBAR_COLUMN);
+  const documentColumn = useColumnResize(DOCUMENT_COLUMN);
 
   const outlineViewNode = (
     <OutlineView
@@ -2253,13 +2037,13 @@ export default function App() {
   );
 
   return (
-    <div className={`app-shell${sidebarViewState.collapsed ? " sidebar-collapsed" : ""}`} ref={shellRef} style={shellStyle}>
+    <div className={`app-shell${sidebarViewState.collapsed ? " sidebar-collapsed" : ""}`} ref={sidebarColumn.ref} style={sidebarColumn.style}>
       <a className="skip-link" href="#main-workspace">Skip to main workspace</a>
       <ActivityBar
         view={sidebarViewState.view}
         collapsed={sidebarViewState.collapsed}
         inert={deleteDialog !== null}
-        research={researchUpdating ? "updating" : researchIssue !== null ? "failed" : null}
+        research={research.updating ? "updating" : research.issue !== null ? "failed" : null}
         onSelectView={handleSelectSidebarView}
       />
       {!sidebarViewState.collapsed && (
@@ -2279,31 +2063,26 @@ export default function App() {
             view={sidebarViewState.view}
             outlineContent={outlineViewNode}
             researchContent={<ResearchStatusView
-              projectId={activeProjectId} report={researchReport} issue={researchIssue}
-              updating={researchUpdating} progress={researchProgress}
-              disabled={!lifecycleReady} onRefresh={() => void loadResearchStatus("refresh")}
-              onCancel={cancelResearchUpdate}
+              projectId={activeProjectId} {...research}
+              disabled={!lifecycleReady} onRefresh={() => activeProjectId !== null && void researchStore.update(activeProjectId)}
+              onCancel={researchStore.cancel}
             />}
           />
           <ColumnResizer
             className="column-resizer-sidebar"
             label="Resize sidebar width"
-            valueNow={sidebarWidthPx ?? DEFAULT_SIDEBAR_WIDTH}
+            valueNow={sidebarColumn.value ?? DEFAULT_SIDEBAR_WIDTH}
             valueMin={MIN_SIDEBAR_WIDTH}
             valueMax={MAX_SIDEBAR_WIDTH}
             inert={deleteDialog !== null}
-            onDragStart={startSidebarDrag}
-            onDragMove={moveSidebarDrag}
-            onDragEnd={endSidebarDrag}
-            onKeyboardStep={stepSidebarWidth}
-            onReset={resetSidebarWidth}
+            {...sidebarColumn.handlers}
           />
         </>
       )}
 
       <main id="main-workspace" className="main-workspace" tabIndex={-1} inert={deleteDialog !== null}>
         <header className="workspace-header"><div><p className="eyebrow">CURRENT CONVERSATION</p><h2>{selectionPreview?.title ?? selectedSummary?.title ?? (conversation.selected === null ? "Start a local research conversation" : "New conversation")}</h2></div><span className="header-status" role="status" aria-live="polite">{workspaceBusy ?? phaseLabels[state.phase]}</span></header>
-        <div className="writing-workspace" ref={workspaceRef} style={workspaceStyle}>
+        <div className="writing-workspace" ref={documentColumn.ref} style={documentColumn.style}>
           <DocumentPane
             document={documentValue} dirty={documentDirty} busy={documentBusy} notice={documentNotice}
             header={{
@@ -2335,15 +2114,11 @@ export default function App() {
           <ColumnResizer
             className="column-resizer-workspace"
             label="Resize document and conversation panels"
-            valueNow={Math.round((documentRatio ?? DEFAULT_DOCUMENT_RATIO) * 100)}
+            valueNow={Math.round((documentColumn.value ?? DEFAULT_DOCUMENT_RATIO) * 100)}
             valueMin={Math.round(MIN_DOCUMENT_RATIO * 100)}
             valueMax={Math.round(MAX_DOCUMENT_RATIO * 100)}
             inert={deleteDialog !== null}
-            onDragStart={startWorkspaceDrag}
-            onDragMove={moveWorkspaceDrag}
-            onDragEnd={endWorkspaceDrag}
-            onKeyboardStep={stepWorkspaceRatio}
-            onReset={resetWorkspaceRatio}
+            {...documentColumn.handlers}
           />
         <div className={`workspace-body${(renderConversation || selectionPreview !== null) ? " conversation-workspace-body" : ""}`}>
           {extensionFlow !== null && <ExtensionPanel
