@@ -268,6 +268,11 @@ export interface SessionTranscriptDto {
   hasMore: boolean;
 }
 
+/** The transcript page as the backend sends it. */
+export type PackedTranscriptDto = Omit<SessionTranscriptDto, "items"> & {
+  items: (Omit<TranscriptTurnDto, "submittedContext"> & { submittedContext?: PackedSubmittedContext | null })[];
+};
+
 export interface RuntimeDiagnosticsDto {
   backendState: "ready";
   platform: "linux";
@@ -375,6 +380,8 @@ export type Reference =
       };
     };
 
+type DocumentReference = Extract<Reference, { kind: "document" }>;
+
 export interface SubmittedContext {
   projectId: string;
   rootPath: string;
@@ -388,6 +395,21 @@ export interface SubmittedContext {
   /** The writing button that started the turn; `requirements` is the author's text for a trial. */
   writingAction?: { kind: "propose" | "try" | "analyze" | "draft"; requirements?: string };
   references: Reference[];
+}
+
+type Packed<T> = Omit<T, "sourceText" | "text"> & { textRef: number };
+
+/** `SubmittedContext` on the wire: `texts` holds each different long text once (lib/packing.ts). */
+export interface PackedSubmittedContext extends Omit<SubmittedContext, "projectRules" | "documentContext" | "references"> {
+  texts: string[];
+  projectRules: Packed<SubmittedContext["projectRules"]>;
+  documentContext?: Packed<DocumentContextDto>;
+  references: (
+    | Extract<Reference, { kind: "chat" }>
+    | Omit<DocumentReference, "document"> & {
+        document: Omit<DocumentReference["document"], "snapshot"> & { snapshot: Packed<DocumentReference["document"]["snapshot"]> };
+      }
+  )[];
 }
 
 export interface DocumentOpenDto {
@@ -532,7 +554,7 @@ export interface MethodResults {
   "session.select": SessionSelectedDto;
   "session.delete": SessionDeletedDto;
   "session.rename": SessionRenamedDto;
-  "session.transcript": SessionTranscriptDto;
+  "session.transcript": PackedTranscriptDto;
   "session.turn": TurnCompletedDto;
   "session.set_permission": SessionPermissionSetDto;
   "session.stop": TurnStoppedDto;
@@ -585,7 +607,7 @@ export interface MethodParams {
   "session.rename": { projectId: string; sessionId: string; title: string };
   "session.transcript": { projectId: string; sessionId: string; offset?: number; limit?: number };
   "session.turn": {
-    submittedContext: SubmittedContext;
+    submittedContext: PackedSubmittedContext;
     text: string;
     turnId: string;
     retry: boolean;
@@ -830,12 +852,8 @@ function validateFieldRule(value: unknown, rule: FieldRule, field: string): void
     if (rule.maxItems !== undefined && value.length > rule.maxItems) {
       invalid(`${field} contains too many items`);
     }
-    value.forEach((item, index) => {
-      const text = expectString(item, `${field}[${index}]`);
-      if (rule.itemMaxBytes !== undefined && encoder.encode(text).byteLength > rule.itemMaxBytes) {
-        invalid(`${field}[${index}] is too large`);
-      }
-    });
+    const itemRule: FieldRule = { type: "string", required: true, allowEmpty: rule.allowEmpty, maxBytes: rule.itemMaxBytes };
+    value.forEach((item, index) => validateFieldRule(item, itemRule, `${field}[${index}]`));
     return;
   }
   if (rule.type === "object") {

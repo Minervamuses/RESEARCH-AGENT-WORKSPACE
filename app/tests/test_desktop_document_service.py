@@ -436,9 +436,9 @@ def test_reference_comments_reach_model_as_requests_with_source_and_permission_b
         model.replacement = "Rewritten second paragraph."
         model.calls.clear()
         sink = _Sink(service, second, approve=False)
-        result = await service.dispatch("session.turn", {
+        result = await service.dispatch("session.turn", submission(service, {
             "text": "", "turnId": uuid.uuid4().hex, "retry": False, "submittedContext": submitted,
-        }, event_sink=sink)
+        }), event_sink=sink)
         await asyncio.gather(*sink.tasks)
 
         prompt = next(message.content for message in reversed(model.calls[0]) if isinstance(message, HumanMessage))
@@ -610,10 +610,10 @@ def test_same_turn_reference_edits_keep_prior_saved_text_and_utf16_ranges(tmp_pa
 
         sink = _Sink(service, first, on_saved=follow_save)
         turn_id = uuid.uuid4().hex
-        result = await service.dispatch("session.turn", {
+        result = await service.dispatch("session.turn", submission(service, {
             "text": "Rewrite first, then second; keep both changes.",
             "turnId": turn_id, "retry": False, "submittedContext": submitted,
-        }, event_sink=sink)
+        }), event_sink=sink)
         await asyncio.gather(*sink.tasks)
 
         assert result["text"] == "Both passages were saved."
@@ -685,9 +685,9 @@ def test_model_input_shows_each_frozen_document_version_once(tmp_path, monkeypat
         turn_id = uuid.uuid4().hex
         model.fail_before_answer = True
         with pytest.raises(DesktopServiceError):
-            await service.dispatch("session.turn", {
+            await service.dispatch("session.turn", submission(service, {
                 "text": text, "turnId": turn_id, "retry": False, "submittedContext": submitted,
-            })
+            }))
         prompt = next(message.content for message in model.calls[0] if isinstance(message, HumanMessage))
 
         assert _model_references(prompt) == references
@@ -709,9 +709,9 @@ def test_model_input_shows_each_frozen_document_version_once(tmp_path, monkeypat
         assert failed.submitted_context == submitted and failed.semantic_input == prompt
         assert service._running_turn is None  # the per-turn record is discarded
 
-        await service.dispatch("session.turn", {
+        await service.dispatch("session.turn", submission(service, {
             "text": text, "turnId": turn_id, "retry": True, "submittedContext": submitted,
-        })
+        }))
         retried = next(message.content for message in model.calls[-1] if isinstance(message, HumanMessage))
         assert retried == prompt  # The retry reuses the saved, already de-duplicated input.
         saved = service._conversation_repository.load(service.session.session_id).document.turns[-1]
@@ -812,9 +812,9 @@ def test_document_and_references_do_not_carry_into_the_next_turn(tmp_path, monke
             "skillReferences": [], "documentContext": selected, "references": references,
             "projectRules": {"text": project["rulesText"], "fingerprint": project["rulesFingerprint"]},
         }
-        await service.dispatch("session.turn", {
+        await service.dispatch("session.turn", submission(service, {
             "text": "分析這段", "turnId": uuid.uuid4().hex, "retry": False, "submittedContext": submitted,
-        }, event_sink=_Sink(service, selected))
+        }), event_sink=_Sink(service, selected))
         first = observed[-1]
         assert first["document_context"] is not None and first["references"] and first["editor_path"] == str(path)
         assert SNAPSHOT_HEADER in first["prompt"] and FROZEN_REFERENCES_HEADER in first["prompt"]

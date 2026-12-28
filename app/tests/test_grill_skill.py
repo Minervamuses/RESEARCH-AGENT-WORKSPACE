@@ -199,9 +199,9 @@ def test_grill_with_another_skill_and_frozen_references_stays_read_only(tmp_path
         }
         model.try_edit = True
         sink = _Sink(service, context)
-        await service.dispatch("session.turn", {
+        await service.dispatch("session.turn", submission(service, {
             "text": text, "turnId": uuid.uuid4().hex, "retry": False, "submittedContext": submitted,
-        }, event_sink=sink)
+        }), event_sink=sink)
         await asyncio.gather(*sink.tasks)
 
         prompt = _current_prompt(model.calls[0])
@@ -235,9 +235,9 @@ def test_grill_typed_in_a_passage_comment_activates_for_the_whole_turn(tmp_path,
         }
         model.try_edit = True
         sink = _Sink(service, context)
-        await service.dispatch("session.turn", {
+        await service.dispatch("session.turn", submission(service, {
             "text": text, "turnId": uuid.uuid4().hex, "retry": False, "submittedContext": submitted,
-        }, event_sink=sink)
+        }), event_sink=sink)
         await asyncio.gather(*sink.tasks)
 
         first = model.calls[0]
@@ -249,10 +249,10 @@ def test_grill_typed_in_a_passage_comment_activates_for_the_whole_turn(tmp_path,
         # Even without the client's skillReferences, the backend finds the mention in text.
         model.calls.clear()
         model.call_tools.clear()
-        await service.dispatch("session.turn", {
+        await service.dispatch("session.turn", submission(service, {
             "text": text, "turnId": uuid.uuid4().hex, "retry": False,
             "submittedContext": {**submitted, "skillReferences": []},
-        }, event_sink=_Sink(service, context))
+        }), event_sink=_Sink(service, context))
         assert any(isinstance(message, SystemMessage) and "# Grill" in message.content for message in model.calls[0])
         assert "document_edit" not in model.call_tools[0]
 

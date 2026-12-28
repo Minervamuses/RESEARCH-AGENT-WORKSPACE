@@ -63,6 +63,12 @@
     }
   },
   "submittedContextSchema": {
+    "texts": {
+      "type": "stringArray",
+      "required": true,
+      "itemMaxBytes": 1048576,
+      "allowEmpty": true
+    },
     "projectId": {
       "type": "string",
       "required": true,
@@ -118,11 +124,11 @@
       "type": "object",
       "required": true,
       "items": {
-        "text": {
-          "type": "string",
+        "textRef": {
+          "type": "integer",
           "required": true,
-          "maxBytes": 1048576,
-          "allowEmpty": true
+          "minimum": 0,
+          "maximum": 9007199254740991
         },
         "fingerprint": {
           "type": "string",
@@ -152,11 +158,11 @@
           "minimum": 0,
           "maximum": 9007199254740991
         },
-        "sourceText": {
-          "type": "string",
+        "textRef": {
+          "type": "integer",
           "required": true,
-          "maxBytes": 1048576,
-          "allowEmpty": true
+          "minimum": 0,
+          "maximum": 9007199254740991
         },
         "diskFingerprint": {
           "type": "string",
@@ -243,11 +249,11 @@
                   "minimum": 0,
                   "maximum": 9007199254740991
                 },
-                "sourceText": {
-                  "type": "string",
+                "textRef": {
+                  "type": "integer",
                   "required": true,
-                  "maxBytes": 1048576,
-                  "allowEmpty": true
+                  "minimum": 0,
+                  "maximum": 9007199254740991
                 },
                 "diskFingerprint": {
                   "type": "string",

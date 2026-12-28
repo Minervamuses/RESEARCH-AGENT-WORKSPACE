@@ -19,6 +19,7 @@ from agent.cli.slash_commands import (
     SlashCommandResult,
 )
 from agent.conversations import ConversationRepository
+from agent.conversations.packing import unpack_context
 from agent.desktop.project import initialize_project, open_project_history
 from agent.desktop.protocol import success_result
 from agent.desktop.service import DesktopService, DesktopServiceError
@@ -1931,7 +1932,7 @@ def test_completed_citation_replay_keeps_canonical_identity(monkeypatch, tmp_pat
         turn_id=params["turnId"], kind="conversational",
         display_input=params["text"], semantic_input="find Paper A",
         context_eligible=True, thinking_mode="normal",
-        submitted_at="2026-09-12T00:00:00Z", submitted_context=params["submittedContext"],
+        submitted_at="2026-09-12T00:00:00Z", submitted_context=unpack_context(params["submittedContext"]),
     )
     if mismatch == "display":
         values["display_input"] = "/CiTaTiOn find Paper A"
@@ -1944,7 +1945,7 @@ def test_completed_citation_replay_keeps_canonical_identity(monkeypatch, tmp_pat
         values["thinking_mode"] = "extended"
     elif mismatch == "project":
         values["project_id"] = "another-project"
-        values["submitted_context"] = {**params["submittedContext"], "projectId": "another-project"}
+        values["submitted_context"] = {**values["submitted_context"], "projectId": "another-project"}
     elif mismatch == "session":
         values["conversation_id"] = uuid.uuid4().hex
     snapshot = repository.create(**values)

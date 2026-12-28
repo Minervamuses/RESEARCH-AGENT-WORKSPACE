@@ -481,9 +481,9 @@ async def _submit_reference_turn(
         "projectRules": {"text": project["rulesText"], "fingerprint": project["rulesFingerprint"]},
         "documentContext": background, "references": [reference],
     }
-    result = await service.dispatch("session.turn", {
+    result = await service.dispatch("session.turn", submission(service, {
         "text": draft, "turnId": uuid.uuid4().hex, "retry": False, "submittedContext": submitted,
-    })
+    }))
     return submitted, result
 
 

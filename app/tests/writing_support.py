@@ -9,7 +9,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 
 from agent.session import ChatSession
 from agent.skills.runtime import resolve_skill_references
-from desktop_support import _service
+from desktop_support import _service, submission
 
 
 class _Model:
@@ -79,9 +79,9 @@ class _Desk:
         context = context or await self.context(text, path, **options)
         turn_id = turn_id or uuid.uuid4().hex
         self.result = None
-        self.result = await self.service.dispatch("session.turn", {
+        self.result = await self.service.dispatch("session.turn", submission(self.service, {
             "text": text, "turnId": turn_id, "retry": retry, "submittedContext": context,
-        })
+        }))
         return self.prompt()
 
     def prompt(self):

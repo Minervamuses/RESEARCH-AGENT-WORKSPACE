@@ -1,0 +1,149 @@
+{
+  "context": {
+    "projectId": "local",
+    "rootPath": "/project",
+    "permissionMode": "ask",
+    "requestedThinkingMode": "normal",
+    "skillReferences": [],
+    "projectRules": {
+      "text": "規則\n",
+      "fingerprint": "1c5857fd7e80e6987d2a38da925d1647862457ba99bb0246432ff7cb87d9e900"
+    },
+    "documentContext": {
+      "rootPath": "/project",
+      "path": "/project/a.md",
+      "editorRevision": 3,
+      "sourceText": "第一段🙂\r\n\n引用 [@a]。\n",
+      "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "references": [
+      {
+        "referenceId": "r1",
+        "kind": "document",
+        "text": "第一段🙂",
+        "comment": "改短",
+        "document": {
+          "snapshot": {
+            "rootPath": "/project",
+            "path": "/project/a.md",
+            "editorRevision": 3,
+            "sourceText": "第一段🙂\r\n\n引用 [@a]。\n",
+            "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "rangeStartUtf16": 0,
+            "rangeEndUtf16": 5
+          },
+          "startLine": 1,
+          "endLine": 1
+        }
+      },
+      {
+        "referenceId": "r2",
+        "kind": "chat",
+        "text": "答案",
+        "chat": {
+          "projectId": "local",
+          "sessionId": "28b222e0cc6543aa8d7bbdc423de99a7",
+          "turnId": "123e4567e89b42d3a456426614174001",
+          "role": "assistant",
+          "messageFingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "startUtf16": 0,
+          "endUtf16": 2
+        }
+      },
+      {
+        "referenceId": "r3",
+        "kind": "document",
+        "text": "# 另一份",
+        "document": {
+          "snapshot": {
+            "rootPath": "/project",
+            "path": "/project/b.md",
+            "editorRevision": 0,
+            "sourceText": "# 另一份\n",
+            "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "rangeStartUtf16": 0,
+            "rangeEndUtf16": 5
+          },
+          "startLine": 1,
+          "endLine": 1
+        }
+      }
+    ]
+  },
+  "packed": {
+    "projectId": "local",
+    "rootPath": "/project",
+    "permissionMode": "ask",
+    "requestedThinkingMode": "normal",
+    "skillReferences": [],
+    "projectRules": {
+      "fingerprint": "1c5857fd7e80e6987d2a38da925d1647862457ba99bb0246432ff7cb87d9e900",
+      "textRef": 0
+    },
+    "documentContext": {
+      "rootPath": "/project",
+      "path": "/project/a.md",
+      "editorRevision": 3,
+      "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "textRef": 1
+    },
+    "references": [
+      {
+        "referenceId": "r1",
+        "kind": "document",
+        "text": "第一段🙂",
+        "comment": "改短",
+        "document": {
+          "snapshot": {
+            "rootPath": "/project",
+            "path": "/project/a.md",
+            "editorRevision": 3,
+            "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "rangeStartUtf16": 0,
+            "rangeEndUtf16": 5,
+            "textRef": 1
+          },
+          "startLine": 1,
+          "endLine": 1
+        }
+      },
+      {
+        "referenceId": "r2",
+        "kind": "chat",
+        "text": "答案",
+        "chat": {
+          "projectId": "local",
+          "sessionId": "28b222e0cc6543aa8d7bbdc423de99a7",
+          "turnId": "123e4567e89b42d3a456426614174001",
+          "role": "assistant",
+          "messageFingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "startUtf16": 0,
+          "endUtf16": 2
+        }
+      },
+      {
+        "referenceId": "r3",
+        "kind": "document",
+        "text": "# 另一份",
+        "document": {
+          "snapshot": {
+            "rootPath": "/project",
+            "path": "/project/b.md",
+            "editorRevision": 0,
+            "diskFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "rangeStartUtf16": 0,
+            "rangeEndUtf16": 5,
+            "textRef": 2
+          },
+          "startLine": 1,
+          "endLine": 1
+        }
+      }
+    ],
+    "texts": [
+      "規則\n",
+      "第一段🙂\r\n\n引用 [@a]。\n",
+      "# 另一份\n"
+    ]
+  }
+}

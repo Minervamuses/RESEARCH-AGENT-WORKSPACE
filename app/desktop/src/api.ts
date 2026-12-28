@@ -21,7 +21,10 @@ import {
   type MethodResults,
   type ProtocolMethod,
   type SessionCreatedDto,
+  type SessionTranscriptDto,
+  type SubmittedContext,
 } from "./protocol.ts";
+import { packContext, unpackContext } from "./lib/packing.ts";
 
 /** The backend client surface the api uses; tests inject a fake. */
 export type ApiBackend = Pick<BackendClient, "requestTracked" | "initialize" | "start" | "restart" | "shutdown">;
@@ -139,8 +142,14 @@ export function createApi(backend: ApiBackend, nativeInvoke: NativeInvoke) {
         }
       }),
     sessionRename: (params: MethodParams["session.rename"]) => call("session.rename", params),
-    sessionTranscript: (params: MethodParams["session.transcript"]) => call("session.transcript", params),
-    sessionTurnTracked: (params: MethodParams["session.turn"]) => tracked("session.turn", params),
+    sessionTranscript: async (params: MethodParams["session.transcript"]): Promise<SessionTranscriptDto> => {
+      const page = await call("session.transcript", params);
+      return { ...page, items: page.items.map(({ submittedContext, ...turn }) => ({
+        ...turn, submittedContext: submittedContext ? unpackContext(submittedContext) : null,
+      })) };
+    },
+    sessionTurnTracked: ({ submittedContext, ...turn }: Omit<MethodParams["session.turn"], "submittedContext"> & { submittedContext: SubmittedContext }) =>
+      tracked("session.turn", { ...turn, submittedContext: packContext(submittedContext) }),
     sessionStop: (params: MethodParams["session.stop"]) => call("session.stop", params),
     sessionSetPermission: (params: MethodParams["session.set_permission"]) =>
       call("session.set_permission", params),

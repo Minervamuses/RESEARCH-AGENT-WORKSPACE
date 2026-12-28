@@ -1,5 +1,6 @@
 import { sameSelection, type ConversationSelection } from "../conversations.ts";
 import type { PermissionMode, SessionCreatedDto, SubmittedContext } from "../protocol.ts";
+import { packContext } from "./packing.ts";
 
 export type SlashCommands = SessionCreatedDto["slashCommands"];
 
@@ -112,7 +113,7 @@ export function handleComposerKey(
 }
 
 export function checkSubmissionSize(text: string, submittedContext: SubmittedContext): void {
-  const input = JSON.stringify({ text, submittedContext });
+  const input = JSON.stringify({ text, submittedContext: packContext(submittedContext) });
   if (new TextEncoder().encode(input).byteLength > 1024 * 1024) {
     throw new Error("This submission exceeds the 1 MiB input limit. Remove references or use a smaller source document; your draft is retained.");
   }

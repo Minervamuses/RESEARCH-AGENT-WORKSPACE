@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 from langchain_core.messages import SystemMessage
 from agent.conversations import ConversationTurn
+from agent.conversations.packing import unpack_context
 from agent.local_work import run_local_work
 from agent.session import ChatSession
 from agent.desktop.errors import DesktopServiceError
@@ -185,7 +186,7 @@ class _TurnContextOps:
         await self._refresh_project_rules(session)
         snapshot = await run_local_work(self._load_conversation, session.session_id, self._selected_project_id)
         existing = snapshot.document.turn(params["turnId"]) if snapshot else None
-        context = params["submittedContext"]
+        context = unpack_context(params["submittedContext"])
         if existing is not None:
             if existing.submitted_context is None:
                 raise DesktopServiceError("PROTOCOL_INVALID", "This turn was not sent from the message box and cannot be retried there. Send it as a new turn.")

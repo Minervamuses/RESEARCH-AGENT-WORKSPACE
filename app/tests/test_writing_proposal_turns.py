@@ -13,6 +13,7 @@ from agent.desktop.service import DesktopServiceError
 from agent.document_context import (
     OMITTED_WRITING_HEADER, SNAPSHOT_HEADER, WRITING_SPEC_HEADER, WRITING_TRIAL_HEADER, iter_document_blocks,
 )
+from desktop_support import submission
 from writing_support import _desk
 
 PROPOSE, TRY = {"kind": "propose"}, {"kind": "try"}
@@ -198,9 +199,9 @@ def test_stop_and_model_errors_deliver_nothing_and_a_retry_keeps_the_operation(t
         desk.model.wait, desk.model.script = wait, [_proposal(["讀者是大學部學生"])]
         turn_id, text = uuid.uuid4().hex, "整理"
         context = await desk.context(text, desk.a, action=PROPOSE)
-        turn = asyncio.create_task(desk.service.dispatch("session.turn", {
+        turn = asyncio.create_task(desk.service.dispatch("session.turn", submission(desk.service, {
             "text": text, "turnId": turn_id, "retry": False, "submittedContext": context,
-        }, event_sink=Sink()))
+        }), event_sink=Sink()))
         await asyncio.wait_for(entered.wait(), 5)
         stopped = await desk.service.dispatch("session.stop", {
             "sessionId": desk.service.session.session_id, "turnId": turn_id, "parentRequestId": Sink.request_id,

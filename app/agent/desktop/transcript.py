@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import copy
 from typing import Any
 from agent.conversations import (
     ConversationError,
@@ -11,6 +10,7 @@ from agent.conversations import (
     ConversationTurn,
     ToolActivitySummary,
 )
+from agent.conversations.packing import pack_context
 from agent.desktop.errors import EventSink
 
 
@@ -122,7 +122,9 @@ class _TranscriptOps:
                     "state": turn.state,
                     "timestamp": turn.submitted_at,
                     "userText": turn.display_input,
-                    "submittedContext": copy.deepcopy(turn.submitted_context),
+                    "submittedContext": (
+                        pack_context(turn.submitted_context) if turn.submitted_context is not None else None
+                    ),
                     "assistantText": turn.assistant_output,
                     "failureCode": (
                         turn.failure.code if turn.failure is not None else None

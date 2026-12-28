@@ -300,6 +300,7 @@ async def run_case(
     import agent.graph
     import agent.tools.inventory
     from agent.config import AgentConfig
+    from agent.conversations.packing import pack_context
     from agent.desktop.service import DesktopService, DesktopServiceError
     from agent.document_context import utf16_length
     from agent.skills.runtime import resolve_skill_references
@@ -342,7 +343,7 @@ async def run_case(
             try:
                 result = await service.dispatch("session.turn", {
                     "text": text, "turnId": uuid.uuid4().hex, "retry": False,
-                    "submittedContext": {
+                    "submittedContext": pack_context({
                         "projectId": opened_project["projectId"], "rootPath": opened_project["rootPath"],
                         "permissionMode": service.permission_mode,
                         "requestedThinkingMode": service.session.thinking_mode,
@@ -350,7 +351,7 @@ async def run_case(
                             "text": opened_project["rulesText"], "fingerprint": opened_project["rulesFingerprint"],
                         },
                         "documentContext": context, "skillReferences": references, "references": [],
-                    },
+                    }),
                 }, event_sink=sink)
             except DesktopServiceError as exc:
                 error = f"round {index}: {exc}"

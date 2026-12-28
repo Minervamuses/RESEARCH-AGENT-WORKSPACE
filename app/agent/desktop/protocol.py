@@ -12,6 +12,7 @@ from uuid import RFC_4122, UUID
 from agent.diagnostics import redact_text
 from agent.paths import find_app_root
 from agent.conversations.models import MAX_INPUT_BYTES
+from agent.conversations.packing import unpack_context
 from agent.conversations import (
     ConversationValidationError,
     is_canonical_uuid4_hex,
@@ -156,11 +157,10 @@ def _validate_field_rule(value: Any, rule: dict[str, Any], field: str) -> None:
         if len(value) > rule.get("maxItems", math.inf):
             _invalid(f"{field} contains too many items")
         for index, item in enumerate(value):
-            text = _expect_string(item, f"{field}[{index}]")
-            if len(text.encode("utf-8")) > rule.get(
-                "itemMaxBytes", math.inf
-            ):
-                _invalid(f"{field}[{index}] is too large")
+            _validate_field_rule(item, {
+                "type": "string", "allowEmpty": rule.get("allowEmpty", False),
+                "maxBytes": rule.get("itemMaxBytes", math.inf),
+            }, f"{field}[{index}]")
         return
     if field_type == "object":
         _validate_object_schema(_expect_object(value, field), rule["items"], field)
@@ -233,7 +233,7 @@ def _validate_submission(text: str, context: dict[str, Any]) -> None:
     if len(payload.encode("utf-8")) > MAX_INPUT_BYTES:
         _invalid("text and submittedContext exceed the 1 MiB input limit")
     try:
-        validate_submission(text, context)
+        validate_submission(text, unpack_context(context))
     except ConversationValidationError as exc:
         _invalid(str(exc))
 

@@ -494,10 +494,13 @@
             "requestedThinkingMode": "normal",
             "skillReferences": [],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
-            "references": []
+            "references": [],
+            "texts": [
+              ""
+            ]
           }
         }
       }
@@ -522,10 +525,13 @@
             "requestedThinkingMode": "normal",
             "skillReferences": [],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
-            "references": []
+            "references": [],
+            "texts": [
+              ""
+            ]
           }
         }
       }
@@ -549,10 +555,13 @@
             "requestedThinkingMode": "normal",
             "skillReferences": [],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
-            "references": []
+            "references": [],
+            "texts": [
+              ""
+            ]
           }
         }
       }
@@ -576,10 +585,13 @@
             "requestedThinkingMode": "normal",
             "skillReferences": [],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
-            "references": []
+            "references": [],
+            "texts": [
+              ""
+            ]
           }
         }
       }
@@ -604,10 +616,13 @@
             "requestedThinkingMode": "normal",
             "skillReferences": [],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
-            "references": []
+            "references": [],
+            "texts": [
+              ""
+            ]
           }
         }
       }
@@ -925,19 +940,23 @@
             "requestedThinkingMode": "normal",
             "skillReferences": [],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
             "references": [],
             "documentContext": {
               "rootPath": "/tmp/research",
               "path": "/tmp/research/稿.md",
               "editorRevision": 3,
-              "sourceText": "中文🙂\t\r\n\n相同\n相同\n",
               "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
               "rangeStartUtf16": 10,
-              "rangeEndUtf16": 12
-            }
+              "rangeEndUtf16": 12,
+              "textRef": 1
+            },
+            "texts": [
+              "",
+              "中文🙂\t\r\n\n相同\n相同\n"
+            ]
           }
         }
       }
@@ -961,22 +980,26 @@
             "requestedThinkingMode": "normal",
             "skillReferences": [],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
             "documentContext": {
               "rootPath": "/tmp/research",
               "path": "/tmp/research/稿.md",
               "editorRevision": 0,
-              "sourceText": "正文😀\n",
-              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+              "textRef": 1
             },
             "writingSpec": {
               "path": "/tmp/research/稿.md",
               "version": "1111111111111111111111111111111111111111111111111111111111111111",
               "text": "每節先講結論🙂"
             },
-            "references": []
+            "references": [],
+            "texts": [
+              "",
+              "正文😀\n"
+            ]
           }
         }
       }
@@ -1000,22 +1023,26 @@
             "requestedThinkingMode": "normal",
             "skillReferences": [],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
             "documentContext": {
               "rootPath": "/tmp/research",
               "path": "/tmp/research/稿.md",
               "editorRevision": 0,
-              "sourceText": "正文😀\n",
-              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+              "textRef": 1
             },
             "writingSpec": {
               "path": "/tmp/research/other.md",
               "version": "1111111111111111111111111111111111111111111111111111111111111111",
               "text": "每節先講結論🙂"
             },
-            "references": []
+            "references": [],
+            "texts": [
+              "",
+              "正文😀\n"
+            ]
           }
         }
       },
@@ -1041,15 +1068,18 @@
             "requestedThinkingMode": "normal",
             "skillReferences": [],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
             "writingSpec": {
               "path": "/tmp/research/稿.md",
               "version": "1111111111111111111111111111111111111111111111111111111111111111",
               "text": "每節先講結論🙂"
             },
-            "references": []
+            "references": [],
+            "texts": [
+              ""
+            ]
           }
         }
       },
@@ -1075,21 +1105,25 @@
             "requestedThinkingMode": "normal",
             "skillReferences": [],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
             "documentContext": {
               "rootPath": "/tmp/research",
               "path": "/tmp/research/稿.md",
               "editorRevision": 0,
-              "sourceText": "正文😀\n",
-              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+              "textRef": 1
             },
             "writingSpec": {
               "path": "/tmp/research/稿.md",
               "text": "每節先講結論🙂"
             },
-            "references": []
+            "references": [],
+            "texts": [
+              "",
+              "正文😀\n"
+            ]
           }
         }
       },
@@ -1114,15 +1148,15 @@
             "requestedThinkingMode": "normal",
             "skillReferences": [],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
             "documentContext": {
               "rootPath": "/tmp/research",
               "path": "/tmp/research/稿.md",
               "editorRevision": 0,
-              "sourceText": "正文😀\n",
-              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+              "textRef": 1
             },
             "writingSpec": {
               "path": "/tmp/research/稿.md",
@@ -1132,7 +1166,11 @@
             "writingAction": {
               "kind": "propose"
             },
-            "references": []
+            "references": [],
+            "texts": [
+              "",
+              "正文😀\n"
+            ]
           }
         }
       }
@@ -1156,14 +1194,17 @@
             "requestedThinkingMode": "normal",
             "skillReferences": [],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
             "writingAction": {
               "kind": "try",
               "requirements": "讀者是大學部學生🙂"
             },
-            "references": []
+            "references": [],
+            "texts": [
+              ""
+            ]
           }
         }
       }
@@ -1187,15 +1228,15 @@
             "requestedThinkingMode": "normal",
             "skillReferences": [],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
             "documentContext": {
               "rootPath": "/tmp/research",
               "path": "/tmp/research/稿.md",
               "editorRevision": 0,
-              "sourceText": "正文😀\n",
-              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+              "textRef": 1
             },
             "writingSpec": {
               "path": "/tmp/research/稿.md",
@@ -1205,7 +1246,11 @@
             "writingAction": {
               "kind": "save"
             },
-            "references": []
+            "references": [],
+            "texts": [
+              "",
+              "正文😀\n"
+            ]
           }
         }
       },
@@ -1230,15 +1275,15 @@
             "requestedThinkingMode": "normal",
             "skillReferences": [],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
             "documentContext": {
               "rootPath": "/tmp/research",
               "path": "/tmp/research/稿.md",
               "editorRevision": 0,
-              "sourceText": "正文😀\n",
-              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+              "textRef": 1
             },
             "writingSpec": {
               "path": "/tmp/research/稿.md",
@@ -1249,7 +1294,11 @@
               "kind": "propose",
               "requirements": "讀者是大學部學生"
             },
-            "references": []
+            "references": [],
+            "texts": [
+              "",
+              "正文😀\n"
+            ]
           }
         }
       },
@@ -1275,15 +1324,15 @@
             "requestedThinkingMode": "normal",
             "skillReferences": [],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
             "documentContext": {
               "rootPath": "/tmp/research",
               "path": "/tmp/research/稿.md",
               "editorRevision": 0,
-              "sourceText": "正文😀\n",
-              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+              "textRef": 1
             },
             "writingSpec": {
               "path": "/tmp/research/稿.md",
@@ -1294,7 +1343,11 @@
               "kind": "try",
               "requirements": " \n"
             },
-            "references": []
+            "references": [],
+            "texts": [
+              "",
+              "正文😀\n"
+            ]
           }
         }
       },
@@ -1320,15 +1373,15 @@
             "requestedThinkingMode": "normal",
             "skillReferences": [],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
             "documentContext": {
               "rootPath": "/tmp/research",
               "path": "/tmp/research/稿.md",
               "editorRevision": 0,
-              "sourceText": "正文😀\n",
-              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+              "textRef": 1
             },
             "writingSpec": {
               "path": "/tmp/research/稿.md",
@@ -1338,7 +1391,11 @@
             "writingAction": {
               "kind": "analyze"
             },
-            "references": []
+            "references": [],
+            "texts": [
+              "",
+              "正文😀\n"
+            ]
           }
         }
       }
@@ -1362,13 +1419,16 @@
             "requestedThinkingMode": "normal",
             "skillReferences": [],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
             "writingAction": {
               "kind": "analyze"
             },
-            "references": []
+            "references": [],
+            "texts": [
+              ""
+            ]
           }
         }
       },
@@ -1394,14 +1454,17 @@
             "requestedThinkingMode": "normal",
             "skillReferences": [],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
             "writingAction": {
               "kind": "draft",
               "requirements": "學生會 Python🙂"
             },
-            "references": []
+            "references": [],
+            "texts": [
+              ""
+            ]
           }
         }
       }
@@ -1425,8 +1488,8 @@
             "requestedThinkingMode": "normal",
             "skillReferences": [],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
             "references": [
               {
@@ -1444,6 +1507,9 @@
                   "endUtf16": 2
                 }
               }
+            ],
+            "texts": [
+              ""
             ]
           }
         }
@@ -1468,8 +1534,8 @@
             "requestedThinkingMode": "normal",
             "skillReferences": [],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
             "references": [
               {
@@ -1486,6 +1552,9 @@
                   "endUtf16": 2
                 }
               }
+            ],
+            "texts": [
+              ""
             ]
           }
         }
@@ -1512,8 +1581,8 @@
             "requestedThinkingMode": "normal",
             "skillReferences": [],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
             "references": [
               {
@@ -1531,6 +1600,9 @@
                   "endUtf16": 2
                 }
               }
+            ],
+            "texts": [
+              ""
             ]
           }
         }
@@ -1556,15 +1628,15 @@
             "requestedThinkingMode": "normal",
             "skillReferences": [],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
             "documentContext": {
               "rootPath": "/tmp/research",
               "path": "/tmp/research/稿.md",
               "editorRevision": 0,
-              "sourceText": "正文😀\n",
-              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+              "textRef": 1
             },
             "writingSpec": {
               "path": "/tmp/research/稿.md",
@@ -1574,7 +1646,11 @@
             "writingAction": {
               "kind": "draft"
             },
-            "references": []
+            "references": [],
+            "texts": [
+              "",
+              "正文😀\n"
+            ]
           }
         }
       },
@@ -2098,10 +2174,13 @@
               }
             ],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
-            "references": []
+            "references": [],
+            "texts": [
+              ""
+            ]
           }
         }
       }
@@ -2131,10 +2210,13 @@
               }
             ],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
-            "references": []
+            "references": [],
+            "texts": [
+              ""
+            ]
           }
         }
       }
@@ -2164,10 +2246,13 @@
               }
             ],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
-            "references": []
+            "references": [],
+            "texts": [
+              ""
+            ]
           }
         }
       },
@@ -2199,10 +2284,13 @@
               }
             ],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
-            "references": []
+            "references": [],
+            "texts": [
+              ""
+            ]
           }
         }
       },
@@ -2234,10 +2322,13 @@
               }
             ],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
-            "references": []
+            "references": [],
+            "texts": [
+              ""
+            ]
           }
         }
       },
@@ -2269,10 +2360,13 @@
               }
             ],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
-            "references": []
+            "references": [],
+            "texts": [
+              ""
+            ]
           }
         }
       },
@@ -2304,10 +2398,13 @@
               }
             ],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
-            "references": []
+            "references": [],
+            "texts": [
+              ""
+            ]
           }
         }
       },
@@ -2340,10 +2437,13 @@
               }
             ],
             "projectRules": {
-              "text": "",
-              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "textRef": 0
             },
-            "references": []
+            "references": [],
+            "texts": [
+              ""
+            ]
           }
         }
       },
@@ -3392,10 +3492,13 @@
               "requestedThinkingMode": "normal",
               "skillReferences": [],
               "projectRules": {
-                "text": "",
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "textRef": 0
               },
-              "references": []
+              "references": [],
+              "texts": [
+                ""
+              ]
             }
           }
         },
@@ -3636,10 +3739,13 @@
               "requestedThinkingMode": "normal",
               "skillReferences": [],
               "projectRules": {
-                "text": "",
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "textRef": 0
               },
-              "references": []
+              "references": [],
+              "texts": [
+                ""
+              ]
             }
           }
         },
@@ -3890,10 +3996,13 @@
               "requestedThinkingMode": "normal",
               "skillReferences": [],
               "projectRules": {
-                "text": "",
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "textRef": 0
               },
-              "references": []
+              "references": [],
+              "texts": [
+                ""
+              ]
             }
           }
         },
@@ -3938,10 +4047,13 @@
               "requestedThinkingMode": "normal",
               "skillReferences": [],
               "projectRules": {
-                "text": "",
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "textRef": 0
               },
-              "references": []
+              "references": [],
+              "texts": [
+                ""
+              ]
             }
           }
         },
@@ -3991,10 +4103,13 @@
               "requestedThinkingMode": "normal",
               "skillReferences": [],
               "projectRules": {
-                "text": "",
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "textRef": 0
               },
-              "references": []
+              "references": [],
+              "texts": [
+                ""
+              ]
             }
           }
         },
@@ -4044,10 +4159,13 @@
               "requestedThinkingMode": "normal",
               "skillReferences": [],
               "projectRules": {
-                "text": "",
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "textRef": 0
               },
-              "references": []
+              "references": [],
+              "texts": [
+                ""
+              ]
             }
           }
         },
@@ -4112,10 +4230,13 @@
               "requestedThinkingMode": "normal",
               "skillReferences": [],
               "projectRules": {
-                "text": "",
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "textRef": 0
               },
-              "references": []
+              "references": [],
+              "texts": [
+                ""
+              ]
             }
           }
         },
@@ -4180,10 +4301,13 @@
               "requestedThinkingMode": "normal",
               "skillReferences": [],
               "projectRules": {
-                "text": "",
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "textRef": 0
               },
-              "references": []
+              "references": [],
+              "texts": [
+                ""
+              ]
             }
           }
         },
@@ -4237,10 +4361,13 @@
               "requestedThinkingMode": "normal",
               "skillReferences": [],
               "projectRules": {
-                "text": "",
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "textRef": 0
               },
-              "references": []
+              "references": [],
+              "texts": [
+                ""
+              ]
             }
           }
         },
@@ -4294,10 +4421,13 @@
               "requestedThinkingMode": "normal",
               "skillReferences": [],
               "projectRules": {
-                "text": "",
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "textRef": 0
               },
-              "references": []
+              "references": [],
+              "texts": [
+                ""
+              ]
             }
           }
         },
@@ -4346,10 +4476,13 @@
               "requestedThinkingMode": "normal",
               "skillReferences": [],
               "projectRules": {
-                "text": "",
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "textRef": 0
               },
-              "references": []
+              "references": [],
+              "texts": [
+                ""
+              ]
             }
           }
         },
@@ -4398,10 +4531,13 @@
               "requestedThinkingMode": "normal",
               "skillReferences": [],
               "projectRules": {
-                "text": "",
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "textRef": 0
               },
-              "references": []
+              "references": [],
+              "texts": [
+                ""
+              ]
             }
           }
         },
@@ -4446,10 +4582,13 @@
               "requestedThinkingMode": "normal",
               "skillReferences": [],
               "projectRules": {
-                "text": "",
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "textRef": 0
               },
-              "references": []
+              "references": [],
+              "texts": [
+                ""
+              ]
             }
           }
         },
@@ -4492,10 +4631,13 @@
               "requestedThinkingMode": "normal",
               "skillReferences": [],
               "projectRules": {
-                "text": "",
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "textRef": 0
               },
-              "references": []
+              "references": [],
+              "texts": [
+                ""
+              ]
             }
           }
         },
@@ -4539,10 +4681,13 @@
               "requestedThinkingMode": "normal",
               "skillReferences": [],
               "projectRules": {
-                "text": "",
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "textRef": 0
               },
-              "references": []
+              "references": [],
+              "texts": [
+                ""
+              ]
             }
           }
         },
@@ -4581,10 +4726,13 @@
               "requestedThinkingMode": "normal",
               "skillReferences": [],
               "projectRules": {
-                "text": "",
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "textRef": 0
               },
-              "references": []
+              "references": [],
+              "texts": [
+                ""
+              ]
             }
           }
         },
@@ -5198,10 +5346,13 @@
               "requestedThinkingMode": "normal",
               "skillReferences": [],
               "projectRules": {
-                "text": "",
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "textRef": 0
               },
-              "references": []
+              "references": [],
+              "texts": [
+                ""
+              ]
             }
           }
         },
@@ -5266,10 +5417,13 @@
               "requestedThinkingMode": "normal",
               "skillReferences": [],
               "projectRules": {
-                "text": "",
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "textRef": 0
               },
-              "references": []
+              "references": [],
+              "texts": [
+                ""
+              ]
             }
           }
         },
@@ -5336,10 +5490,13 @@
               "requestedThinkingMode": "normal",
               "skillReferences": [],
               "projectRules": {
-                "text": "",
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "textRef": 0
               },
-              "references": []
+              "references": [],
+              "texts": [
+                ""
+              ]
             }
           }
         },
@@ -5436,10 +5593,13 @@
               "requestedThinkingMode": "normal",
               "skillReferences": [],
               "projectRules": {
-                "text": "",
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "textRef": 0
               },
-              "references": []
+              "references": [],
+              "texts": [
+                ""
+              ]
             }
           }
         },
@@ -5629,10 +5789,13 @@
               "requestedThinkingMode": "normal",
               "skillReferences": [],
               "projectRules": {
-                "text": "",
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "textRef": 0
               },
-              "references": []
+              "references": [],
+              "texts": [
+                ""
+              ]
             }
           }
         },
@@ -5717,10 +5880,13 @@
               "requestedThinkingMode": "normal",
               "skillReferences": [],
               "projectRules": {
-                "text": "",
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "textRef": 0
               },
-              "references": []
+              "references": [],
+              "texts": [
+                ""
+              ]
             }
           }
         },
@@ -5785,10 +5951,13 @@
               "requestedThinkingMode": "normal",
               "skillReferences": [],
               "projectRules": {
-                "text": "",
-                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "textRef": 0
               },
-              "references": []
+              "references": [],
+              "texts": [
+                ""
+              ]
             }
           }
         },

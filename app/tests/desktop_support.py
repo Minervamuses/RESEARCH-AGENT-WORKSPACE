@@ -14,6 +14,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from agent.config import AgentConfig
 from agent.conversations import ConversationError
+from agent.conversations.packing import pack_context
 from agent.desktop.protocol import request_event, success_result
 from agent.desktop.service import DesktopService
 from agent.extensions.manager import ApplyItemResult, ApplyReport, ExtensionStatus
@@ -330,7 +331,7 @@ def submission(service, params: dict[str, object]) -> dict[str, object]:
     again without them sends its saved context.
     """
     if "submittedContext" in params:
-        return params
+        return {**params, "submittedContext": pack_context(params["submittedContext"])}
     parts = {key: params[key] for key in ("documentContext", "skillReferences") if key in params}
     params = {key: value for key, value in params.items() if key not in parts}
     saved = None
@@ -341,10 +342,10 @@ def submission(service, params: dict[str, object]) -> dict[str, object]:
             snapshot = None
         saved = snapshot.document.turn(params["turnId"]) if snapshot is not None else None
     context = saved.submitted_context if saved is not None else None
-    return {**params, "submittedContext": context or submitted_context(
+    return {**params, "submittedContext": pack_context(context or submitted_context(
         service._project, permission=service.permission_mode,
         thinking=getattr(service.session, "thinking_mode", "normal"), **parts,
-    )}
+    ))}
 
 
 async def _dispatch_approved(service, method, params):

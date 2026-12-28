@@ -255,13 +255,13 @@ def test_closed_document_keeps_only_the_last_submitted_snapshot(tmp_path, monkey
         retry_turn = uuid.uuid4().hex
         model.fail_before_answer = True
         with pytest.raises(DesktopServiceError):
-            await service.dispatch("session.turn", {
+            await service.dispatch("session.turn", submission(service, {
                 "text": "分析重試", "turnId": retry_turn, "retry": False, "submittedContext": submitted(opened),
-            })
+            }))
         failed_prompt = model.calls[-1][-1].content
-        await service.dispatch("session.turn", {
+        await service.dispatch("session.turn", submission(service, {
             "text": "分析重試", "turnId": retry_turn, "retry": True, "submittedContext": submitted(opened),
-        })
+        }))
         retried = model.calls[-1]
         assert retried[-1].content == failed_prompt  # The retry resends the saved input verbatim.
         history = [message.content for message in retried[:-1] if isinstance(message, HumanMessage)]

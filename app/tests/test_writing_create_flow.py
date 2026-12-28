@@ -11,6 +11,7 @@ from langchain_core.messages import SystemMessage, ToolMessage
 
 from agent.desktop.errors import DesktopServiceError
 from agent.document_context import SNAPSHOT_HEADER, WRITING_SPEC_HEADER, WRITING_TRIAL_HEADER, iter_document_blocks
+from desktop_support import submission
 from writing_support import _desk
 
 DRAFT, TEXT = {"kind": "draft"}, "Draft a new document."
@@ -208,9 +209,9 @@ def test_the_next_day_another_conversation_continues_the_document(tmp_path, monk
                 }))
 
         sink.request_id = "turn-1"
-        await desk.service.dispatch("session.turn", {
+        await desk.service.dispatch("session.turn", submission(desk.service, {
             "text": "把這段改短", "turnId": uuid.uuid4().hex, "retry": False, "submittedContext": context,
-        }, event_sink=sink)
+        }), event_sink=sink)
         assert (await applied["task"])["status"] == "saved"
         assert path.read_text(encoding="utf-8") == BODY.replace("先建立一個張量。", "先建張量。")
         assert SPEC in desk.prompt() or json.dumps(SPEC, ensure_ascii=False)[1:-1] in desk.prompt()

@@ -22,6 +22,7 @@ import pytest
 
 from desktop_support import submitted_context
 from agent.conversations import ConversationRepository
+from agent.conversations.packing import pack_context
 from agent.desktop.protocol import PROTOCOL_VERSION, parse_line
 
 
@@ -115,7 +116,7 @@ class Backend:
     def send_turn(self, text: str, turn_id: str, *, retry: bool = False, permission: str = "ask") -> str:
         return self.send("session.turn", {
             "text": text, "turnId": turn_id, "retry": retry,
-            "submittedContext": submitted_context(self.opened, permission=permission),
+            "submittedContext": pack_context(submitted_context(self.opened, permission=permission)),
         })
 
     def turn(self, text: str, turn_id: str, *, retry: bool = False) -> dict[str, Any]:
