@@ -1,5 +1,8 @@
 import { sameSelection, type ConversationSelection } from "../conversations.ts";
-import type { PermissionMode, SessionCreatedDto, SubmittedContext } from "../protocol.ts";
+import type {
+  DocumentContextDto, PermissionMode, ProjectWorkspaceDto, Reference, SessionCreatedDto, SubmittedContext,
+} from "../protocol.ts";
+import { backgroundDocumentContext } from "./documents.ts";
 import { packContext } from "./packing.ts";
 
 export type SlashCommands = SessionCreatedDto["slashCommands"];
@@ -110,6 +113,29 @@ export function handleComposerKey(
     event.preventDefault();
     actions.submit();
   }
+}
+
+/** Everything a new turn is sent with. *inspected* is the project as it is on disk now. */
+export function newTurnContext({ project, inspected, session, draft, selectedSkills, document, writingSpec, writingAction, references }: {
+  project: ProjectWorkspaceDto; inspected: ProjectWorkspaceDto; session: SessionCreatedDto; draft: string;
+  selectedSkills: ReadonlySet<string>; document: DocumentContextDto | null;
+  writingSpec: SubmittedContext["writingSpec"]; writingAction: SubmittedContext["writingAction"]; references: Reference[];
+}): SubmittedContext {
+  if (inspected.status !== "ready" || inspected.projectId !== project.projectId ||
+      inspected.rootPath !== project.rootPath || inspected.historyDirectory !== project.historyDirectory) {
+    throw new Error("The project history configuration changed. Reopen the project before sending; your draft is retained.");
+  }
+  const documentContext = backgroundDocumentContext(document);
+  return {
+    projectId: project.projectId, rootPath: project.rootPath,
+    permissionMode: session.permissionMode, requestedThinkingMode: session.thinkingMode,
+    skillReferences: inlineSkillReferences(draft, session.loadedSkills, selectedSkills),
+    projectRules: { text: inspected.rulesText, fingerprint: inspected.rulesFingerprint },
+    ...(documentContext === undefined ? {} : { documentContext }),
+    ...(writingSpec === undefined ? {} : { writingSpec }),
+    ...(writingAction === undefined ? {} : { writingAction }),
+    references,
+  };
 }
 
 export function checkSubmissionSize(text: string, submittedContext: SubmittedContext): void {

@@ -92,14 +92,6 @@ import { DOCUMENT_COLUMN, SIDEBAR_COLUMN, useColumnResize } from "./hooks/useCol
 import { useDocumentOutline } from "./hooks/useDocumentOutline.ts";
 import { useExtensions } from "./hooks/useExtensions.ts";
 import {
-  createOutlineTracker,
-  emptyOutlineDocument,
-  performOutlineClick,
-  type EditorOutlineHandle,
-  type OutlineNode,
-  type OutlineTracker,
-} from "./lib/outline/index.ts";
-import {
   beginExtensionPreview,
   canPreviewExtensions,
   canRestartForExtensions,
@@ -114,12 +106,11 @@ import {
 import {
   checkSubmissionSize,
   composerSlashCommands,
-  inlineSkillReferences,
+  newTurnContext,
   retrySettingsMatch,
   type SlashCatalogOwner,
 } from "./lib/composer.ts";
 import {
-  backgroundDocumentContext,
   documentContextPayload,
   documentReference,
 } from "./lib/documents.ts";
@@ -1320,32 +1311,21 @@ export default function App() {
     const turnId = submission.turnId;
     const references = commentedReferences(conversationRef.current);
     // A new document is drafted without the open one, whose text and requirements are not meant for it.
-    const background = writingAction?.kind === "draft" ? undefined : backgroundDocumentContext(documentSession.getState().document);
+    const background = writingAction?.kind === "draft" ? null : documentSession.getState().document;
     let submittedContext = submission.retry ? structuredClone(conversationRef.current.submittedContext) : null;
     let tracked;
     try {
       if (!submission.retry) {
         const inspected = await api.workspaceSelect({ rootPath: selectedProject.rootPath, action: "inspect" });
         if (!ownsOperation(owner, workspaceOperation.current)) return;
-        if (inspected.status !== "ready" || inspected.projectId !== selectedProject.projectId ||
-            inspected.rootPath !== selectedProject.rootPath || inspected.historyDirectory !== selectedProject.historyDirectory) {
-          throw new Error("The project history configuration changed. Reopen the project before sending; your draft is retained.");
-        }
         // Read at send time, so an outside change to the requirements is seen
         // here. Unreadable requirements never block writing.
-        const writingSpec = background === undefined ? undefined
-          : writingForSubmission(await writingStore.refresh());
+        const saved = background === null ? null : await writingStore.refresh();
         if (!ownsOperation(owner, workspaceOperation.current)) return;
-        submittedContext = {
-          projectId: selected.projectId, rootPath: selectedProject.rootPath,
-          permissionMode: session.permissionMode, requestedThinkingMode: session.thinkingMode,
-          skillReferences: inlineSkillReferences(draft, session.loadedSkills, selectedSkillNamesRef.current),
-          projectRules: { text: inspected.rulesText, fingerprint: inspected.rulesFingerprint },
-          ...(background === undefined ? {} : { documentContext: background }),
-          ...(writingSpec === undefined ? {} : { writingSpec }),
-          ...(writingAction === undefined ? {} : { writingAction }),
-          references,
-        };
+        submittedContext = newTurnContext({
+          project: selectedProject, inspected, session, draft, selectedSkills: selectedSkillNamesRef.current,
+          document: background, writingSpec: writingForSubmission(saved), writingAction, references,
+        });
       }
       if (submittedContext === null) throw new Error("This turn was not sent from the message box. Send it as a new turn.");
       checkSubmissionSize(draft, submittedContext);
@@ -1696,69 +1676,13 @@ export default function App() {
   const writingActionsReady = renderConversation && conversation.selected !== null && lifecycleReady && idle && !writing.saving;
 
   const [sidebarViewState, setSidebarViewState] = useState<SidebarViewState>(INITIAL_SIDEBAR_VIEW_STATE);
-  const {
-    outline: documentOutline,
-    collapsedIds: outlineCollapsedIds,
-    toggleCollapsed: toggleOutlineCollapsed,
-    setCollapsed: setOutlineCollapsed,
-    refreshNow: refreshOutlineNow,
-  } = useDocumentOutline(documentValue);
-  const outlineTrackerRef = useRef<OutlineTracker | null>(null);
-  if (outlineTrackerRef.current === null) {
-    outlineTrackerRef.current = createOutlineTracker();
-  }
-  const editorOutlineHandleRef = useRef<EditorOutlineHandle | null>(null);
-  const outlineFileKey = documentValue ? `${documentValue.rootPath}\0${documentValue.path}` : null;
-  const lastTrackedFileKeyRef = useRef<string | null>(outlineFileKey);
-
-  useEffect(() => {
-    if (lastTrackedFileKeyRef.current !== outlineFileKey) {
-      lastTrackedFileKeyRef.current = outlineFileKey;
-      outlineTrackerRef.current?.reset();
-    }
-    outlineTrackerRef.current?.setOutline(documentOutline);
-  }, [outlineFileKey, documentOutline]);
-
-  const handleOutlineCursorLine = useCallback((lineNumber: number) => {
-    outlineTrackerRef.current?.reportCursorLine(lineNumber);
-  }, []);
-  const handleOutlineViewport = useCallback(({ topLine, scrollTop }: { topLine: number; scrollTop: number }) => {
-    outlineTrackerRef.current?.reportViewport(topLine, scrollTop);
-  }, []);
-  const handleEditorOutlineHandle = useCallback((handle: EditorOutlineHandle | null) => {
-    editorOutlineHandleRef.current = handle;
-  }, []);
-  const handleSelectOutlineNode = useCallback((node: OutlineNode) => {
-    const currentDoc = documentSession.getState().document;
-    performOutlineClick({
-      clickedNode: node,
-      outline: documentOutline,
-      currentSourceText: currentDoc?.sourceText ?? null,
-      refreshOutline: () => (
-        currentDoc ? refreshOutlineNow(currentDoc.path, currentDoc.sourceText) : emptyOutlineDocument()
-      ),
-      tracker: outlineTrackerRef.current!,
-      handle: editorOutlineHandleRef.current,
-    });
-  }, [documentOutline, refreshOutlineNow]);
+  const outline = useDocumentOutline(documentValue);
   const handleSelectSidebarView = useCallback((target: SidebarView) => {
     setSidebarViewState((prev) => selectSidebarView(prev, target));
   }, []);
 
   const sidebarColumn = useColumnResize(SIDEBAR_COLUMN);
   const documentColumn = useColumnResize(DOCUMENT_COLUMN);
-
-  const outlineViewNode = (
-    <OutlineView
-      documentPath={documentValue?.path ?? null}
-      outline={documentOutline}
-      collapsedIds={outlineCollapsedIds}
-      tracker={outlineTrackerRef.current}
-      onToggleCollapse={toggleOutlineCollapsed}
-      onSetCollapsed={setOutlineCollapsed}
-      onSelect={handleSelectOutlineNode}
-    />
-  );
 
   return (
     <div className={`app-shell${sidebarViewState.collapsed ? " sidebar-collapsed" : ""}`} ref={sidebarColumn.ref} style={sidebarColumn.style}>
@@ -1785,7 +1709,7 @@ export default function App() {
             onOpenMenu={(menu, returnFocus) => { conversationMenuReturnFocusRef.current = returnFocus; setConversationMenu(menu); }}
             onLifecycle={runLifecycle}
             view={sidebarViewState.view}
-            outlineContent={outlineViewNode}
+            outlineContent={<OutlineView {...outline.view} />}
             researchContent={<ResearchStatusView
               projectId={activeProjectId} {...research}
               disabled={!lifecycleReady} onRefresh={() => activeProjectId !== null && void researchStore.update(activeProjectId)}
@@ -1825,9 +1749,7 @@ export default function App() {
             editor={{
               loadId: documentState.loadId, onChange: documentSession.edit, annotationControls, citationEntries,
               onAddReference: renderConversation && idle && !chooserOpen ? addDocumentReference : undefined,
-              onCursorLine: handleOutlineCursorLine,
-              onViewport: handleOutlineViewport,
-              onHandle: handleEditorOutlineHandle,
+              ...outline.editor,
             }}
             citation={lifecycleReady ? {
               refreshToken: turnsEnded + documentState.diskChanges, api, contextPayload: documentContextPayload, onEntries: setCitationEntries,

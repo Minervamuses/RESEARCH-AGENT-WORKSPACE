@@ -1,26 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  createOutlineTracker,
   emptyOutlineDocument,
   OUTLINE_DEBOUNCE_MS,
   parseOutline,
+  performOutlineClick,
   planOutlineUpdate,
   pruneCollapsedIds,
   toggleCollapsedId,
+  type EditorOutlineHandle,
   type OutlineDocument,
+  type OutlineNode,
   type OutlineSourceInput,
 } from "../lib/outline/index.ts";
 import type { DocumentContextDto } from "../protocol.ts";
 
-export interface UseDocumentOutlineResult {
-  outline: OutlineDocument;
-  collapsedIds: ReadonlySet<string>;
-  toggleCollapsed: (id: string) => void;
-  setCollapsed: (id: string, collapsed: boolean) => void;
-  /** Synchronously re-parse the current file (cancelling any pending debounce) and return the fresh outline. */
-  refreshNow: (path: string, sourceText: string) => OutlineDocument;
-}
-
-export function useDocumentOutline(documentValue: DocumentContextDto | null): UseDocumentOutlineResult {
+/** The outline of the open document: props for its view, and for the editor that moves with it. */
+export function useDocumentOutline(documentValue: DocumentContextDto | null) {
   const rootPath = documentValue?.rootPath ?? null;
   const path = documentValue?.path ?? null;
   const sourceText = documentValue?.sourceText ?? null;
@@ -104,6 +100,7 @@ export function useDocumentOutline(documentValue: DocumentContextDto | null): Us
     });
   }, []);
 
+  /** Parse the current text at once, without waiting for the author to stop typing. */
   const refreshNow = useCallback((currentPath: string, currentSourceText: string): OutlineDocument => {
     cancelTimer();
     const parsed = parseOutline(currentPath, currentSourceText);
@@ -117,5 +114,28 @@ export function useDocumentOutline(documentValue: DocumentContextDto | null): Us
   }, [cancelTimer, rootPath]);
 
   const outline = outlineState.fileKey === currentFileKey ? outlineState.outline : emptyOutlineDocument();
-  return { outline, collapsedIds, toggleCollapsed, setCollapsed, refreshNow };
+
+  const [tracker] = useState(createOutlineTracker);
+  const editorRef = useRef<EditorOutlineHandle | null>(null);
+  const trackedFileRef = useRef(currentFileKey);
+  useEffect(() => {
+    if (trackedFileRef.current !== currentFileKey) {
+      trackedFileRef.current = currentFileKey;
+      tracker.reset();
+    }
+    tracker.setOutline(outline);
+  }, [currentFileKey, outline, tracker]);
+  const editor = useMemo(() => ({
+    onCursorLine: (lineNumber: number) => tracker.reportCursorLine(lineNumber),
+    onViewport: ({ topLine, scrollTop }: { topLine: number; scrollTop: number }) => tracker.reportViewport(topLine, scrollTop),
+    onHandle: (handle: EditorOutlineHandle | null) => { editorRef.current = handle; },
+  }), [tracker]);
+  const onSelect = useCallback((clickedNode: OutlineNode) => {
+    performOutlineClick({
+      clickedNode, outline, tracker, currentSourceText: sourceText, handle: editorRef.current,
+      refreshOutline: () => path !== null && sourceText !== null ? refreshNow(path, sourceText) : emptyOutlineDocument(),
+    });
+  }, [outline, path, refreshNow, sourceText, tracker]);
+
+  return { view: { documentPath: path, outline, collapsedIds, tracker, onToggleCollapse: toggleCollapsed, onSetCollapsed: setCollapsed, onSelect }, editor };
 }
