@@ -55,6 +55,9 @@ async def _serve(service: Any, *lines: bytes) -> list[dict[str, Any]]:
 
 
 class _Service:
+    def begin_close(self) -> None:
+        pass
+
     async def close(self) -> None:
         pass
 
@@ -604,6 +607,9 @@ class _StuckTurnService(_Service):
             finally:
                 self.cancelled = True
         raise AssertionError(method)
+
+    def begin_close(self) -> None:
+        assert not self.cancelled
 
     async def close(self) -> None:
         self.closed_after_cancel = self.cancelled

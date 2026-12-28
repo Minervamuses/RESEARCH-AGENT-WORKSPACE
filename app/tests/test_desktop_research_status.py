@@ -449,6 +449,21 @@ def test_renaming_onto_an_existing_item_merges_both_histories():
     assert list(report.items) == ["甲"]
 
 
+def test_a_second_change_to_a_renamed_item_and_a_name_repeated_as_its_old_one_apply():
+    turn = status.Turn(user="改名", assistant="好", source=status.Source(
+        conversationId=uuid4().hex, turnId=uuid4().hex, title="提問", turnNumber=1, date="2026-12-01T10:00:00Z",
+    ))
+
+    def change(name, note, previous=""):
+        return _change("進行中", note).model_copy(update={"name": name, "previousName": previous})
+
+    report = status.Report(projectId="one")
+    assert status._apply(report, [turn], status.BatchResult(overview="概況", changes=[
+        change("甲", "一", "甲"), change("乙", "二", "甲"), change("乙", "三", "甲"),
+    ])) == []
+    assert {name: [entry.note for entry in entries] for name, entries in report.items.items()} == {"乙": ["一", "二", "三"]}
+
+
 def test_passage_comments_are_the_authors_words_and_the_passage_is_only_context(tmp_path, monkeypatch):
     service, project, repo = _project(tmp_path)
     commented = _turn(repo, project, "2026-12-11", "", "好", references=[("論點" * 300, "這段改成先講結論"), ("第二段", "刪掉")])

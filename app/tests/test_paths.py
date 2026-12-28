@@ -20,6 +20,13 @@ def test_a_file_keeps_its_permissions_and_a_new_one_is_readable(tmp_path):
     assert _mode(path) == 0o600 and list(tmp_path.iterdir()) == [path]
 
 
+def test_the_longest_name_a_file_can_have_is_written(tmp_path):
+    path = tmp_path / f"{'研' * 84}.md"
+    assert len(path.name.encode()) == 255
+    write_bytes_atomic(path, b"one")
+    assert list(tmp_path.iterdir()) == [path]
+
+
 @pytest.mark.parametrize("step", ["check", "fsync", "replace", "exclusive"])
 def test_a_write_that_fails_leaves_the_old_file_and_nothing_else(tmp_path, monkeypatch, step):
     path = tmp_path / "notes.md"

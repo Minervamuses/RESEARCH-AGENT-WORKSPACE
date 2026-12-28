@@ -59,7 +59,7 @@ def write_bytes_atomic(
             mode = path.stat().st_mode & 0o7777
         except FileNotFoundError:
             mode = 0o644
-    temporary = path.parent / f".{path.name}.{uuid.uuid4().hex}.tmp"
+    temporary = path.parent / f".{uuid.uuid4().hex}.tmp"
     try:
         with open(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as handle:
             handle.write(data)

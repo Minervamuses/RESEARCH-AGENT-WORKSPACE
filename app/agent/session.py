@@ -207,6 +207,8 @@ class ChatSession:
             extension_startup_diagnostics
         )
         self.system_prompt_message = SystemMessage(content=system_prompt)
+        # Set when the app is closing: a turn cut off by that was not stopped by the author.
+        self.closing = False
         self.session_id = session_id or uuid.uuid4().hex
         if not is_canonical_uuid4_hex(self.session_id):
             raise ValueError("session_id must be canonical UUIDv4 hex")
@@ -1282,7 +1284,7 @@ class ChatSession:
             except asyncio.CancelledError:
                 await self._fail_active_turn(
                     state="interrupted",
-                    code="cancelled",
+                    code="interrupted" if self.closing else "cancelled",
                     message="The command was cancelled before completion.",
                     retryable=failure_retryable,
                 )
@@ -1426,7 +1428,7 @@ class ChatSession:
             trace_state = "cancelled"
             await self._fail_active_turn(
                 state="interrupted",
-                code="cancelled",
+                code="interrupted" if self.closing else "cancelled",
                 message="The turn was cancelled before completion.",
             )
             raise

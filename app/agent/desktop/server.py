@@ -182,6 +182,7 @@ class DesktopServer:
         try:
             input_valid = await self._read_requests(reader)
             # Nobody is waiting for answers any more: a turn saves "interrupted" and stops its commands.
+            self._service.begin_close()
             tasks = tuple(self._active_tasks)
             for task in tasks:
                 task.cancel()

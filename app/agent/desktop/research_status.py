@@ -214,7 +214,10 @@ def _rejection(report: Report, batch: list[Turn], change: Change) -> str | None:
             return "引文不在你的訊息裡"
     elif change.status in ("已完成", "已定案", "已放棄"):
         return f"「{change.status}」缺少你的確認"
-    if change.previousName and change.previousName not in report.items:
+    # An earlier change may have renamed it already; then the new name is there.
+    if change.previousName and not {change.previousName, change.name.strip()} & set(report.items) and (
+        change.previousName != change.name.strip()
+    ):
         return f"找不到原項目〈{change.previousName}〉"
     return None
 
@@ -234,7 +237,7 @@ def _apply(report: Report, batch: list[Turn], result: BatchResult) -> list[str]:
         turn = batch[change.source - 1]
         name = change.name.strip()
         quote = find_passage(change.quote, turn.user)
-        if change.previousName and change.previousName != name:
+        if change.previousName != name and change.previousName in report.items:
             # Renaming onto an existing item means the two are the same item.
             history = report.items.pop(change.previousName) + report.items.pop(name, [])
             report.items[name] = sorted(history, key=_date)

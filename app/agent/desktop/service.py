@@ -411,6 +411,11 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
     # --- bibliography.* (adapters over skills.citation) ---------------------
 
 
+    def begin_close(self) -> None:
+        """The app is going away: what is cancelled from here on can be sent again."""
+        if self.session is not None:
+            self.session.closing = True
+
     async def close(self) -> None:
         """End what outlives the requests; called once, after all of them have finished."""
         await self._cancel_research()

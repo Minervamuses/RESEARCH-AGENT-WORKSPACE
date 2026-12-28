@@ -327,7 +327,8 @@ def test_closing_the_app_during_a_command_stops_it_and_saves_interrupted(start, 
     second = start()
     second.open(session_id)
     [shown] = second.shown(turn_id)
-    assert (shown["state"], shown["failureRetryable"]) == ("interrupted", True)
+    # "cancelled" would mean the author pressed Stop, and the app offers no retry for that.
+    assert (shown["state"], shown["failureCode"], shown["failureRetryable"]) == ("interrupted", "interrupted", True)
 
 
 def test_closing_the_app_with_an_unanswered_approval_runs_nothing(start, tmp_path):
