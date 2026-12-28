@@ -313,7 +313,7 @@ async def run_case(
     document_path = project / "case.md"
     document_path.write_text(case["document"], encoding="utf-8")
     config = AgentConfig(
-        persist_dir=str(work / "store"),
+        persist_dir=str(work / "store"), state_dir=str(work / "app-state"),
         extension_dropin_dir=str(work / "dropin"), extension_state_dir=str(work / "state"),
     )
     stack = contextlib.ExitStack()

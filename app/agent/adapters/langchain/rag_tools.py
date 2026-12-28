@@ -39,13 +39,7 @@ def _make_rag_runner(tool_name: str, config: AgentConfig):
 
 
 def create_rag_tools(config: AgentConfig) -> list[StructuredTool]:
-    """Create LangChain tools from rag.TOOL_SCHEMAS.
-
-    Chat binds only the interactive retrieval tools. ``rag_list_chunks`` stays
-    available through rag's framework-neutral API, but is not bound here
-    because an unfiltered call can dump the entire raw JSON backup into the
-    prompt.
-    """
+    """Create LangChain tools from rag.TOOL_SCHEMAS."""
     tools: list[StructuredTool] = []
     schemas_by_name = {schema["name"]: schema for schema in TOOL_SCHEMAS}
     for name in DEFAULT_RAG_TOOL_NAMES:

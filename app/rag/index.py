@@ -78,7 +78,7 @@ def read_record(config: RAGConfig) -> dict[str, Any]:
 
 
 def has_index(config: RAGConfig) -> bool:
-    return bool(read_record(config)["files"])
+    return any(entry["sha256"] for entry in read_record(config)["files"].values())
 
 
 def _write_record(config: RAGConfig, record: dict[str, Any]) -> None:
@@ -190,8 +190,12 @@ def apply_index(
 
     check_cancelled()
     store.delete(list(plan.removed))
-    for name in (*plan.removed, *plan.changed):
+    for name in plan.removed:
         record["files"].pop(name, None)
+    for names in pending.values():
+        # Named before anything is written: if this run ends early and the file is
+        # gone by the next one, that run still knows to remove its chunks.
+        record["files"].update({name: {"sha256": None} for name in names})
     live = _by_folder(plan.texts)
     record["folders"] = {folder: value for folder, value in record["folders"].items() if folder in live}
     _write_record(config, record)

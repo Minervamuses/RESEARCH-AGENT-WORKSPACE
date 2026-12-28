@@ -494,12 +494,17 @@ async def _handle_index(
     if parsed.args:
         raise SlashCommandError("/index takes no arguments; start the chat with --project to choose a folder")
     config = context.session.config
-    plan = await plan_project_index(Path(config.project_dir or "."), config, private=(config.state_dir,))
-    if plan.empty:
-        return SlashCommandResult(message=up_to_date(plan))
-    if not sys.stdin.isatty():
-        raise SlashCommandError("/index needs a terminal to confirm the changes")
-    print(render_plan(plan, config))
-    if (await asyncio.to_thread(input, "Apply? [y/N] ")).strip().lower() not in {"y", "yes"}:
-        return SlashCommandResult(message="Nothing was indexed.")
-    return SlashCommandResult(message=render_result(plan, await apply_project_index(plan, config)))
+    try:
+        plan = await plan_project_index(Path(config.project_dir or "."), config, private=(config.state_dir,))
+        if plan.empty:
+            return SlashCommandResult(message=up_to_date(plan))
+        if not sys.stdin.isatty():
+            raise SlashCommandError("/index needs a terminal to confirm the changes")
+        print(render_plan(plan, config))
+        if (await asyncio.to_thread(input, "Apply? [y/N] ")).strip().lower() not in {"y", "yes"}:
+            return SlashCommandResult(message="Nothing was indexed.")
+        return SlashCommandResult(message=render_result(plan, await apply_project_index(plan, config)))
+    except SlashCommandError:
+        raise
+    except Exception as exc:
+        raise SlashCommandError(f"The index could not be completed: {exc}. Run /index again to continue.") from exc

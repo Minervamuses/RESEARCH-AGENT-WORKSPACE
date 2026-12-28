@@ -145,8 +145,52 @@ def test_an_interrupted_write_is_finished_by_the_next_run(tmp_path, monkeypatch)
     monkeypatch.setattr(store, "replace", replace)
 
     plan = _update(root, config)
-    assert (plan.added, plan.changed) == (("b/y.md",), ())
+    assert (plan.added, plan.changed) == ((), ("b/y.md",))
     assert {hit.text for hit in search("fruit", config=config)} == {"third plums", "fourth figs"}
+
+
+def test_a_file_deleted_after_a_failed_run_leaves_no_text_behind(tmp_path, monkeypatch):
+    root, config = _project(tmp_path, "one", {"a/x.md": "first apples", "b/y.md": "old secret"})
+    _update(root, config)
+    (root / "a/x.md").write_text("third plums", encoding="utf-8")
+    (root / "b/y.md").write_text("fourth figs", encoding="utf-8")
+    store, replace = get_store(config), get_store(config).replace
+
+    def refuse(_pids, _chunks):
+        raise ConnectionError("Ollama is not running")
+
+    monkeypatch.setattr(store, "replace", refuse)
+    with pytest.raises(ConnectionError):
+        _update(root, config)
+    monkeypatch.setattr(store, "replace", replace)
+    (root / "b/y.md").unlink()
+
+    assert _update(root, config).removed == ("b/y.md",)
+    assert _stored(config) == ["a/x.md"]
+
+
+def test_a_first_run_that_stored_nothing_is_not_an_index(tmp_path, monkeypatch):
+    root, config = _project(tmp_path, "one", {"a/x.md": "first apples"})
+
+    def refuse(_pids, _chunks):
+        raise ConnectionError("Ollama is not running")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(get_store(config), "replace", refuse)
+        with pytest.raises(ConnectionError):
+            _update(root, config)
+    assert not has_index(config) and search("apples", config=config) == []
+    _update(root, config)
+    assert has_index(config)
+
+
+def test_a_folder_that_may_not_be_read_does_not_stop_the_rest(tmp_path):
+    root, config = _project(tmp_path, "one", {"a/x.md": "first apples", "locked/y.md": "hidden"})
+    (root / "locked").chmod(0)
+    try:
+        assert _update(root, config).added == ("a/x.md",)
+    finally:
+        (root / "locked").chmod(0o755)
 
 
 def test_stop_ends_the_run_and_the_next_one_continues(tmp_path):
@@ -168,7 +212,8 @@ def test_stop_ends_the_run_and_the_next_one_continues(tmp_path):
                         progress=lambda done, total: seen.append(done) if done == 4 else None)
     finally:
         work_callbacks.reset(token)
-    assert 0 < len(plan_index(root, config).added) < 3
+    left = plan_index(root, config)
+    assert not left.added and 0 < len(left.changed) < 3
     _update(root, config)
     assert plan_index(root, config).empty and len(_stored(config)) == 3
 

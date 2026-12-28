@@ -10,7 +10,7 @@ import pytest
 from langchain_core.messages import AIMessage
 
 from agent import project_index
-from agent.cli.slash_commands import SlashCommandContext, build_default_registry, execute_slash_command, parse_slash_command
+from agent.cli.slash_commands import SlashCommandContext, SlashCommandError, build_default_registry, execute_slash_command, parse_slash_command
 from agent.config import AgentConfig
 from agent.desktop.errors import DesktopServiceError
 from agent.session import ChatSession
@@ -146,6 +146,22 @@ def test_index_takes_no_arguments(monkeypatch, tmp_path):
         with pytest.raises(DesktopServiceError, match="takes no arguments"):
             await service.dispatch("session.turn", submission(service, _turn_params("/index notes")))
     asyncio.run(run())
+
+
+def test_a_failed_index_does_not_end_the_terminal_chat(monkeypatch, tmp_path):
+    (tmp_path / "a.md").write_text("text", encoding="utf-8")
+    config = AgentConfig(state_dir=str(tmp_path / "state"), project_dir=str(tmp_path))
+    config.persist_dir = project_index.cli_index_directory(config.state_dir, tmp_path)
+
+    async def refuse(*_args, **_kwargs):
+        raise ConnectionError("Ollama is not running")
+
+    monkeypatch.setattr("agent.cli.slash_commands.apply_project_index", refuse)
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr("builtins.input", lambda _prompt: "y")
+    context = SlashCommandContext(session=SimpleNamespace(config=config), registry=build_default_registry())
+    with pytest.raises(SlashCommandError, match="Ollama is not running. Run /index again"):
+        asyncio.run(execute_slash_command(parse_slash_command("/index"), context))
 
 
 def test_the_terminal_shows_the_plan_and_keeps_folders_apart(monkeypatch, tmp_path, summaries, capsys):

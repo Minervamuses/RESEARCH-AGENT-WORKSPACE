@@ -33,13 +33,20 @@ def collect_files(
 
     Keys are POSIX paths relative to *root*. Links are not followed, so nothing
     outside *root* is read. Files that are empty or not UTF-8 hold nothing to
-    index and are left out. *exclude* is asked about every file and directory.
+    index and are left out, and so is a folder that may not be read. *exclude*
+    is asked about every file and directory.
     """
     texts: dict[str, str] = {}
     too_large: list[str] = []
 
     def visit(directory: Path) -> None:
-        for path in sorted(directory.iterdir()):
+        try:
+            paths = sorted(directory.iterdir())
+        except PermissionError:
+            if directory == root:
+                raise
+            return
+        for path in paths:
             check_cancelled()
             if path.is_symlink() or exclude(path):
                 continue

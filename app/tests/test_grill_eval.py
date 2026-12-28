@@ -240,6 +240,20 @@ def test_offline_run_records_format_rounds_and_read_only_document(tmp_path, no_r
     assert "沒有品質分數" in (out / "summary.md").read_text(encoding="utf-8")
 
 
+def test_a_run_stays_in_its_output_folder_and_can_be_repeated(tmp_path, no_real_model):
+    cases = tmp_path / "one.json"
+    data = json.loads(EXAMPLE_CASES.read_text(encoding="utf-8"))
+    cases.write_text(json.dumps({**data, "cases": data["cases"][:1]}, ensure_ascii=False), encoding="utf-8")
+    for _ in range(2):
+        assert grill_eval.main(
+            ["--cases", str(cases), "--out", str(tmp_path / "out"), "--max-rounds", "1"],
+            model_factory=_scripted_factory({}),
+        ) == 0
+        [report] = (tmp_path / "out" / "reports").glob("*.json")
+        assert json.loads(report.read_text(encoding="utf-8"))["error"] is None
+    assert not list((tmp_path / "user-state").rglob("*.json"))
+
+
 def test_filled_observations_can_mark_inapplicable_rounds_and_unlabeled_issues(tmp_path, no_real_model):
     out = tmp_path / "out"
     cases = grill_eval.load_cases(EXAMPLE_CASES)[:1]
