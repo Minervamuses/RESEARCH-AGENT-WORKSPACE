@@ -344,6 +344,7 @@ def test_search_blocks_keep_each_records_identity_together():
     first, second, third = _split_blocks(body)
     assert first == [
         "1. Paper A",
+        "   retraction status: not checked",
         "   authors: Ada Lovelace, Alan Turing",
         "   year: 2021; venue: Journal A; type: journal-article; version: published",
         "   DOI: 10.1234/a",
@@ -352,6 +353,7 @@ def test_search_blocks_keep_each_records_identity_together():
     ]
     assert second == [
         "2. Paper A (preprint)",
+        "   retraction status: not checked",
         "   authors: unknown",
         "   year: 2020; venue: unknown; type: unknown; version: preprint",
         "   arXiv: 2001.00002",

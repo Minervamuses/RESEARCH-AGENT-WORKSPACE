@@ -213,7 +213,8 @@ def test_add_uses_citation_save_approval_and_merges(tmp_path, monkeypatch):
         allow = _DenySink(service, True)
         data = await _call(service, "bibliography.add", {"identifier": f"https://doi.org/{PREPRINT_DOI}"}, allow)
         await asyncio.gather(*allow.tasks)
-        assert data == {"status": "added", "key": "lee2020biorxiv", "reasonCode": None, "libraryFingerprint": _sha(library)}
+        assert data == {"status": "added", "key": "lee2020biorxiv", "reasonCode": None,
+                        "retraction": "not_checked", "libraryFingerprint": _sha(library)}
         assert not (tmp_path / "cite").exists()
 
         service._permission_mode = "bypass"
@@ -243,7 +244,8 @@ def test_add_reports_a_bibliography_write_failure_with_its_reason(tmp_path, monk
         service, _document, _context = await _project(tmp_path)
         service._permission_mode = "bypass"
         data = await _call(service, "bibliography.add", {"identifier": PREPRINT_DOI})
-        assert data == {"status": "failed", "key": None, "reasonCode": LIBRARY_WRITE_FAILED, "libraryFingerprint": None}
+        assert data == {"status": "failed", "key": None, "reasonCode": LIBRARY_WRITE_FAILED,
+                        "retraction": "not_checked", "libraryFingerprint": None}
         assert not (tmp_path / "references.json").exists()
     asyncio.run(run())
 

@@ -134,7 +134,8 @@ class ProviderRecord:
     relation_edges: tuple[RelationEdge, ...] = ()
     manifestations: tuple[Manifestation, ...] = ()
     version: str = ""
-    record_state: str = ""
+    # None: this provider does not say. Never read None as "not retracted".
+    retracted: bool | None = None
     abstract: str = ""
     abstract_source: str = ""
     abstract_url: str | None = None
@@ -175,6 +176,24 @@ def abstract_text(value: object) -> str:
     parser.feed(value)
     parser.close()
     return " ".join("".join(parser.parts).split())
+
+
+def retraction_status(item: dict) -> bool | None:
+    """Whether a Crossref-shaped record says the work was retracted; None when it cannot tell.
+
+    Crossref lists notices about a work, including Retraction Watch's, in
+    ``updated-by``. doi.org's CSL-JSON keeps the field for Crossref DOIs.
+    """
+    updates = item.get("updated-by")
+    kinds = {
+        str(update.get("type", "")).casefold()
+        for update in (updates if isinstance(updates, list) else ()) if isinstance(update, dict)
+    }
+    title = item.get("title")
+    title = title[0] if isinstance(title, list) and title else title
+    if kinds & {"retraction", "withdrawal", "removal"} or str(title or "").upper().startswith("RETRACTED"):
+        return True
+    return False if str(item.get("source", "")).casefold() == "crossref" else None
 
 
 def plausible_identity_hit(query: BibliographicQuery, record: ProviderRecord) -> bool:

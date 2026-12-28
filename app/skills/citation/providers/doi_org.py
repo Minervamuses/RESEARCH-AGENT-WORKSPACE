@@ -18,6 +18,7 @@ from typing import Awaitable, Callable
 
 from skills.citation.csl import sanitize_csl
 from skills.citation.doi import canonicalize_doi
+from skills.citation.providers.base import retraction_status
 from skills.citation.providers.crossref import version_kind_from_metadata
 from skills.citation.providers.net import (
     DOI_TTL_SECONDS,
@@ -54,6 +55,7 @@ class StructuredRecord:
     url: str | None = None
     registration_agency: str = ""
     version_kind: str = "unknown"
+    retracted: bool | None = None
     # Sanitized CSL-JSON item (no ``id``, never an abstract); see citation.csl.
     csl: dict = field(default_factory=dict)
 
@@ -100,6 +102,7 @@ def parse_csl(doi: str, payload: dict) -> StructuredRecord:
         work_type=_csl_text(payload.get("type")),
         url=payload.get("URL") or None,
         version_kind=version_kind_from_metadata(payload),
+        retracted=retraction_status(payload),
         csl=csl,
     )
 

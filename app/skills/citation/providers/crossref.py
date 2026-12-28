@@ -24,6 +24,7 @@ from skills.citation.providers.base import (
     QueryPass,
     RelationEdge,
     abstract_text,
+    retraction_status,
     plausible_identity_hit,
 )
 from skills.citation.providers.net import (
@@ -292,6 +293,8 @@ def parse_work_item(item: dict, rank: int) -> ProviderRecord | None:
         aliases=_parse_aliases(item, doi),
         relation_edges=relation_edges,
         version=str(item.get("version", "") or ""),
+        # Every item here comes from Crossref, which selects "updated-by".
+        retracted=bool(retraction_status(item)),
         abstract=abstract,
         abstract_source=PROVIDER_NAME if abstract else "",
         abstract_url=(
@@ -369,7 +372,7 @@ class CrossrefClient:
         query_params: dict[str, str] = {
             "query.bibliographic": query,
             "rows": str(rows),
-            "select": "DOI,title,author,issued,score,container-title,type,URL,abstract",
+            "select": "DOI,title,author,issued,score,container-title,type,URL,abstract,updated-by",
         }
         native_filters = []
         if date_filter is not None and date_filter.date_from:

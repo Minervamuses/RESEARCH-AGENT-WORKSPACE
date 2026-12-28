@@ -352,7 +352,7 @@ def parse_work(result: dict, rank: int) -> ProviderRecord:
             primary_manifestation.version_kind if primary_manifestation else "unknown"
         ),
         version=str(primary.get("version", "") or "") if isinstance(primary, dict) else "",
-        record_state="retracted" if result.get("is_retracted") else "",
+        retracted=bool(result.get("is_retracted")),
         manifestations=manifestations,
         abstract=abstract,
         abstract_source=PROVIDER_NAME if abstract else "",

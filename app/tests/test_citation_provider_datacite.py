@@ -103,7 +103,6 @@ def test_parser_normalizes_current_datacite_47_shape_and_relation_edges():
         ),
     )
     assert record.version == "1"
-    assert record.record_state == "findable"
 
 
 def test_parser_accepts_legacy_publisher_and_alternate_identifier_shape():

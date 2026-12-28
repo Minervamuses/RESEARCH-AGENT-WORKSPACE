@@ -257,7 +257,6 @@ def parse_doi_item(item: dict, rank: int) -> ProviderRecord | None:
         aliases=tuple(aliases),
         version_kind=version_kind,
         version=str(attributes.get("version", "") or "").strip(),
-        record_state=str(attributes.get("state", "") or "").strip().casefold(),
         field_provenance=provenance,
         abstract=abstract,
         abstract_source=PROVIDER_NAME if abstract else "",

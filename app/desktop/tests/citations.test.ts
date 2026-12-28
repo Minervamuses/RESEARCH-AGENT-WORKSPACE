@@ -148,10 +148,12 @@ test("a stale fingerprint asks for a refresh", () => {
 });
 
 test("add results map to added, existing, failed and denied", () => {
-  assert.deepEqual(addOutcome({ status: "added", key: "k2020x", reasonCode: null, libraryFingerprint: "a".repeat(64) }),
+  assert.deepEqual(addOutcome({ status: "added", key: "k2020x", reasonCode: null, retraction: "none_found", libraryFingerprint: "a".repeat(64) }),
     { kind: "added", key: "k2020x", message: "Verified and added as k2020x." });
-  assert.equal(addOutcome({ status: "existing", key: "k2020x", reasonCode: null, libraryFingerprint: null }).kind, "existing");
-  assert.deepEqual(addOutcome({ status: "failed", key: null, reasonCode: "exact_doi_not_found", libraryFingerprint: null }),
+  assert.match(addOutcome({ status: "added", key: "k", reasonCode: null, retraction: "retracted", libraryFingerprint: null }).message, /RETRACTED/);
+  assert.match(addOutcome({ status: "added", key: "k", reasonCode: null, retraction: "not_checked", libraryFingerprint: null }).message, /not checked/);
+  assert.equal(addOutcome({ status: "existing", key: "k2020x", reasonCode: null, retraction: "none_found", libraryFingerprint: null }).kind, "existing");
+  assert.deepEqual(addOutcome({ status: "failed", key: null, reasonCode: "exact_doi_not_found", retraction: "none_found", libraryFingerprint: null }),
     { kind: "failed", key: null, message: "Not added (exact_doi_not_found)." });
   assert.equal(addErrorOutcome(clientError("APPROVAL_DENIED")).kind, "denied");
   assert.deepEqual(addErrorOutcome(clientError("PROTOCOL_INVALID", "Enter a DOI or an arXiv ID.")),

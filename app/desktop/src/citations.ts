@@ -209,6 +209,7 @@ export interface BibliographyAddDto {
   status: "added" | "existing" | "failed";
   key: string | null;
   reasonCode: string | null;
+  retraction: "retracted" | "none_found" | "not_checked";
   libraryFingerprint: string | null;
 }
 
@@ -218,13 +219,15 @@ export type AddOutcome =
 
 export function addOutcome(result: BibliographyAddDto): AddOutcome {
   if (result.status !== "failed" && result.key !== null) {
-    return {
-      kind: result.status,
-      key: result.key,
-      message: result.status === "added"
-        ? `Verified and added as ${result.key}.`
-        : `Already in the bibliography as ${result.key}.`,
-    };
+    const saved = result.status === "added"
+      ? `Verified and added as ${result.key}.`
+      : `Already in the bibliography as ${result.key}.`;
+    const retraction = {
+      retracted: " Warning: this work has been RETRACTED.",
+      not_checked: " Its source does not report retractions (not checked).",
+      none_found: "",
+    }[result.retraction];
+    return { kind: result.status, key: result.key, message: saved + retraction };
   }
   return { kind: "failed", key: null, message: `Not added (${result.reasonCode ?? "unknown reason"}).` };
 }

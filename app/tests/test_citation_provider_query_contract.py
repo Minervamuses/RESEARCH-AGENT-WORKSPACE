@@ -106,11 +106,9 @@ def test_provider_record_preserves_relation_and_manifestation_evidence():
         relation_edges=(relation,),
         manifestations=(manifestation,),
         version="2",
-        record_state="findable",
     )
 
     assert record.aliases == ("10.1000/old",)
     assert record.relation_edges == (relation,)
     assert record.manifestations == (manifestation,)
     assert record.version == "2"
-    assert record.record_state == "findable"

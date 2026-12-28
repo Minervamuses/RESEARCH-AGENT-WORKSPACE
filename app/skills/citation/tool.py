@@ -189,6 +189,23 @@ def _record_key(record) -> tuple[str, str]:
     return ("doi", record.doi) if record.doi else (record.provider, record.provider_id)
 
 
+# Bounds for one search result. Some records carry a book's full text or a whole collaboration.
+_MAX_ABSTRACT_CHARACTERS = 3_000
+_MAX_AUTHORS = 20
+
+
+def _shown_authors(authors: list[str]) -> str:
+    if len(authors) <= _MAX_AUTHORS:
+        return ", ".join(authors) or "unknown"
+    return f"{', '.join(authors[:_MAX_AUTHORS])}, et al. ({len(authors)} authors in total)"
+
+
+def _shown_abstract(abstract: str) -> str:
+    if len(abstract) <= _MAX_ABSTRACT_CHARACTERS:
+        return abstract
+    return f"{abstract[:_MAX_ABSTRACT_CHARACTERS]}… [cut here; the full abstract has {len(abstract)} characters]"
+
+
 def _format_records(records, states, repeated: frozenset[int] = frozenset()) -> str:
     failed_states = [state for state in states if not state.endswith(":ok")]
     if not records:
@@ -225,7 +242,11 @@ def _format_records(records, states, repeated: frozenset[int] = frozenset()) -> 
         lines.append(f"{number}. {record.title or 'untitled'}")
         if number - 1 in repeated:
             lines.append("   already returned earlier in this task")
-        lines.append(f"   authors: {', '.join(record.authors) or 'unknown'}")
+        if record.retracted:
+            lines.append("   RETRACTED: this work was retracted. Do not use it as support; tell the user.")
+        elif record.retracted is None:
+            lines.append("   retraction status: not checked")
+        lines.append(f"   authors: {_shown_authors(record.authors)}")
         lines.append(
             f"   year: {record.year or 'unknown'}; "
             f"venue: {record.venue or 'unknown'}; "
@@ -246,7 +267,7 @@ def _format_records(records, states, repeated: frozenset[int] = frozenset()) -> 
             lines.append(f"   abstract source: {record.abstract_source or 'not supplied'}")
             if record.abstract_url:
                 lines.append(f"   abstract source URL: {record.abstract_url}")
-            lines.append(f"   abstract: {record.abstract}")
+            lines.append(f"   abstract: {_shown_abstract(record.abstract)}")
         else:
             lines.append("   abstract status: unavailable (no abstract retrieved)")
         if not record.doi and not arxiv:
@@ -307,6 +328,13 @@ def _format_save_notes(outcome) -> str:
             "\\cite{key} in LaTeX. In this chat reply keep using [[cite:...]] markers."
         )
     for item in items:
+        if item.receipt is not None and item.retracted:
+            lines.append(
+                f"- {item.requested_label}: RETRACTED. The publisher's record says this work was "
+                "retracted. Tell the user before citing it."
+            )
+        elif item.receipt is not None and item.retracted is None:
+            lines.append(f"- {item.requested_label}: retraction status not checked (the source does not report it)")
         if item.status == "storage_failed":
             lines.append(
                 f"- {item.requested_label}: NOT saved and not citable in this task "

@@ -843,6 +843,7 @@
       "status": {"type": "string", "required": true, "enum": ["added", "existing", "failed"]},
       "key": {"type": "nullableString", "required": true, "maxBytes": 512},
       "reasonCode": {"type": "nullableString", "required": true, "maxBytes": 128},
+      "retraction": {"type": "string", "required": true, "enum": ["retracted", "none_found", "not_checked"]},
       "libraryFingerprint": {"type": "nullableString", "required": true, "maxBytes": 64, "pattern": "^[0-9a-f]{64}$"}
     },
     "bibliography.export": {

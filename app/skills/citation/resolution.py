@@ -494,6 +494,7 @@ class WorkResolver:
                 else ""
             ),
             identifiers=identifiers,
+            retracted=csl.retracted,
             aliases=(doi,) if csl.doi != doi else (),
             field_provenance={
                 field: "doi.org"

@@ -52,6 +52,7 @@ class _VerifiedWork:
     ref: SourceRef
     receipt: SaveReceipt
     csl: dict
+    retracted: bool | None = None
 
 
 class CitationService:
@@ -137,6 +138,9 @@ class CitationService:
                     abstract_source=other.abstract_source,
                     abstract_url=other.abstract_url,
                 )
+            # A retraction named by either provider counts.
+            if winner.retracted is None or other.retracted:
+                winner = replace(winner, retracted=other.retracted)
             unique[key] = winner
         ordered = sorted(unique.values(), key=lambda r: (r.rank, r.title.casefold(), r.provider))
         if date_filter is not None and (date_filter.year_from is not None or date_filter.year_to is not None):
@@ -370,7 +374,10 @@ class CitationService:
             sid, identity, ref.doi, ref.title, ref.year,
             ref.work_type, ref.verification_level, f"[[cite:{sid}]]", version_kind,
         )
-        return _VerifiedWork(intent.requested_label, ref, receipt, self._csl_item(record, receipt))
+        return _VerifiedWork(
+            intent.requested_label, ref, receipt, self._csl_item(record, receipt),
+            retracted=getattr(record, "retracted", None),
+        )
 
     def _registered(
         self,
@@ -390,7 +397,9 @@ class CitationService:
                 batch_id, index, exc,
             )
             return SaveItemOutcome(index, work.label, "identity_conflict", "registry_conflict")
-        return SaveItemOutcome(index, work.label, status, reason_code, work.receipt, bibliography=link)
+        return SaveItemOutcome(
+            index, work.label, status, reason_code, work.receipt, bibliography=link, retracted=work.retracted,
+        )
 
     @staticmethod
     def _csl_item(record, receipt: SaveReceipt) -> dict:

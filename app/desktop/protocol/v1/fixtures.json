@@ -2809,6 +2809,7 @@
           "status": "added",
           "key": "jumper2021highly",
           "reasonCode": null,
+          "retraction": "not_checked",
           "libraryFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         }
       }
@@ -2825,6 +2826,7 @@
           "status": "failed",
           "key": null,
           "reasonCode": "exact_doi_not_found",
+          "retraction": "not_checked",
           "libraryFingerprint": null
         }
       }
@@ -5927,6 +5929,7 @@
             "status": "saved",
             "key": "k",
             "reasonCode": null,
+            "retraction": "not_checked",
             "libraryFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           }
         }
@@ -6146,6 +6149,7 @@
             "status": "added",
             "key": "jumper2021highly",
             "reasonCode": null,
+            "retraction": "not_checked",
             "libraryFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           }
         }

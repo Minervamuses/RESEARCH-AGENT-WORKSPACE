@@ -217,9 +217,12 @@ class _BibliographyOps:
         fingerprint = await run_local_work(citation_library.fingerprint, library_path)
         if item.bibliography is None:
             # storage_failed carries the bibliography's error code; other statuses their own reason.
-            return {"status": "failed", "key": None, "reasonCode": item.reason_code, "libraryFingerprint": fingerprint}
+            return {"status": "failed", "key": None, "reasonCode": item.reason_code,
+                    "retraction": "not_checked", "libraryFingerprint": fingerprint}
         link = item.bibliography
-        return {"status": link.status, "key": link.key, "reasonCode": None, "libraryFingerprint": fingerprint}
+        retraction = {True: "retracted", False: "none_found", None: "not_checked"}[item.retracted]
+        return {"status": link.status, "key": link.key, "reasonCode": None,
+                "retraction": retraction, "libraryFingerprint": fingerprint}
 
     async def _bibliography_export(self, params: dict[str, Any], _event_sink: EventSink | None) -> dict[str, Any]:
         library_path, default_style, _configured = self._citation_settings()

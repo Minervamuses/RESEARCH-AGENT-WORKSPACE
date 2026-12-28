@@ -265,6 +265,8 @@ class SaveItemOutcome:
     receipt: SaveReceipt | None = None
     alternatives: tuple[SaveAlternative, ...] = ()
     bibliography: BibliographyLink | None = None
+    # What the verified record says about a retraction; None: it does not say.
+    retracted: bool | None = None
 
     def __post_init__(self):
         if (
