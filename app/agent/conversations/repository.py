@@ -33,7 +33,6 @@ from agent.conversations.models import (
     validate_conversation_id,
     validate_document,
     validate_turn_id,
-    validate_submitted_context,
 )
 
 
@@ -254,7 +253,7 @@ def _failure_to_json(failure: FailureInfo | None) -> dict[str, Any] | None:
 
 def _turn_to_json(turn: ConversationTurn) -> dict[str, Any]:
     return {
-        "submittedContext": validate_submitted_context(turn.submitted_context),
+        "submittedContext": turn.submitted_context,
         "turnId": turn.turn_id,
         "turnNumber": turn.turn_number,
         "kind": turn.kind,
@@ -558,7 +557,7 @@ class ConversationRepository:
                 semantic_input=semantic_input,
                 context_eligible=context_eligible,
                 thinking_mode=thinking_mode,
-                submitted_context=validate_submitted_context(submitted_context),
+                submitted_context=submitted_context,
             ):
                 raise ConversationConflictError(
                     "turnId already exists with different input"
@@ -684,7 +683,7 @@ class ConversationRepository:
             semantic_input=semantic_input,
             context_eligible=context_eligible,
             thinking_mode=thinking_mode,
-            submitted_context=validate_submitted_context(submitted_context),
+            submitted_context=submitted_context,
         ):
             raise ConversationConflictError(
                 "turnId already exists with different input"

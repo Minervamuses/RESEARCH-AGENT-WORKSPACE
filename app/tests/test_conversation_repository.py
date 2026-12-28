@@ -11,7 +11,7 @@ import pytest
 
 import agent.conversations.repository as repository_module
 from agent.conversations import (
-    validate_submitted_context,
+    validate_submission,
     LATEST_CONTEXT_TURNS,
     MAX_FAILURE_MESSAGE_BYTES,
     MAX_INPUT_BYTES,
@@ -525,7 +525,7 @@ def test_submitted_writing_requirements_are_optional_and_bound_to_the_document(t
         {**without_document, "writingSpec": spec},
     ):
         with pytest.raises(ConversationValidationError):
-            validate_submitted_context(bad)
+            validate_submission("改短", bad)
 
 
 @pytest.mark.parametrize("schema_version", [1, 2])

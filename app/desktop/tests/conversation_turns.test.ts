@@ -237,7 +237,7 @@ test("failure lifecycle distinguishes not accepted from durable terminal records
     assert.equal(failed.latestAnswer, null, name);
   }
 
-  const started = activeState("invalid lifecycle");
+  const started = activeState("another turn");
   assert.equal(conversationReducer(started, {
     type: "turn-failed",
     generation: 1,
@@ -245,9 +245,9 @@ test("failure lifecycle distinguishes not accepted from durable terminal records
     requestId,
     projectId,
     sessionId,
-    message: "invalid",
+    message: "another turn failed",
     retryable: true,
-    turnLifecycle: { turnId, state: "failed", accepted: false, persisted: false },
+    turnLifecycle: { turnId: otherTurnId, state: "failed", accepted: true, persisted: true },
   } as unknown as ConversationAction), started);
 });
 

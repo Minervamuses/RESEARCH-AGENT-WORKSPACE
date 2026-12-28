@@ -11,11 +11,12 @@ from uuid import RFC_4122, UUID
 
 from agent.diagnostics import redact_text
 from agent.paths import find_app_root
+from agent.conversations.models import MAX_INPUT_BYTES
 from agent.conversations import (
     ConversationValidationError,
     is_canonical_uuid4_hex,
     truncate_utf8,
-    validate_submitted_context,
+    validate_submission,
 )
 
 
@@ -115,13 +116,7 @@ def _validate_field_rule(value: Any, rule: dict[str, Any], field: str) -> None:
     if field_type in {"submittedContext", "nullableSubmittedContext"}:
         if value is None and field_type == "nullableSubmittedContext":
             return
-        if value is None:
-            _invalid(f"{field} must be an object")
         _validate_object_schema(_expect_object(value, field), CONTRACT["submittedContextSchema"], field)
-        try:
-            validate_submitted_context(value)
-        except ConversationValidationError as exc:
-            _invalid(str(exc))
         return
     if field_type == "string":
         text = value if rule.get("allowEmpty") and isinstance(value, str) else _expect_string(value, field)
@@ -233,41 +228,14 @@ def _validate_document_range(value: dict[str, Any], field: str, *, source: bool 
             _invalid(f"{field} range exceeds source text or splits a surrogate pair")
 
 
-def _validate_skill_references(params: dict[str, Any]) -> None:
-    references = params.get("skillReferences", [])
-    if not references:
-        return
-    text = params["text"]
-    wanted = {item[key] for item in references for key in ("startUtf16", "endUtf16")}
-    boundaries = {0: 0}
-    position = 0
-    for index, character in enumerate(text):
-        position += 2 if ord(character) > 0xffff else 1
-        if position in wanted:
-            boundaries[position] = index + 1
-    for item in references:
-        start, end = item["startUtf16"], item["endUtf16"]
-        if start > end or start not in boundaries or end not in boundaries:
-            _invalid("params.skillReferences has an invalid UTF-16 range")
-        first, last = boundaries[start], boundaries[end]
-        if text[first:last] != "@" + item["name"]:
-            _invalid("params.skillReferences does not match the original text")
-        if first and re.match(r"[A-Za-z0-9_.@+-]", text[first - 1]):
-            _invalid("params.skillReferences must begin at a Skill token boundary")
-        suffix = text[last:]
-        if re.match(r"[A-Za-z0-9_-]", suffix) or re.match(r"\.[A-Za-z0-9]", suffix):
-            _invalid("params.skillReferences must end at a Skill token boundary")
-
-
-def _validate_turn_text(text: str, context: dict[str, Any] | None) -> None:
-    if not text.strip() and not any("comment" in item for item in (context or {}).get("references", ())):
-        _invalid("a turn needs a message or a comment on a passage")
-
-
-def _validate_submission_size(text: str, context: dict[str, Any]) -> None:
+def _validate_submission(text: str, context: dict[str, Any]) -> None:
     payload = json.dumps({"text": text, "submittedContext": context}, ensure_ascii=False, separators=(",", ":"))
-    if len(payload.encode("utf-8")) > 1_048_576:
+    if len(payload.encode("utf-8")) > MAX_INPUT_BYTES:
         _invalid("text and submittedContext exceed the 1 MiB input limit")
+    try:
+        validate_submission(text, context)
+    except ConversationValidationError as exc:
+        _invalid(str(exc))
 
 
 def _validate_document_params(method: str, params: dict[str, Any]) -> None:
@@ -380,13 +348,6 @@ def validate_result_data(method: str, data: dict[str, Any]) -> None:
             _invalid("session.stop lifecycle must match its durable state")
     if method == "session.transcript":
         for item in data["items"]:
-            context = item.get("submittedContext")
-            _validate_turn_text(item["userText"], context)
-            if context is not None:
-                if context["projectId"] != data["projectId"]:
-                    _invalid("transcript submittedContext belongs to another project")
-                _validate_skill_references({"text": item["userText"], "skillReferences": context["skillReferences"]})
-                _validate_submission_size(item["userText"], context)
             state = item["state"]
             assistant_text = item["assistantText"]
             failure_values = (
@@ -460,10 +421,7 @@ def validate_message(value: Any) -> dict[str, Any]:
         _validate_object_schema(params, METHODS[method]["params"], "params")
         _validate_document_params(method, params)
         if method == "session.turn":
-            _validate_turn_text(params["text"], params.get("submittedContext"))
-            context = params["submittedContext"]
-            _validate_skill_references({"text": params["text"], "skillReferences": context["skillReferences"]})
-            _validate_submission_size(params["text"], context)
+            _validate_submission(params["text"], params["submittedContext"])
         return message
 
     if message_type == "event":

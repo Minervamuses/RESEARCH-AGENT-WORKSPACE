@@ -396,26 +396,6 @@ export function mergeConversationTurns(
   return [...byLogicalTurn.values()].sort(compareCanonicalTurns);
 }
 
-function validTurnLifecycle(
-  value: TurnLifecycleDetailsDto,
-  turnId: string,
-): boolean {
-  if (value.turnId !== turnId) {
-    return false;
-  }
-  if (value.state === null) {
-    return value.accepted === false && value.persisted === false;
-  }
-  return (
-    (value.state === "pending" ||
-      value.state === "completed" ||
-      value.state === "failed" ||
-      value.state === "interrupted") &&
-    value.accepted === true &&
-    value.persisted === true
-  );
-}
-
 function boundedActivity(activity: ConversationActivity): ConversationActivity | null {
   if (
     (activity.kind !== "stage" && activity.kind !== "tool") ||
@@ -682,7 +662,7 @@ export function conversationReducer(
       action.sessionId !== active.sessionId ||
       typeof action.message !== "string" ||
       typeof action.retryable !== "boolean" ||
-      (turnLifecycle !== null && !validTurnLifecycle(turnLifecycle, active.turnId))
+      (turnLifecycle !== null && turnLifecycle.turnId !== active.turnId)
     ) {
       return state;
     }

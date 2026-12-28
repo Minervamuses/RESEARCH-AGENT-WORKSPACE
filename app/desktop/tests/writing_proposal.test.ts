@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer, type ViteDevServer } from "vite";
 
-import { validateSubmittedContext, type SubmittedContext, type TranscriptTurnDto, type WritingAnalysisDto } from "../src/protocol.ts";
+import type { SubmittedContext, TranscriptTurnDto, WritingAnalysisDto } from "../src/protocol.ts";
 import {
   afterCreation, creationAttempt, draftAction, linesToAdd, newDocumentIssue, proposalFromTurn, proposalHasEdits, proposalUnusable, replacesWork,
   trialAction, withProposedLine, writingResultNote,
@@ -74,18 +74,6 @@ test("guesses join only when the author picks them, and edits are noticed", () =
   assert.equal(withProposedLine({ ...proposal, text: "" }, "語氣正式").text, "語氣正式");
   assert.equal(linesToAdd("先講結論\n不要條列", picked.text), "讀者是大學部學生\n語氣正式");
   assert.equal(linesToAdd(picked.text, picked.text), "");
-});
-
-test("the submission accepts requirements only with a trial", () => {
-  validateSubmittedContext(context({ kind: "propose" }));
-  validateSubmittedContext(context({ kind: "try", requirements: "讀者🙂" }, null));
-  for (const action of [{ kind: "propose", requirements: "讀者" }, { kind: "try", requirements: " \n" }, { kind: "save" }, { kind: "analyze", requirements: "讀者" }]) {
-    assert.throws(() => validateSubmittedContext(context(action as SubmittedContext["writingAction"])));
-  }
-  validateSubmittedContext(context({ kind: "analyze" }));
-  assert.throws(() => validateSubmittedContext(context({ kind: "analyze" }, null)), /needs the open document/);
-  validateSubmittedContext(context({ kind: "draft", requirements: "讀者是研究所新生" }, null));
-  assert.throws(() => validateSubmittedContext(context({ kind: "draft" })), /without the open one/);
 });
 
 const findings: WritingAnalysisDto = {

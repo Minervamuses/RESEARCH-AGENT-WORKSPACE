@@ -18,7 +18,7 @@ from agent.cli.slash_commands import (
     execute_slash_command,
     parse_slash_command,
 )
-from agent.desktop.protocol import ProtocolError, success_result
+from agent.desktop.protocol import ProtocolError, validate_result_data
 from agent.desktop.documents import DocumentError, names_author_range
 from agent.document_context import (
     FROZEN_REFERENCES_HEADER, SNAPSHOT_HEADER, WRITING_COMPARISON_HEADER, WRITING_SPEC_HEADER, WRITING_TRIAL_HEADER,
@@ -51,9 +51,6 @@ _DESKTOP_INDEX_COMMAND = "index"
 
 
 _DESKTOP_EXTENSION_COMMAND = "extension-management"
-
-
-_WIRE_BUDGET_REQUEST_ID = "00000000-0000-4000-8000-000000000000"
 
 
 _WIRE_BUDGET_TURN_ID = "00000000000040008000000000000000"
@@ -132,55 +129,29 @@ class _TurnOps:
             if str(item)
         ]
 
-    def _validate_turn_result_shape(
-        self,
-        *,
-        session_id: str,
-        text: str,
-        validation_errors: list[str],
-        tool_summaries: list[dict[str, str]],
-        writing_results: dict[str, Any] | None = None,
-    ) -> None:
-        """Validate the complete terminal result shape before persistence."""
-        candidate = {
-            "sessionId": session_id,
-            "turnId": _WIRE_BUDGET_TURN_ID,
-            "turnNumber": 4_096,
-            "state": "completed",
-            "accepted": True,
-            "persisted": True,
-            "text": text,
-            "validationErrors": validation_errors,
-            "toolSummaries": tool_summaries,
-            "responseKind": "answer",
-            **(writing_results or {}),
-        }
-        try:
-            success_result(
-                _WIRE_BUDGET_REQUEST_ID,
-                "session.turn",
-                candidate,
-            )
-        except ProtocolError as exc:
-            raise DesktopServiceError(
-                "INTERNAL_ERROR",
-                "The finalized answer did not match the desktop response schema.",
-            ) from exc
-
     def _validate_final_text_before_record(
         self,
         session_id: str,
         text: str,
         errors: list[str],
     ) -> None:
+        """Refuse an answer the app could not show before it is saved, not after."""
         owner = self._running_turn
-        self._validate_turn_result_shape(
-            session_id=session_id,
-            text=text,
-            validation_errors=self._validation_error_dtos(errors),
-            tool_summaries=self._running_turn_summaries(),
-            writing_results=self._writing_results(owner) if owner is not None else None,
-        )
+        try:
+            validate_result_data("session.turn", {
+                "sessionId": session_id, "turnId": _WIRE_BUDGET_TURN_ID, "turnNumber": 4_096,
+                "state": "completed", "accepted": True, "persisted": True,
+                "text": text,
+                "validationErrors": self._validation_error_dtos(errors),
+                "toolSummaries": self._running_turn_summaries(),
+                "responseKind": "answer",
+                **(self._writing_results(owner) if owner is not None else {}),
+            })
+        except ProtocolError as exc:
+            raise DesktopServiceError(
+                "INTERNAL_ERROR",
+                "The finalized answer did not match the desktop response schema.",
+            ) from exc
 
     @staticmethod
     def _writing_results(owner: _TurnWork) -> dict[str, Any]:
@@ -420,21 +391,6 @@ class _TurnOps:
                             "PROTOCOL_INVALID",
                             truncate_utf8(str(exc), 4_096),
                         ) from exc
-                    if (
-                        outcome.turn_id != turn_id
-                        or not 1 <= outcome.turn_number <= 4_096
-                        or outcome.state != "completed"
-                        or outcome.accepted is not True
-                        or outcome.persisted is not True
-                        or not isinstance(outcome.text, str)
-                        or not outcome.text.strip()
-                        or len(outcome.text.encode("utf-8"))
-                        > _MAX_LOCAL_COMMAND_BYTES
-                    ):
-                        raise DesktopServiceError(
-                            "INTERNAL_ERROR",
-                            "The session returned an invalid durable command result.",
-                        )
                     response = {
                         "sessionId": session.session_id,
                         "turnId": outcome.turn_id,
@@ -534,32 +490,10 @@ class _TurnOps:
                 submitted_context=submitted_context,
                 options=options,
             )
-            if (
-                outcome.turn_id != turn_id
-                or not 1 <= outcome.turn_number <= 4_096
-                or outcome.state != "completed"
-                or outcome.accepted is not True
-                or outcome.persisted is not True
-            ):
-                raise DesktopServiceError(
-                    "INTERNAL_ERROR",
-                    "The session returned an invalid durable turn result.",
-                )
-            if not isinstance(outcome.text, str) or not outcome.text.strip():
-                raise DesktopServiceError(
-                    "INTERNAL_ERROR", "The session returned no displayable answer."
-                )
             validation_errors = self._validation_error_dtos(
                 outcome.validation_errors
             )
             tool_summaries = self._running_turn_summaries()
-            self._validate_turn_result_shape(
-                session_id=session.session_id,
-                text=outcome.text,
-                validation_errors=validation_errors,
-                tool_summaries=tool_summaries,
-                writing_results=self._writing_results(owner),
-            )
             return {
                 "sessionId": session.session_id,
                 "turnId": outcome.turn_id,

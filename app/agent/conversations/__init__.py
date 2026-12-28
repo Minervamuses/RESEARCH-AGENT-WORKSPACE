@@ -26,7 +26,7 @@ from agent.conversations.models import (
     ToolActivitySummary,
     is_canonical_uuid4_hex,
     truncate_utf8,
-    validate_submitted_context,
+    validate_submission,
 )
 from agent.conversations.repository import (
     ConversationRepository,
@@ -65,5 +65,5 @@ __all__ = [
     "ToolActivitySummary",
     "is_canonical_uuid4_hex",
     "truncate_utf8",
-    "validate_submitted_context",
+    "validate_submission",
 ]

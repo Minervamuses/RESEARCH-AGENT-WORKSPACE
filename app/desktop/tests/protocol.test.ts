@@ -49,6 +49,8 @@ interface MessageFixture {
   name: string;
   valid: boolean;
   errorCode?: string;
+  /** "python": the shape is right, and only the backend knows the rule it breaks. */
+  checkedBy?: "python";
   message: unknown;
 }
 
@@ -196,7 +198,7 @@ test("session summaries and transcripts expose canonical lifecycle state", async
 
 test("shared request fixtures are validated against the contract params", async (context) => {
   const fixtures = await loadJson<FixtureDocument>("fixtures.json");
-  const requests = fixtures.messages.filter(isRequestFixture);
+  const requests = fixtures.messages.filter((fixture) => isRequestFixture(fixture) && fixture.checkedBy === undefined);
   assert.ok(requests.some((fixture) => fixture.valid));
   assert.ok(requests.some((fixture) => !fixture.valid));
   for (const fixture of requests) {

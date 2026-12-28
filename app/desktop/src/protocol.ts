@@ -775,7 +775,7 @@ function isValidUtcTimestamp(value: string): boolean {
 function validateFieldRule(value: unknown, rule: FieldRule, field: string): void {
   if (rule.type === "submittedContext" || rule.type === "nullableSubmittedContext") {
     if (value === null && rule.type === "nullableSubmittedContext") return;
-    validateSubmittedContext(value);
+    validateObjectSchema(expectObject(value, field), CONTRACT.submittedContextSchema, field);
     return;
   }
   if (rule.type === "string") {
@@ -919,138 +919,6 @@ function validateVersion(message: JsonObject): void {
   }
 }
 
-function validateDocumentRange(
-  value: { rangeStartUtf16?: unknown; rangeEndUtf16?: unknown; sourceText?: unknown },
-  field: string,
-  source = false,
-): void {
-  const start = value.rangeStartUtf16 as number | undefined;
-  const end = value.rangeEndUtf16 as number | undefined;
-  if ((start === undefined) !== (end === undefined)) invalid(`${field} requires both UTF-16 range endpoints`);
-  if (start === undefined || end === undefined) return;
-  if (start > end) invalid(`${field} has a reversed UTF-16 range`);
-  if (source) {
-    const text = value.sourceText as string;
-    for (const offset of [start, end]) {
-      if (offset > text.length) invalid(`${field} range exceeds source text`);
-      const unit = text.charCodeAt(offset);
-      if (unit >= 0xdc00 && unit <= 0xdfff) invalid(`${field} range splits a surrogate pair`);
-    }
-  }
-}
-
-function validateSkillReferences(params: JsonObject): void {
-  const text = params.text as string;
-  for (const item of (params.skillReferences ?? []) as SkillReferenceDto[]) {
-    const start = item.startUtf16;
-    const end = item.endUtf16;
-    if (start > end || end > text.length) invalid("params.skillReferences has an invalid UTF-16 range");
-    for (const offset of [start, end]) {
-      const unit = text.charCodeAt(offset);
-      if (unit >= 0xdc00 && unit <= 0xdfff) invalid("params.skillReferences range splits a surrogate pair");
-    }
-    if (text.slice(start, end) !== "@" + item.name) invalid("params.skillReferences does not match the original text");
-    if (start > 0 && /[A-Za-z0-9_.@+-]/.test(text[start - 1])) {
-      invalid("params.skillReferences must begin at a Skill token boundary");
-    }
-    if (/^[A-Za-z0-9_-]|^\.[A-Za-z0-9]/.test(text.slice(end))) {
-      invalid("params.skillReferences must end at a Skill token boundary");
-    }
-  }
-}
-
-function validateProjectPath(value: string, field: string): void {
-  if (!value.startsWith("/") || /[\\\x00-\x1f\x7f]/.test(value) ||
-      (value !== "/" && value.split("/").slice(1).some((part) => !part || part === "." || part === ".."))) {
-    invalid(`${field} must be an absolute normalized Linux path`);
-  }
-}
-
-function validateContextDocument(snapshot: DocumentContextDto, root: string): void {
-  validateProjectPath(snapshot.path, "document.path");
-  if (snapshot.rootPath !== root || snapshot.path === root ||
-      !snapshot.path.startsWith(root === "/" ? "/" : root + "/")) {
-    invalid("document snapshot belongs to another project root");
-  }
-  validateDocumentRange(snapshot, "submittedContext.document", true);
-}
-
-export function validateSubmittedContext(value: unknown): asserts value is SubmittedContext {
-  const context = expectObject(value, "submittedContext");
-  validateObjectSchema(context, CONTRACT.submittedContextSchema, "submittedContext");
-  if (encoder.encode(JSON.stringify(context)).byteLength > 1_048_576) invalid("submittedContext exceeds the 1 MiB input limit");
-  const submitted = value as SubmittedContext;
-  validateProjectPath(submitted.rootPath, "rootPath");
-  for (const skill of submitted.skillReferences) {
-    if (!skill.name.trim() || skill.endUtf16 <= skill.startUtf16) invalid("invalid submitted Skill reference");
-  }
-  if (submitted.documentContext) validateContextDocument(submitted.documentContext, submitted.rootPath);
-  if (submitted.writingSpec && submitted.writingSpec.path !== submitted.documentContext?.path) {
-    invalid("writingSpec must belong to the submitted document");
-  }
-  if (submitted.writingAction?.requirements !== undefined &&
-      (!["try", "draft"].includes(submitted.writingAction.kind) || !submitted.writingAction.requirements.trim())) {
-    invalid("only a trial or a new draft brings requirements");
-  }
-  if (submitted.writingAction?.kind === "draft" && submitted.documentContext !== undefined) {
-    invalid("a new document is drafted without the open one");
-  }
-  if (submitted.writingAction?.kind === "analyze" && submitted.documentContext === undefined) {
-    invalid("an analysis needs the open document");
-  }
-  const seen = new Set<string>();
-  for (const reference of submitted.references) {
-    if (!reference.referenceId.trim() || seen.has(reference.referenceId)) invalid("referenceId must be nonblank and unique");
-    seen.add(reference.referenceId);
-    if (reference.kind === "document") {
-      if (!("document" in reference) || "chat" in reference) invalid("document reference requires only document source");
-      const { snapshot, startLine, endLine } = reference.document;
-      validateContextDocument(snapshot, submitted.rootPath);
-      const start = snapshot.rangeStartUtf16, end = snapshot.rangeEndUtf16;
-      if (snapshot.sourceText.slice(start, end) !== reference.text) invalid("document reference text does not match frozen range");
-      const breaks = [...snapshot.sourceText.matchAll(/\r\n|\r|\n/g)].map((match) => match.index! + match[0].length);
-      if (startLine !== 1 + breaks.filter((offset) => offset <= start).length ||
-          endLine !== 1 + breaks.filter((offset) => offset < end).length) {
-        invalid("document reference line numbers do not match frozen range");
-      }
-    } else {
-      if (!("chat" in reference) || "document" in reference) invalid("chat reference requires only chat source");
-      const chat = reference.chat;
-      if (chat.projectId !== submitted.projectId || chat.endUtf16 <= chat.startUtf16 ||
-          chat.endUtf16 - chat.startUtf16 !== reference.text.length) {
-        invalid("chat reference project or UTF-16 range is invalid");
-      }
-    }
-  }
-}
-
-function validateTurnText(text: string, submittedContext: SubmittedContext | null | undefined): void {
-  if (text.trim() === "" && !submittedContext?.references.some((reference) => reference.comment !== undefined)) {
-    invalid("a turn needs a message or a comment on a passage");
-  }
-}
-
-function validateSubmissionSize(text: string, submittedContext: SubmittedContext): void {
-  if (encoder.encode(JSON.stringify({ text, submittedContext })).byteLength > 1_048_576) {
-    invalid("text and submittedContext exceed the 1 MiB input limit");
-  }
-}
-
-function validateParams(method: ProtocolMethod, params: JsonObject): void {
-  validateObjectSchema(params, METHOD_PARAMS.get(method) ?? {}, "params");
-  if (method === "session.turn") {
-    validateTurnText(params.text as string, params.submittedContext as SubmittedContext | undefined);
-    const context = params.submittedContext as unknown as SubmittedContext;
-    validateSkillReferences({ text: params.text, skillReferences: context.skillReferences as unknown as JsonObject[] });
-    validateSubmissionSize(params.text as string, context);
-  }
-  if (params.documentContext !== undefined) validateDocumentRange(params.documentContext as JsonObject, "params.documentContext", true);
-  if (params.expectedSnapshot !== undefined) validateDocumentRange(params.expectedSnapshot as JsonObject, "params.expectedSnapshot", true);
-  if (method === "document.apply" && (("callId" in params) === ("undoOfCallId" in params))) {
-    invalid("document.apply requires exactly one of callId or undoOfCallId");
-  }
-}
-
 function parseRequest(message: JsonObject): RequestEnvelope {
   expectExactKeys(
     message,
@@ -1063,7 +931,8 @@ function parseRequest(message: JsonObject): RequestEnvelope {
     invalid(`Unknown method: ${method}`);
   }
   const params = expectObject(message.params, "params");
-  validateParams(method, params);
+  // Only the shape: Python alone decides what a submission or a range may contain.
+  validateObjectSchema(params, METHOD_PARAMS.get(method) ?? {}, "params");
   return {
     protocolVersion: PROTOCOL_VERSION,
     messageType: "request",

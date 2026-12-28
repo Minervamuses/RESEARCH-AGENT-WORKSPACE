@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 from dataclasses import dataclass
 from datetime import datetime
@@ -277,17 +276,15 @@ def _context_writing_action(value: object, *, has_document: bool) -> None:
         _validate_text(action["requirements"], "writingAction.requirements", MAX_WRITING_SPEC_BYTES, nonblank=True)
 
 
-def validate_submitted_context(value: object) -> dict[str, Any] | None:
-    """Validate frozen submission data without reading files; return detached JSON."""
-    if value is None:
-        return None
-    try:
-        encoded = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
-    except (TypeError, ValueError, UnicodeError, RecursionError) as exc:
-        raise ConversationValidationError("submittedContext must be valid JSON") from exc
-    if len(encoded) > MAX_INPUT_BYTES:
-        _invalid("submittedContext exceeds the 1 MiB input limit")
-    context = _context_object(value, {
+def validate_submission(text: object, context: object) -> None:
+    """Every rule about what the author sent: the message and all that was frozen with it.
+
+    Reads no files. The wire checks a new submission here, and a saved turn is
+    checked here when it is loaded; nothing else repeats these rules. The 1 MiB
+    limit belongs to the wire (``agent.desktop.protocol``).
+    """
+    text = _validate_text(text, "text", MAX_INPUT_BYTES)
+    context = _context_object(context, {
         "projectId", "rootPath", "permissionMode", "requestedThinkingMode",
         "skillReferences", "projectRules", "references",
     }, {"documentContext", "writingSpec", "writingAction"})
@@ -305,10 +302,13 @@ def validate_submitted_context(value: object) -> dict[str, Any] | None:
     for item in skills:
         skill = _context_object(item, {"name", "startUtf16", "endUtf16"})
         _validate_text(skill["name"], "skill.name", MAX_IDENTIFIER_BYTES, nonblank=True)
-        start = _context_integer(skill["startUtf16"], "skill.startUtf16")
-        end = _context_integer(skill["endUtf16"], "skill.endUtf16")
-        if end <= start:
-            _invalid("skill reference range must be nonempty")
+        selected, left, right = _context_slice(text, skill["startUtf16"], skill["endUtf16"])
+        if selected != "@" + skill["name"]:
+            _invalid("skillReferences do not match the message")
+        if left and re.match(r"[A-Za-z0-9_.@+-]", text[left - 1]):
+            _invalid("skillReferences must begin at a token boundary")
+        if re.match(r"[A-Za-z0-9_-]|\.[A-Za-z0-9]", text[right:]):
+            _invalid("skillReferences must end at a token boundary")
     rules = _context_object(context["projectRules"], {"text", "fingerprint"})
     rules_text = _validate_text(rules["text"], "projectRules.text", MAX_INPUT_BYTES)
     _context_fingerprint(rules["fingerprint"], "projectRules.fingerprint")
@@ -367,7 +367,9 @@ def validate_submitted_context(value: object) -> dict[str, Any] | None:
             end = _context_integer(chat["endUtf16"], "chat.endUtf16")
             if end <= start or end - start != utf16_length(frozen):
                 _invalid("chat reference range does not match its selected text length")
-    return json.loads(encoded)
+    if not text.strip() and not passage_comments(context):
+        _invalid("a turn needs a message or a comment on a passage")
+
 
 def passage_comments(submitted_context: dict[str, Any] | None) -> list[str]:
     """What the author asked about each referenced passage, in order."""
@@ -479,7 +481,6 @@ class ConversationTurn:
     submitted_context: dict[str, Any] | None = None
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "submitted_context", validate_submitted_context(self.submitted_context))
         validate_turn(self)
 
 
@@ -585,29 +586,10 @@ def validate_turn(turn: ConversationTurn) -> ConversationTurn:
         _invalid("kind contains an unknown conversation value")
     if type(turn.state) is not str or turn.state not in CONVERSATION_STATES:
         _invalid("state contains an unknown turn value")
-    context = validate_submitted_context(turn.submitted_context)
-    _validate_text(
-        turn.display_input,
-        "displayInput",
-        MAX_INPUT_BYTES,
-        nonblank=not passage_comments(context),
-    )
-    if context is not None:
-        submitted = json.dumps(
-            {"text": turn.display_input, "submittedContext": context},
-            ensure_ascii=False, allow_nan=False, separators=(",", ":"),
-        ).encode("utf-8")
-        if len(submitted) > MAX_INPUT_BYTES:
-            _invalid("text plus submittedContext exceeds the 1 MiB input limit")
-        for skill in context["skillReferences"]:
-            selected, left, right = _context_slice(turn.display_input, skill["startUtf16"], skill["endUtf16"])
-            if selected != "@" + skill["name"]:
-                _invalid("skillReferences do not match displayInput")
-            if left and re.match(r"[A-Za-z0-9_.@+-]", turn.display_input[left - 1]):
-                _invalid("skillReferences must begin at a token boundary")
-            suffix = turn.display_input[right:]
-            if re.match(r"[A-Za-z0-9_-]", suffix) or re.match(r"\.[A-Za-z0-9]", suffix):
-                _invalid("skillReferences must end at a token boundary")
+    if turn.submitted_context is None:
+        _validate_text(turn.display_input, "displayInput", MAX_INPUT_BYTES, nonblank=True)
+    else:
+        validate_submission(turn.display_input, turn.submitted_context)
     if type(turn.context_eligible) is not bool:
         _invalid("contextEligible must be a boolean")
     _submitted_at, submitted_value = _timestamp_value(
@@ -690,7 +672,7 @@ def validate_turn(turn: ConversationTurn) -> ConversationTurn:
 
 
 def validate_document(document: ConversationDocument) -> ConversationDocument:
-    """Validate cross-turn ordering and single-pending document invariants."""
+    """Validate what no single turn can: order, unique IDs, one pending turn, one project."""
     if type(document) is not ConversationDocument:
         _invalid("document must be a ConversationDocument")
     if not document.turns:
@@ -701,7 +683,6 @@ def validate_document(document: ConversationDocument) -> ConversationDocument:
     seen_ids: set[str] = set()
     pending_seen = False
     for index, turn in enumerate(document.turns):
-        validate_turn(turn)
         if turn.submitted_context is not None:
             if turn.submitted_context["projectId"] != document.project_id:
                 _invalid("submittedContext belongs to another conversation project")
@@ -758,5 +739,5 @@ __all__ = [
     "validate_timestamp",
     "validate_turn",
     "validate_turn_id",
-    "validate_submitted_context",
+    "validate_submission",
 ]
