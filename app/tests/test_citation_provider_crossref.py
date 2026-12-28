@@ -88,7 +88,6 @@ def test_search_normalizes_records_and_drops_doi_less_items():
     assert first.year == 2021
     assert first.venue == "Nature"
     assert first.version_kind == "published"
-    assert first.raw_score == pytest.approx(55.2)
     # polite-pool mailto goes out in the UA header
     url, headers = calls[0]
     assert "query.bibliographic=protein+structure+prediction" in url
@@ -136,7 +135,6 @@ def test_parse_work_item_tolerates_format_drift():
     )
     assert record.title == ""
     assert record.year is None
-    assert record.raw_score is None
 
 
 def test_search_date_filter_adds_native_filter_and_cache_key():
@@ -320,20 +318,6 @@ def test_parse_work_item_preserves_aliases_relations_and_updates():
         "is-supplemented-by": ["https://example.org/supplement"],
         "update-to": ["10.1000/updated"],
         "updated-by": ["10.1000/correction"],
-    }
-    assert {
-        (edge.relation_type, edge.identifier, edge.resource_type, edge.detail)
-        for edge in record.relation_edges
-    } == {
-        ("has-preprint", "10.48550/arxiv.1706.03762", "", "subject"),
-        ("is-supplemented-by", "https://example.org/supplement", "", ""),
-        ("update-to", "10.1000/updated", "correction", ""),
-        (
-            "updated-by",
-            "10.1000/correction",
-            "correction",
-            "publisher correction",
-        ),
     }
     assert record.version_kind == "published"
 

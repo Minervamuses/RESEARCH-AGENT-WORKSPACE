@@ -76,17 +76,6 @@ class QueryPass:
 
 
 @dataclass(frozen=True)
-class RelationEdge:
-    """One provider-supplied relation; absence is never negative evidence."""
-
-    relation_type: str
-    identifier: str
-    identifier_type: str = ""
-    resource_type: str = ""
-    detail: str = ""
-
-
-@dataclass(frozen=True)
 class Manifestation:
     """One version/location exposed inside a provider work record."""
 
@@ -107,8 +96,7 @@ class ProviderRecord:
     ``provider_id`` is namespaced (``crossref:10...``, ``openalex:W...``,
     ``web:<url>``) so IDs never collide across providers. ``rank`` is the
     provider's own 0-based result order — the only cross-provider comparable
-    signal; ``raw_score`` is kept as evidence but never compared across
-    providers.
+    signal.
     """
 
     provider: str
@@ -121,19 +109,11 @@ class ProviderRecord:
     doi: str | None = None
     url: str | None = None
     work_type: str = ""
-    snippet: str = ""
-    raw_score: float | None = None
     identifiers: dict[str, str] = field(default_factory=dict)
-    publisher: str = ""
-    resource_type: str = ""
     version_kind: str = "unknown"
-    landing_url: str | None = None
     relations: dict[str, list[str]] = field(default_factory=dict)
-    field_provenance: dict[str, str] = field(default_factory=dict)
     aliases: tuple[str, ...] = ()
-    relation_edges: tuple[RelationEdge, ...] = ()
     manifestations: tuple[Manifestation, ...] = ()
-    version: str = ""
     # None: this provider does not say. Never read None as "not retracted".
     retracted: bool | None = None
     abstract: str = ""

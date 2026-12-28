@@ -423,7 +423,6 @@ def create_citation_workflow_tool(
                 else None
             )
             records, states = await service.search(query, date_filter=date_filter)
-            records = [r for r in records if (year_from is None or (r.year is not None and r.year >= year_from)) and (year_to is None or (r.year is not None and r.year <= year_to))]
             shown = shown_records.setdefault(service, {})
             repeated = frozenset(
                 index for index, record in enumerate(records) if _record_key(record) in shown

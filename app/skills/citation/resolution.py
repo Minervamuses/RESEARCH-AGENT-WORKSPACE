@@ -22,7 +22,6 @@ from skills.citation.providers.base import BibliographicQuery, ProviderRecord
 from skills.citation.providers.doi_org import DoiNotFound
 from skills.citation.providers.net import (
     TRANSIENT_FAILURE_KINDS,
-    ProviderDisabled,
     ProviderError,
     describe_failure,
     failure_kind,
@@ -134,19 +133,12 @@ class WorkIntent:
 
 
 @dataclass(frozen=True)
-class ResolutionEvidence:
-    provider_record_ids: tuple[str, ...] = ()
-    field_comparisons: tuple[str, ...] = ()
-    score: float = 0.0
-
-
-@dataclass(frozen=True)
 class ResolutionDecision:
     status: DecisionStatus
     reason_code: str
     record: ProviderRecord | None = None
     alternatives: tuple[ProviderRecord, ...] = ()
-    evidence: ResolutionEvidence = field(default_factory=ResolutionEvidence)
+    score: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -231,7 +223,6 @@ def evaluate_record(
     if not intent.title and not intent.identifiers:
         return ResolutionDecision("insufficient_intent", "insufficient_identity_anchor")
 
-    comparisons: list[str] = []
     reasons: list[str] = []
     exact_identifier = False
     for identifier in intent.identifiers:
@@ -252,7 +243,6 @@ def evaluate_record(
             reasons.append("identifier_mismatch")
 
     similarity = _title_similarity(intent.title, record.title) if intent.title else 1.0
-    comparisons.append(f"title_similarity:{similarity:.3f}")
     if not intent.identifiers:
         if intent.title and similarity < policy.minimum_title_similarity:
             reasons.append("title_mismatch")
@@ -260,7 +250,6 @@ def evaluate_record(
             reasons.append("author_mismatch")
         if intent.year is not None and record.year is not None:
             delta = abs(intent.year - record.year)
-            comparisons.append(f"year_delta:{delta}")
             if delta > policy.online_print_year_tolerance:
                 reasons.append("year_mismatch")
         if intent.venue and record.venue:
@@ -301,11 +290,7 @@ def evaluate_record(
             status,
             reason,
             record=record,
-            evidence=ResolutionEvidence(
-                provider_record_ids=(record.provider_id,),
-                field_comparisons=tuple(comparisons),
-                score=similarity,
-            ),
+            score=similarity,
         )
 
     bonus = 0.0
@@ -321,11 +306,7 @@ def evaluate_record(
         "eligible",
         "exact_identifier" if exact_identifier else "best_match",
         record=record,
-        evidence=ResolutionEvidence(
-            provider_record_ids=(record.provider_id,),
-            field_comparisons=tuple(comparisons),
-            score=similarity + bonus,
-        ),
+        score=similarity + bonus,
     )
 
 
@@ -351,7 +332,7 @@ def decide_resolution(
             chosen.reason_code,
             record=chosen.record,
             alternatives=alternatives,
-            evidence=chosen.evidence,
+            score=chosen.score,
         )
 
     unique: dict[tuple[str, str], ResolutionDecision] = {}
@@ -364,7 +345,7 @@ def decide_resolution(
             record.provider, record.provider_id
         ))
         current = unique.get(key)
-        if current is None or decision.evidence.score > current.evidence.score:
+        if current is None or decision.score > current.score:
             unique[key] = decision
     eligible = list(unique.values())
 
@@ -385,7 +366,7 @@ def decide_resolution(
         return earliest[0]
 
     eligible.sort(key=lambda decision: (
-        -decision.evidence.score,
+        -decision.score,
         decision.record.rank,
         decision.record.provider,
         decision.record.provider_id,
@@ -395,7 +376,7 @@ def decide_resolution(
 
 def _provider_state(provider: str, exc: ProviderError) -> ProviderState:
     kind = failure_kind(exc)
-    status = kind if kind in {"rate_limited", "timeout", "disabled"} else "error"
+    status = kind if kind in {"rate_limited", "timeout"} else "error"
     return ProviderState(provider, status, describe_failure(exc))
 
 
@@ -496,10 +477,6 @@ class WorkResolver:
             identifiers=identifiers,
             retracted=csl.retracted,
             aliases=(doi,) if csl.doi != doi else (),
-            field_provenance={
-                field: "doi.org"
-                for field in ("doi", "title", "authors", "year", "venue", "work_type")
-            },
             csl=dict(csl.csl),
         )
         return WorkResolution(
@@ -507,7 +484,7 @@ class WorkResolver:
                 "eligible",
                 "exact_identifier",
                 record=record,
-                evidence=ResolutionEvidence((record.provider_id,), score=1.0),
+                score=1.0,
             ),
             (ProviderState("doi.org", "ok"),),
         )
@@ -545,8 +522,6 @@ class WorkResolver:
             try:
                 records = await provider.search_work(query, rows=self._rows)
                 return records, ProviderState(name, "ok" if records else "empty")
-            except ProviderDisabled:
-                return [], ProviderState(name, "disabled")
             except ProviderError as exc:
                 logger.warning(
                     "citation resolver provider %s failed: %s",
@@ -592,7 +567,7 @@ class WorkResolver:
                     "unsupported_no_doi",
                     record=winner,
                     alternatives=decision.alternatives,
-                    evidence=decision.evidence,
+                    score=decision.score,
                 ),
                 states,
             )
@@ -631,10 +606,6 @@ class WorkResolver:
             identifiers=dict(winner.identifiers),
             aliases=(winner.doi,) if csl.doi != winner.doi else (),
             relations=dict(winner.relations),
-            field_provenance={
-                field: "doi.org"
-                for field in ("doi", "title", "authors", "year", "venue", "work_type")
-            },
             csl=dict(csl.csl),
         )
         return WorkResolution(
@@ -642,7 +613,7 @@ class WorkResolver:
                 "eligible",
                 "best_match",
                 record=verified,
-                evidence=decision.evidence,
+                score=decision.score,
             ),
             states + (ProviderState("doi.org", "ok"),),
         )

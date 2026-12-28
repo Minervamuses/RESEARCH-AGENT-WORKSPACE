@@ -81,7 +81,7 @@ def test_earliest_year_tie_cannot_be_resolved_by_nontemporal_ranking(variation):
     evaluated = [evaluate_record(intent, record) for record in records]
     assert all(decision.status == "eligible" for decision in evaluated)
     if variation == "score":
-        assert evaluated[0].evidence.score < evaluated[1].evidence.score
+        assert evaluated[0].score < evaluated[1].score
 
     decision = decide_resolution(intent, records)
 

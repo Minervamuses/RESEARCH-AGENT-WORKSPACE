@@ -304,17 +304,6 @@ class CitationService:
                 version_kind=(
                     "preprint" if authority.provider == "arxiv" else "published"
                 ),
-                field_provenance={
-                    field: f"authoritative:{authority.provider}"
-                    for field in (
-                        "title",
-                        "authors",
-                        "year",
-                        "venue",
-                        "work_type",
-                        "url",
-                    )
-                },
             )
             authority_decision = evaluate_record(intent, authority_record)
             if authority_decision.status == "eligible":

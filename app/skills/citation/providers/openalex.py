@@ -319,7 +319,6 @@ def parse_work(result: dict, rank: int) -> ProviderRecord:
         if isinstance(primary, dict)
         else ""
     )
-    score = result.get("relevance_score")
     identifiers = {
         key: str(value)
         for key, value in (result.get("ids") or {}).items()
@@ -340,18 +339,11 @@ def parse_work(result: dict, rank: int) -> ProviderRecord:
         venue=venue,
         doi=doi,
         url=result.get("doi") or raw_id or None,
-        landing_url=(
-            str(primary.get("landing_page_url", "") or "") or None
-            if isinstance(primary, dict)
-            else None
-        ),
         work_type=str(result.get("type", "") or ""),
-        raw_score=float(score) if isinstance(score, (int, float)) else None,
         identifiers=identifiers,
         version_kind=(
             primary_manifestation.version_kind if primary_manifestation else "unknown"
         ),
-        version=str(primary.get("version", "") or "") if isinstance(primary, dict) else "",
         retracted=bool(result.get("is_retracted")),
         manifestations=manifestations,
         abstract=abstract,
@@ -361,19 +353,6 @@ def parse_work(result: dict, rank: int) -> ProviderRecord:
             if abstract and re.fullmatch(r"W[0-9]+", short_id)
             else None
         ),
-        field_provenance={
-            field: PROVIDER_NAME
-            for field in (
-                "title",
-                "authors",
-                "year",
-                "venue",
-                "doi",
-                "work_type",
-                "url",
-                "manifestations",
-            )
-        },
     )
 
 
@@ -434,10 +413,6 @@ def _merge_records(
                 preferred.manifestations, other.manifestations
             ),
             identifiers={**other.identifiers, **preferred.identifiers},
-            field_provenance={
-                **other.field_provenance,
-                **preferred.field_provenance,
-            },
         )
     return list(merged.values())
 
@@ -489,12 +464,10 @@ def _expand_manifestations(record: ProviderRecord) -> list[ProviderRecord]:
                 provider_id=f"{record.provider_id}:doi:{doi}",
                 doi=doi,
                 url=(chosen.url if chosen and chosen.url else f"https://doi.org/{doi}"),
-                landing_url=(chosen.url if chosen and chosen.url else None),
                 venue=(chosen.venue if chosen and chosen.venue else record.venue),
                 version_kind=_expanded_version_kind(
                     evidence, work_type=record.work_type
                 ),
-                version=(chosen.version_kind if chosen else "unknown"),
                 # Preserve every location on every manifestation record so the
                 # downstream resolver can see that the DOI choices share one
                 # OpenAlex Work instead of treating them as unrelated hits.

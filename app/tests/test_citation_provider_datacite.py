@@ -7,7 +7,7 @@ import urllib.parse
 
 import pytest
 
-from skills.citation.providers.base import BibliographicQuery, RelationEdge
+from skills.citation.providers.base import BibliographicQuery
 from skills.citation.providers.datacite import (
     MAX_RESPONSE_BYTES,
     DataCiteClient,
@@ -76,7 +76,7 @@ def _params(url: str) -> dict[str, list[str]]:
     return urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
 
 
-def test_parser_normalizes_current_datacite_47_shape_and_relation_edges():
+def test_parser_normalizes_current_datacite_47_shape_and_relations():
     record = parse_doi_item(_fixture()["data"][0], rank=0)
 
     assert record is not None
@@ -85,31 +85,18 @@ def test_parser_normalizes_current_datacite_47_shape_and_relation_edges():
     assert record.title == "Attention Is All You Need"
     assert record.authors == ["Vaswani, Ashish"]
     assert record.year == 2017
-    assert record.publisher == "arXiv"
     assert record.work_type == "Preprint"
-    assert record.resource_type == "Article"
     assert record.version_kind == "preprint"
     assert record.identifiers["arxiv"] == "1706.03762"
     assert record.relations == {
         "IsVersionOf": ["10.5555/3295222.3295349"]
     }
-    assert record.relation_edges == (
-        RelationEdge(
-            relation_type="IsVersionOf",
-            identifier="10.5555/3295222.3295349",
-            identifier_type="DOI",
-            resource_type="JournalArticle",
-            detail="version of record",
-        ),
-    )
-    assert record.version == "1"
 
 
 def test_parser_accepts_legacy_publisher_and_alternate_identifier_shape():
     record = parse_doi_item(_fixture()["data"][1], rank=1)
 
     assert record is not None
-    assert record.publisher == "arXiv"
     assert record.identifiers["arxiv"] == "1312.6114"
     assert record.version_kind == "preprint"
 

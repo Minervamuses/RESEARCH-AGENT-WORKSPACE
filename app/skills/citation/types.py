@@ -19,7 +19,7 @@ VERIFICATION_LEVELS = frozenset({
 })
 
 VerificationLevel = Literal["doi_identity_verified", "authority_metadata_verified"]
-ProviderStatus = Literal["ok", "empty", "error", "rate_limited", "timeout", "disabled"]
+ProviderStatus = Literal["ok", "empty", "error", "rate_limited", "timeout"]
 
 
 @dataclass(frozen=True)

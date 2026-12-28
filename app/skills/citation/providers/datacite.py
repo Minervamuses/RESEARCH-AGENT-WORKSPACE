@@ -14,7 +14,6 @@ from skills.citation.providers.base import (
     BibliographicQuery,
     ProviderRecord,
     QueryPass,
-    RelationEdge,
     abstract_text,
     plausible_identity_hit,
 )
@@ -96,14 +95,6 @@ def _identifier_value(kind: str, raw: object) -> str:
     return value
 
 
-def _relation_detail(raw: object) -> str:
-    if raw is None:
-        return ""
-    if isinstance(raw, (dict, list)):
-        return json.dumps(raw, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    return str(raw).strip()
-
-
 def _version_kind(
     *, resource_type_general: str, resource_type: str, publisher: str, url: str
 ) -> str:
@@ -166,7 +157,6 @@ def parse_doi_item(item: dict, rank: int) -> ProviderRecord | None:
     url = str(attributes.get("url", "") or "").strip()
 
     relations: dict[str, list[str]] = {}
-    relation_edges: list[RelationEdge] = []
     for relation in _entries(attributes.get("relatedIdentifiers")):
         relation_type = str(relation.get("relationType", "") or "").strip()
         identifier_type = str(
@@ -177,18 +167,7 @@ def parse_doi_item(item: dict, rank: int) -> ProviderRecord | None:
         )
         if not relation_type or not identifier:
             continue
-        resource = str(relation.get("resourceTypeGeneral", "") or "").strip()
-        detail = _relation_detail(relation.get("relationTypeInformation"))
         relations.setdefault(relation_type, []).append(identifier)
-        relation_edges.append(
-            RelationEdge(
-                relation_type=relation_type,
-                identifier=identifier,
-                identifier_type=identifier_type,
-                resource_type=resource,
-                detail=detail,
-            )
-        )
 
     identifiers = {"doi": doi}
     aliases: list[str] = []
@@ -224,19 +203,6 @@ def parse_doi_item(item: dict, rank: int) -> ProviderRecord | None:
             abstract = abstract_text(description.get("description"))
             if abstract:
                 break
-    provenance = {
-        field: PROVIDER_NAME
-        for field in (
-            "title",
-            "authors",
-            "year",
-            "venue",
-            "doi",
-            "work_type",
-            "publisher",
-            "url",
-        )
-    }
     return ProviderRecord(
         provider=PROVIDER_NAME,
         provider_id=f"datacite:{doi}",
@@ -247,17 +213,11 @@ def parse_doi_item(item: dict, rank: int) -> ProviderRecord | None:
         venue=venue,
         doi=doi,
         url=url or None,
-        landing_url=url or None,
         work_type=resource_type_general or resource_type,
-        resource_type=resource_type or resource_type_general,
-        publisher=publisher,
         identifiers=identifiers,
         relations=relations,
-        relation_edges=tuple(relation_edges),
         aliases=tuple(aliases),
         version_kind=version_kind,
-        version=str(attributes.get("version", "") or "").strip(),
-        field_provenance=provenance,
         abstract=abstract,
         abstract_source=PROVIDER_NAME if abstract else "",
         abstract_url=(

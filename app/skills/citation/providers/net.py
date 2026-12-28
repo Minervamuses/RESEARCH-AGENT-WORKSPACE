@@ -67,10 +67,6 @@ class ProviderHTTPError(ProviderError):
         self.status = status
 
 
-class ProviderDisabled(ProviderError):
-    pass
-
-
 class ProviderNetworkError(ProviderError):
     """The request failed below HTTP: connect, reset, or protocol breakage."""
 
@@ -120,8 +116,8 @@ def failure_kind(exc: ProviderError) -> str:
     ``rate_limited``, ``timeout``, ``network_error`` (retryable transport),
     and ``server_error`` (HTTP 5xx) are transient: retries were already
     exhausted, but the same request may succeed later. ``http_error`` (4xx),
-    ``transport_error`` (non-retryable transport), ``disabled``, and
-    ``error`` (unparseable or invalid responses) are not.
+    ``transport_error`` (non-retryable transport), and ``error`` (unparseable
+    or invalid responses) are not.
     """
     if isinstance(exc, ProviderRateLimited):
         return "rate_limited"
@@ -129,8 +125,6 @@ def failure_kind(exc: ProviderError) -> str:
         return "timeout"
     if isinstance(exc, ProviderNetworkError):
         return "network_error" if exc.retryable else "transport_error"
-    if isinstance(exc, ProviderDisabled):
-        return "disabled"
     if isinstance(exc, ProviderHTTPError):
         return "server_error" if exc.status >= 500 else "http_error"
     return "error"

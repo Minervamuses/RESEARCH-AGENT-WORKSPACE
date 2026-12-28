@@ -170,7 +170,6 @@ def test_parser_normalizes_work_and_preserves_primary_location():
     assert record.title == "A Structured Work"
     assert record.authors == ["Ada Author", "Bert Writer"]
     assert record.venue == "Journal A"
-    assert record.raw_score == pytest.approx(987.6)
     assert record.version_kind == "published"
     assert len(record.manifestations) == 1
     assert record.manifestations[0].is_primary is True

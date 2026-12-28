@@ -22,7 +22,6 @@ from skills.citation.providers.base import (
     BibliographicQuery,
     ProviderRecord,
     QueryPass,
-    RelationEdge,
     abstract_text,
     retraction_status,
     plausible_identity_hit,
@@ -120,46 +119,14 @@ def _relation_identifier(value: object, identifier_type: str = "") -> str:
     return text
 
 
-def _parse_relations(
-    item: dict,
-) -> tuple[dict[str, list[str]], tuple[RelationEdge, ...]]:
+def _parse_relations(item: dict) -> dict[str, list[str]]:
     relations: dict[str, list[str]] = {}
-    edges: list[RelationEdge] = []
-    edge_keys: set[tuple[str, str, str, str, str]] = set()
 
-    def add(
-        relation_type: object,
-        identifier: object,
-        *,
-        identifier_type: object = "",
-        resource_type: object = "",
-        detail: object = "",
-    ) -> None:
+    def add(relation_type: object, identifier: object, identifier_type: object = "") -> None:
         rel = str(relation_type or "").strip().casefold()
-        id_type = str(identifier_type or "").strip().casefold()
-        normalized_id = _relation_identifier(identifier, id_type)
-        if not rel or not normalized_id:
-            return
-        values = relations.setdefault(rel, [])
-        if normalized_id not in values:
-            values.append(normalized_id)
-        edge = RelationEdge(
-            relation_type=rel,
-            identifier=normalized_id,
-            identifier_type=id_type,
-            resource_type=str(resource_type or "").strip(),
-            detail=str(detail or "").strip(),
-        )
-        key = (
-            edge.relation_type,
-            edge.identifier,
-            edge.identifier_type,
-            edge.resource_type,
-            edge.detail,
-        )
-        if key not in edge_keys:
-            edge_keys.add(key)
-            edges.append(edge)
+        value = _relation_identifier(identifier, str(identifier_type or "").strip().casefold())
+        if rel and value and value not in relations.setdefault(rel, []):
+            relations[rel].append(value)
 
     raw_relation = item.get("relation") or {}
     if isinstance(raw_relation, dict):
@@ -169,9 +136,7 @@ def _parse_relations(
                     add(
                         relation_type,
                         value.get("id") or value.get("DOI") or value.get("doi"),
-                        identifier_type=value.get("id-type", ""),
-                        resource_type=value.get("type", ""),
-                        detail=value.get("asserted-by", ""),
+                        value.get("id-type", ""),
                     )
                 else:
                     add(relation_type, value)
@@ -182,14 +147,12 @@ def _parse_relations(
                 add(
                     relation_type,
                     value.get("DOI") or value.get("doi") or value.get("id"),
-                    identifier_type=value.get("id-type", "doi"),
-                    resource_type=value.get("type", ""),
-                    detail=value.get("label", ""),
+                    value.get("id-type", "doi"),
                 )
             else:
-                add(relation_type, value, identifier_type="doi")
+                add(relation_type, value, "doi")
 
-    return relations, tuple(edges)
+    return {rel: values for rel, values in relations.items() if values}
 
 
 def _parse_aliases(item: dict, doi: str) -> tuple[str, ...]:
@@ -244,7 +207,7 @@ def version_kind_from_metadata(item: dict) -> str:
     ``subtype``, and ``relation`` fields, so search and exact-DOI saves
     derive the same version label from the same evidence.
     """
-    relations, _edges = _parse_relations(item)
+    relations = _parse_relations(item)
     return _version_kind(item, relations)
 
 
@@ -269,8 +232,7 @@ def parse_work_item(item: dict, rank: int) -> ProviderRecord | None:
         except (TypeError, ValueError):
             year = None
     containers = item.get("container-title") or []
-    score = item.get("score")
-    relations, relation_edges = _parse_relations(item)
+    relations = _parse_relations(item)
     abstract = abstract_text(item.get("abstract"))
     return ProviderRecord(
         provider=PROVIDER_NAME,
@@ -283,16 +245,10 @@ def parse_work_item(item: dict, rank: int) -> ProviderRecord | None:
         doi=doi,
         url=item.get("URL"),
         work_type=str(item.get("type", "") or ""),
-        raw_score=float(score) if isinstance(score, (int, float)) else None,
         identifiers={"doi": doi},
-        publisher=str(item.get("publisher", "") or ""),
-        resource_type=str(item.get("subtype", "") or ""),
         version_kind=_version_kind(item, relations),
-        landing_url=item.get("URL"),
         relations=relations,
         aliases=_parse_aliases(item, doi),
-        relation_edges=relation_edges,
-        version=str(item.get("version", "") or ""),
         # Every item here comes from Crossref, which selects "updated-by".
         retracted=bool(retraction_status(item)),
         abstract=abstract,

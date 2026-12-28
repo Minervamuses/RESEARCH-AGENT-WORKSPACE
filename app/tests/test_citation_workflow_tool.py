@@ -408,7 +408,7 @@ def test_search_reports_actual_abstract_source_and_partial_provider_failure():
                 ),
                 ProviderRecord(
                     "datacite", "datacite:10.1234/b", 1, title="Paper B",
-                    doi="10.1234/b", snippet="This snippet is not an abstract.",
+                    doi="10.1234/b",
                 ),
             ], ["crossref:ok", "datacite:ok", "openalex:timeout"]
 
@@ -424,7 +424,6 @@ def test_search_reports_actual_abstract_source_and_partial_provider_failure():
     assert "   abstract source URL: https://api.openalex.org/works/W1" in first
     assert "   abstract: In a small trial, retrieval reduced unsupported statements." in first
     assert "   abstract status: unavailable (no abstract retrieved)" in second
-    assert "This snippet is not an abstract." not in content
     assert "Search incomplete: some providers failed" in content
     assert "does not establish support for the selected claim" in content
     assert "No full text was retrieved." in content

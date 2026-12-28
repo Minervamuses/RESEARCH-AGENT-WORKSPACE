@@ -425,7 +425,6 @@ def test_default_backoff_sleep_is_a_patchable_module_seam(monkeypatch):
 def test_failure_kind_separates_transient_from_deterministic_failures():
     from skills.citation.providers.net import (
         TRANSIENT_FAILURE_KINDS,
-        ProviderDisabled,
         ProviderError,
         describe_failure,
         failure_kind,
@@ -448,7 +447,6 @@ def test_failure_kind_separates_transient_from_deterministic_failures():
         ),
         (ProviderHTTPError("datacite", 503), "server_error", "server_error(503)"),
         (ProviderHTTPError("datacite", 403), "http_error", "http_error(403)"),
-        (ProviderDisabled("openalex", "no key"), "disabled", "disabled"),
         (ProviderError("crossref", "unparseable"), "error", "error"),
     ]
     for exc, kind, description in cases:
