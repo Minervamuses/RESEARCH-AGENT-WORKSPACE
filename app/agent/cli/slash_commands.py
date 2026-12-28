@@ -220,7 +220,6 @@ def build_default_registry(session: object | None = None) -> SlashCommandRegistr
 _SKILL_COMMAND_NAME_RE = re.compile(
     r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$"
 )
-_PROMPT_MASTER_COMMAND = "_prompt-master"
 _RETIRED_SKILL_COMMANDS = frozenset({"skill"})
 _MAX_SKILL_COMMAND_DIAGNOSTICS = 20
 
@@ -256,10 +255,7 @@ def _project_skill_commands(
                 f"Skill command /{name} unavailable: duplicate catalog name"
             )
             continue
-        if (
-            name != _PROMPT_MASTER_COMMAND
-            and _SKILL_COMMAND_NAME_RE.fullmatch(name) is None
-        ):
+        if _SKILL_COMMAND_NAME_RE.fullmatch(name) is None:
             diagnostics.append(
                 f"Skill command /{name} unavailable: invalid command name"
             )

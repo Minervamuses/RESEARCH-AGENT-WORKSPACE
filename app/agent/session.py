@@ -88,11 +88,6 @@ Web Search MCP tools (global once loaded):
 - Being configured does not guarantee availability: trust only the tools actually bound for this session and the [Tool availability] block. If no web tools are bound, treat Web Search as unavailable and fall back to what you have.
 - Use for current external information, general web discovery, or topics unlikely to exist in the local KB.
 
-GitHub MCP tools (skill-scoped):
-- Available only while an active skill explicitly requests the github MCP family and the server is loaded; never in normal mode.
-- Use for remote GitHub state: repository content not in the local KB, pull requests, issues, Actions runs, code search across GitHub.
-- Do NOT use GitHub MCP as a substitute for local git shell operations (clone, pull, rebase, commit). Those belong to the user's terminal, not to you.
-
 Local skills (user-selected, one turn at a time):
 - Skill bundles live under `skills/<name>/`. The user selects one with `/<skill-name> <prompt>`; the slash wrapper is removed before the prompt reaches you, and you cannot self-select a skill.
 - For that one turn, the selected skill's instructions and tool availability arrive as ephemeral system messages — follow them. They do not persist into the next ordinary turn.
@@ -1159,7 +1154,7 @@ class ChatSession:
 
     def prompt_master_skill_text(self) -> str:
         if self._prompt_master_skill_text_cache is None:
-            path = find_app_root() / "skills" / "_prompt-master" / "SKILL.md"
+            path = find_app_root() / "agent" / "thinking" / "prompt_master" / "SKILL.md"
             self._prompt_master_skill_text_cache = path.read_text(
                 encoding="utf-8",
                 errors="replace",

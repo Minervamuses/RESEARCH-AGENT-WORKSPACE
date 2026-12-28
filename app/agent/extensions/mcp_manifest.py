@@ -26,7 +26,7 @@ from agent.mcp import MCPServerSpec
 _NAME_RE = re.compile(r"^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$")
 _ENV_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _INTERPRETERS = frozenset({"python", "python3", "node", "deno", "bun"})
-_RESERVED_MCP_IDENTIFIERS = frozenset({"github", "web_search"})
+_RESERVED_MCP_IDENTIFIERS = frozenset({"web_search"})
 _BASE_ENV = (
     "PATH",
     "HOME",

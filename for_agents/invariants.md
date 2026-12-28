@@ -45,7 +45,7 @@
 | INV-035 | One project, conversation and turn at a time. Status refresh excludes turns and approvals. | `AGENTS.md`, `CLAUDE.md` | `app/agent/desktop/service.py::DesktopService` | enforced |
 | INV-036 | Outline jumps use raw UTF-16 positions and preserve text and undo without selecting text. | `README.md` | `app/desktop/src/lib/outline/tracking.ts::performOutlineClick`, `app/desktop/tests/outline_tracking.test.ts` | enforced |
 | INV-037 | Process completed project pairs past gaps. Retry gaps without replacing newer decisions. Save report and cursors together. | `README.md` | `app/agent/desktop/research_status.py::new_turns`, `app/tests/test_desktop_research_status.py` | enforced |
-| INV-038 | Completion, settlement and abandonment require user evidence. | `app/skills/research-status/SKILL.md` | `app/agent/desktop/research_status.py::_apply` | partial |
+| INV-038 | Completion, settlement and abandonment require user evidence. | `app/agent/desktop/research_status_prompt.md` | `app/agent/desktop/research_status.py::_apply` | partial |
 
 ## Enforcement gaps
 

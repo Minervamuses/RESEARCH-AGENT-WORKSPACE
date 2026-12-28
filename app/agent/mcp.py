@@ -102,9 +102,6 @@ def _web_search_env() -> dict[str, str]:
 
 
 def _web_search_spec() -> MCPServerSpec | None:
-    if not _env_flag("AGENT_ENABLE_MCP_WEB_SEARCH", default=True):
-        return None
-
     env = _web_search_env()
     command = os.environ.get("AGENT_MCP_WEB_SEARCH_COMMAND", "").strip()
     if command:
@@ -139,61 +136,26 @@ def _web_search_spec() -> MCPServerSpec | None:
     )
 
 
-def _github_spec() -> MCPServerSpec | None:
-    if not _env_flag("AGENT_ENABLE_MCP_GITHUB", default=False):
-        return None
-    command = os.environ.get("AGENT_MCP_GITHUB_COMMAND")
-    if not command:
-        logger.warning(
-            "AGENT_ENABLE_MCP_GITHUB is set but AGENT_MCP_GITHUB_COMMAND is empty; "
-            "skipping GitHub MCP."
-        )
-        return None
-    token = os.environ.get("GITHUB_PERSONAL_ACCESS_TOKEN", "")
-    if not token:
-        logger.warning(
-            "AGENT_ENABLE_MCP_GITHUB is set but GITHUB_PERSONAL_ACCESS_TOKEN is empty; "
-            "GitHub MCP will start without auth and likely refuse most calls."
-        )
-    toolsets = os.environ.get(
-        "AGENT_MCP_GITHUB_TOOLSETS",
-        "repos,pull_requests,issues,actions,context",
-    )
-    env = {
-        "GITHUB_PERSONAL_ACCESS_TOKEN": token,
-        "GITHUB_TOOLSETS": toolsets,
-    }
-    return MCPServerSpec(
-        name="github",
-        command=command,
-        args=_parse_args(os.environ.get("AGENT_MCP_GITHUB_ARGS")),
-        env=env,
-    )
-
-
 def resolve_mcp_specs(*, diagnostics: list[str] | None = None) -> list[MCPServerSpec]:
-    """Collect default and explicitly configured MCP server launch specs."""
-    specs = []
-    for name, resolver in (("web_search", _web_search_spec), ("github", _github_spec)):
-        try:
-            spec = resolver()
-        except Exception as exc:
-            detail = f"mcp:{name}: resolve: {type(exc).__name__}: {exc}"
-            logger.warning("%s", detail)
-            if diagnostics is not None:
-                diagnostics.append(detail)
-            continue
-        if spec is not None:
-            specs.append(spec)
-        elif _env_flag(
-            "AGENT_ENABLE_MCP_" + name.upper(),
-            default=name == "web_search",
-        ) and diagnostics is not None:
+    """Collect the launch specs of the built-in MCP servers (Web Search)."""
+    if not _env_flag("AGENT_ENABLE_MCP_WEB_SEARCH", default=True):
+        return []
+    try:
+        spec = _web_search_spec()
+    except Exception as exc:
+        detail = f"mcp:web_search: resolve: {type(exc).__name__}: {exc}"
+        logger.warning("%s", detail)
+        if diagnostics is not None:
+            diagnostics.append(detail)
+        return []
+    if spec is None:
+        if diagnostics is not None:
             diagnostics.append(
-                f"mcp:{name}: resolve: enabled but launch prerequisites are missing "
+                "mcp:web_search: resolve: enabled but launch prerequisites are missing "
                 "(entrypoint/node or configured command)"
             )
-    return specs
+        return []
+    return [spec]
 
 
 def _mcp_log_dir(*, create: bool = True) -> str:

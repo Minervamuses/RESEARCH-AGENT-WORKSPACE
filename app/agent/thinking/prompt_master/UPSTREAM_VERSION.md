@@ -9,5 +9,5 @@
 Local adaptation:
 
 - `SKILL.md` front matter `name` is changed from `prompt-master` to `_prompt-master`
-  so the helper skill can be addressed by the internal name used by extended
-  thinking mode.
+  from when it was also a selectable skill. Only extended thinking reads this
+  file now, so upstream's `references/` folder is not kept.

@@ -20,11 +20,6 @@ def _clear_mcp_env(monkeypatch):
         "AGENT_ENABLE_MCP_WEB_SEARCH",
         "AGENT_MCP_WEB_SEARCH_COMMAND",
         "AGENT_MCP_WEB_SEARCH_ARGS",
-        "AGENT_ENABLE_MCP_GITHUB",
-        "AGENT_MCP_GITHUB_COMMAND",
-        "AGENT_MCP_GITHUB_ARGS",
-        "AGENT_MCP_GITHUB_TOOLSETS",
-        "GITHUB_PERSONAL_ACCESS_TOKEN",
     ]:
         monkeypatch.delenv(key, raising=False)
 
@@ -94,38 +89,6 @@ def test_resolve_mcp_specs_web_search(monkeypatch):
     assert spec.command == "npx"
     assert spec.args == ["-y", "web-search-mcp@latest"]
     assert spec.env == {}
-
-
-def test_resolve_mcp_specs_github_carries_token_and_toolsets(monkeypatch):
-    _clear_mcp_env(monkeypatch)
-    monkeypatch.setenv("AGENT_ENABLE_MCP_WEB_SEARCH", "0")
-    monkeypatch.setenv("AGENT_ENABLE_MCP_GITHUB", "yes")
-    monkeypatch.setenv("AGENT_MCP_GITHUB_COMMAND", "/opt/github-mcp-server")
-    monkeypatch.setenv("AGENT_MCP_GITHUB_ARGS", "stdio")
-    monkeypatch.setenv("AGENT_MCP_GITHUB_TOOLSETS", "repos,pull_requests")
-    monkeypatch.setenv("GITHUB_PERSONAL_ACCESS_TOKEN", "ghp_test")
-    specs = mcp_module.resolve_mcp_specs()
-    assert len(specs) == 1
-    spec = specs[0]
-    assert spec.name == "github"
-    assert spec.command == "/opt/github-mcp-server"
-    assert spec.args == ["stdio"]
-    assert spec.env == {
-        "GITHUB_PERSONAL_ACCESS_TOKEN": "ghp_test",
-        "GITHUB_TOOLSETS": "repos,pull_requests",
-    }
-
-
-def test_resolve_mcp_specs_both_servers(monkeypatch):
-    _clear_mcp_env(monkeypatch)
-    monkeypatch.setenv("AGENT_ENABLE_MCP_WEB_SEARCH", "1")
-    monkeypatch.setenv("AGENT_MCP_WEB_SEARCH_COMMAND", "npx")
-    monkeypatch.setenv("AGENT_ENABLE_MCP_GITHUB", "1")
-    monkeypatch.setenv("AGENT_MCP_GITHUB_COMMAND", "gh-mcp")
-    monkeypatch.setenv("GITHUB_PERSONAL_ACCESS_TOKEN", "ghp_test")
-    specs = mcp_module.resolve_mcp_specs()
-    names = {spec.name for spec in specs}
-    assert names == {"web_search", "github"}
 
 
 def test_load_mcp_tools_with_families_empty_without_specs():
@@ -493,7 +456,7 @@ def test_web_search_passes_only_supported_settings_to_both_commands(monkeypatch,
     assert spec.args == ["--custom"]
     monkeypatch.setenv("MAX_CONTENT_LENGTH", "invalid")
     monkeypatch.setenv("AGENT_ENABLE_MCP_WEB_SEARCH", "false")
-    assert mcp_module._web_search_spec() is None
+    assert mcp_module.resolve_mcp_specs() == []
 
 
 @pytest.mark.parametrize(("name", "value"), [
@@ -507,14 +470,12 @@ def test_web_search_rejects_invalid_settings(monkeypatch, name, value):
         mcp_module._web_search_spec()
 
 
-def test_resolvers_fail_independently_with_stage_diagnostics(monkeypatch):
+def test_web_search_resolver_failure_is_reported(monkeypatch):
     def broken():
         raise ValueError("app root unavailable")
-    healthy = mcp_module.MCPServerSpec("helper", "helper", [], {})
     monkeypatch.setattr(mcp_module, "_web_search_spec", broken)
-    monkeypatch.setattr(mcp_module, "_github_spec", lambda: healthy)
     diagnostics = []
-    assert mcp_module.resolve_mcp_specs(diagnostics=diagnostics) == [healthy]
+    assert mcp_module.resolve_mcp_specs(diagnostics=diagnostics) == []
     assert diagnostics == ["mcp:web_search: resolve: ValueError: app root unavailable"]
 
 
@@ -567,12 +528,11 @@ def test_startup_keeps_local_and_healthy_tools_and_diagnostics(monkeypatch, tmp_
 
     def broken():
         raise RuntimeError("resolver failed")
-    healthy = mcp_module.MCPServerSpec("healthy", "healthy", [], {})
+    healthy = mcp_module.MCPServerSpec("healthy", "healthy", [], {}, dropin=True)
     dropin = mcp_module.MCPServerSpec("extension", "extension", [], {}, dropin=True)
     monkeypatch.setattr(mcp_module, "_web_search_spec", broken)
-    monkeypatch.setattr(mcp_module, "_github_spec", lambda: healthy)
     monkeypatch.setattr("agent.extensions.startup.load_extension_startup", lambda *_args, **_kwargs: SimpleNamespace(
-        skills=[], diagnostics=(), mcp_specs=[dropin] if with_extension else [],
+        skills=[], diagnostics=(), mcp_specs=[healthy, dropin] if with_extension else [healthy],
         global_mcp_families={"healthy", "extension"}, revision=0,
     ))
     monkeypatch.setattr("agent.session.build_graph", lambda *_args, **_kwargs: make_astream_graph())
@@ -906,9 +866,8 @@ def test_startup_reports_load_failures_and_unavailable_loader(monkeypatch, tmp_p
 
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     broken = mcp_module.MCPServerSpec("broken", "broken", [], {})
+    monkeypatch.setattr(mcp_module, "resolve_mcp_specs", lambda **_kwargs: [broken])
     dropin = mcp_module.MCPServerSpec("extension", "extension", [], {}, dropin=True)
-    monkeypatch.setattr(mcp_module, "_web_search_spec", lambda: None)
-    monkeypatch.setattr(mcp_module, "_github_spec", lambda: broken)
     monkeypatch.setattr("agent.extensions.startup.load_extension_startup", lambda *_args, **_kwargs: SimpleNamespace(
         skills=[], diagnostics=(), mcp_specs=[dropin] if with_extension else [],
         global_mcp_families={"broken", "extension"}, revision=0,

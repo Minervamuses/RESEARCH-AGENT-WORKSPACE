@@ -329,7 +329,7 @@ def test_dynamic_catalog_fails_closed_for_invalid_duplicate_and_collision(tmp_pa
     assert registry.get("bad_name") is None
     assert registry.get("writer") is None
     assert registry.get("help").name == "help"
-    assert registry.get("_prompt-master") is not None
+    assert registry.get("_prompt-master") is None
     assert registry.get("citation").name == "citation"
     diagnostics = "\n".join(registry.diagnostics)
     assert "invalid command name" in diagnostics
@@ -337,21 +337,21 @@ def test_dynamic_catalog_fails_closed_for_invalid_duplicate_and_collision(tmp_pa
     assert "reserved command collision" in diagnostics
 
 
-def test_prompt_master_exception_is_consistent_across_help_completion_and_dispatch(
+def test_skill_command_is_consistent_across_help_completion_and_dispatch(
     tmp_path,
 ):
     session = _FakeSkillSession([
         SkillMetadata(
-            name="_prompt-master",
+            name="prompt-helper",
             description="Rewrite one prompt.",
-            path=tmp_path / "_prompt-master" / "SKILL.md",
+            path=tmp_path / "prompt-helper" / "SKILL.md",
         )
     ])
     registry = build_default_registry(session)
     context = SlashCommandContext(session=session, registry=registry)
 
     result = asyncio.run(execute_slash_command(
-        parse_slash_command("/_prompt-master improve  this"),
+        parse_slash_command("/prompt-helper improve  this"),
         context,
     ))
     help_result = asyncio.run(execute_slash_command(
@@ -359,13 +359,13 @@ def test_prompt_master_exception_is_consistent_across_help_completion_and_dispat
         context,
     ))
     completions = list(SlashCommandCompleter(registry).get_completions(
-        Document(text="/_p"), complete_event=None,
+        Document(text="/prompt"), complete_event=None,
     ))
 
-    assert result.skill_name == "_prompt-master"
+    assert result.skill_name == "prompt-helper"
     assert result.followup_input == "improve  this"
-    assert "/_prompt-master - Rewrite one prompt." in help_result.message
-    assert [completion.text for completion in completions] == ["_prompt-master"]
+    assert "/prompt-helper - Rewrite one prompt." in help_result.message
+    assert [completion.text for completion in completions] == ["prompt-helper"]
 
 
 def test_handle_ingest_translates_value_error(monkeypatch, tmp_path):

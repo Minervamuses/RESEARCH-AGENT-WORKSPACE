@@ -110,7 +110,6 @@ _TOOL_SELECTION_POLICY = """Tool selection policy:
 - Questions about local files → prefer `read_file`.
 - Filesystem enumeration or shell ops the user explicitly asked for → use `bash` (always with a clear description).
 - Questions needing live external information → prefer Web Search MCP.
-- Questions about remote GitHub repos, PRs, issues, or Actions → prefer GitHub MCP.
 - If a tool family is not listed in the bound tools for this session, treat it as unavailable and fall back to what you have."""
 
 _BASE_WORKFLOW = """Workflow:

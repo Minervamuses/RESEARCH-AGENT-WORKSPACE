@@ -1,10 +1,3 @@
----
-name: research-status
-description: >-
-  Organize the opened project's conversations for the desktop Research Status panel.
-  The desktop runs this on the first successful open per project per app launch and on Refresh.
-  In ordinary chat, direct the user to the panel. Never edit RESEARCH-STATUS.md with tools.
----
 # Research Status
 
 Turn many conversations into one status file that the user reads to catch up after a break.

@@ -12,6 +12,7 @@ from agent.conversations import MAX_INPUT_BYTES, ConversationError, truncate_utf
 from agent.cli.slash_commands import (
     SlashCommandContext,
     SlashCommandError,
+    SlashCommandRegistry,
     SlashCommandResult,
     execute_slash_command,
     parse_slash_command,
@@ -377,7 +378,10 @@ class _TurnOps:
                             parsed,
                             SlashCommandContext(
                                 session=session,
-                                registry=registry,
+                                registry=SlashCommandRegistry(
+                                    self._desktop_slash_commands(session),
+                                    diagnostics=registry.diagnostics,
+                                ),
                             ),
                         )
 

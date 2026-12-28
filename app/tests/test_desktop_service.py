@@ -276,10 +276,21 @@ def test_session_catalog_projects_only_dispatchable_canonical_commands(tmp_path:
     catalog = service._session_snapshot(session)["slashCommands"]
     assert [item["name"] for item in catalog] == [
         "help", "status", "extension-management", "init", "ingest", "sync",
-        "prune", "writer", "_prompt-master",
+        "prune", "writer",
     ]
     assert len(catalog[-1]["description"].encode("utf-8")) <= 1024
     assert all(set(item) == {"name", "description"} for item in catalog)
+
+
+def test_desktop_help_lists_exactly_the_composer_commands(tmp_path: Path) -> None:
+    factory = _SessionFactory()
+    service = _service(tmp_path, session_factory=factory)
+    asyncio.run(_open_test_project(service, tmp_path))
+    created = asyncio.run(service.dispatch("session.create", {"loadMcp": False}))
+    result = asyncio.run(service.dispatch("session.turn", _turn_params("/help")))
+    listed = [line.split(" - ")[0] for line in result["text"].splitlines() if line.startswith("/")]
+    assert listed == [f"/{item['name']}" for item in created["slashCommands"]]
+    assert "/quit" not in listed and "/clear" not in listed
 
 
 def test_session_catalog_fails_explicitly_instead_of_truncating(tmp_path: Path) -> None:

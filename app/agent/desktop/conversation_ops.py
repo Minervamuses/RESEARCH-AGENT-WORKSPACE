@@ -454,12 +454,16 @@ class _ConversationOps:
                     and "citation_workflow" in runtime.tool_access.effective_tools)
         return command.skill_name is not None or command.name in _DESKTOP_SLASH_COMMANDS
 
-    def _session_snapshot(self, session: ChatSession) -> dict[str, Any]:
-        status = session.status_snapshot()
-        commands = [
+    def _desktop_slash_commands(self, session: ChatSession) -> list[SlashCommand]:
+        """The commands the composer accepts; the catalog and ``/help`` show exactly these."""
+        return [
             command for command in self._session_slash_registry(session).all_commands()
             if self._desktop_command_eligible(command, session)
         ]
+
+    def _session_snapshot(self, session: ChatSession) -> dict[str, Any]:
+        status = session.status_snapshot()
+        commands = self._desktop_slash_commands(session)
         if len(commands) > 512 or any(
             len(command.name.encode("utf-8")) > 64 for command in commands
         ):

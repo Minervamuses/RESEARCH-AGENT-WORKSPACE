@@ -18,7 +18,6 @@ from agent.desktop.errors import DesktopServiceError, EventSink
 from agent.desktop.project import ProjectConflictError, ProjectError, project_conversations
 from agent.desktop.protocol import ProtocolError, encode_success_result
 from agent.llm import get_chat_model
-from agent.skills import load_skill_runtime
 
 
 # Longest wait for one batch. Ordinary turns have Stop; this update runs unasked.
@@ -87,6 +86,7 @@ def new_turns(
 
 Status = Literal["進行中", "受阻", "未開始", "已完成", "已定案", "已放棄"]
 _BATCH_CHARS = 48_000
+_PROMPT_PATH = Path(__file__).with_name("research_status_prompt.md")
 
 
 class Event(BaseModel):
@@ -216,8 +216,7 @@ async def summarize(
     """Apply sequential, source-checked changes in memory, outside ChatSession."""
     if not turns:
         return []
-    skill = load_skill_runtime("research-status", config=config, all_tools=[])
-    system = SystemMessage(content=skill.instructions)
+    system = SystemMessage(content=_PROMPT_PATH.read_text(encoding="utf-8"))
     model = get_chat_model(config).with_structured_output(BatchResult, method="json_schema")
     batches = list(_batches(turns))
     warnings = []

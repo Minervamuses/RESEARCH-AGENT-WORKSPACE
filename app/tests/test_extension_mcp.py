@@ -299,7 +299,7 @@ def test_literal_secret_and_missing_required_env_are_rejected(tmp_path):
 
 def test_builtin_mcp_identifiers_are_reserved():
     descriptor = _descriptor()
-    descriptor["family"] = "github"
+    descriptor["family"] = "web_search"
 
     with pytest.raises(MCPManifestError, match="reserved by a built-in"):
         validate_mcp_descriptor(descriptor, extension_id="clock")
