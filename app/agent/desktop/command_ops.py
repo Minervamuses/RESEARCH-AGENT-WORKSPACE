@@ -6,7 +6,6 @@ import hashlib
 import json
 import re
 from collections.abc import Awaitable, Callable
-from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -108,15 +107,14 @@ class _KnowledgeCommandOps:
                 "PROTOCOL_INVALID",
                 "/init takes no arguments.",
             )
-        async with self._knowledge_operation(turn_owned=True):
-            await self._require_operation_approval(
-                "knowledge.init_workspace", str(find_app_root().parent),
-                "Import the host workspace into the local knowledge index, excluding the app directory.",
-                parameters={"storePath": str(Path(self.config.persist_dir).expanduser().resolve())},
-            )
-            files, chunks, host_root, excluded = (
-                await self._knowledge_operations.init_workspace(self.config)
-            )
+        await self._require_operation_approval(
+            "knowledge.init_workspace", str(find_app_root().parent),
+            "Import the host workspace into the local knowledge index, excluding the app directory.",
+            parameters={"storePath": str(Path(self.config.persist_dir).expanduser().resolve())},
+        )
+        files, chunks, host_root, excluded = (
+            await self._knowledge_operations.init_workspace(self.config)
+        )
         files = self._knowledge_count(files, "file")
         chunks = self._knowledge_count(chunks, "chunk")
         excluded_names = self._knowledge_string_items(excluded, "excluded name")
@@ -153,15 +151,14 @@ class _KnowledgeCommandOps:
                     "INVALID_PATH",
                     "The selected file type is not supported for ingest.",
                 )
-            async with self._knowledge_operation(turn_owned=True):
-                await self._require_operation_approval(
-                    "knowledge.ingest_file", str(target), "Import this file into the local knowledge index.",
-                    parameters={"storePath": str(Path(self.config.persist_dir).expanduser().resolve())},
-                )
-                pid, chunks = await self._knowledge_operations.ingest_file(
-                    target,
-                    self.config,
-                )
+            await self._require_operation_approval(
+                "knowledge.ingest_file", str(target), "Import this file into the local knowledge index.",
+                parameters={"storePath": str(Path(self.config.persist_dir).expanduser().resolve())},
+            )
+            pid, chunks = await self._knowledge_operations.ingest_file(
+                target,
+                self.config,
+            )
             chunks = self._knowledge_count(chunks, "chunk")
             if chunks == 0:
                 raise DesktopServiceError(
@@ -181,15 +178,14 @@ class _KnowledgeCommandOps:
                 mutation=True,
             )
 
-        async with self._knowledge_operation(turn_owned=True):
-            await self._require_operation_approval(
-                "knowledge.ingest_folder", str(target), "Import this directory into the local knowledge index.",
-                parameters={"storePath": str(Path(self.config.persist_dir).expanduser().resolve())},
-            )
-            files, chunks = await self._knowledge_operations.ingest_folder(
-                target,
-                self.config,
-            )
+        await self._require_operation_approval(
+            "knowledge.ingest_folder", str(target), "Import this directory into the local knowledge index.",
+            parameters={"storePath": str(Path(self.config.persist_dir).expanduser().resolve())},
+        )
+        files, chunks = await self._knowledge_operations.ingest_folder(
+            target,
+            self.config,
+        )
         files = self._knowledge_count(files, "file")
         chunks = self._knowledge_count(chunks, "chunk")
         return self._knowledge_result(
@@ -211,8 +207,7 @@ class _KnowledgeCommandOps:
             kind="directory",
             destructive_root=True,
         )
-        async with self._knowledge_operation(turn_owned=True):
-            diff = await self._knowledge_operations.diff_folder(target, self.config)
+        diff = await self._knowledge_operations.diff_folder(target, self.config)
         missing_store, missing_disk = self._knowledge_diff_paths(diff)
         return self._knowledge_result(
             self._render_knowledge_diff(
@@ -241,11 +236,10 @@ class _KnowledgeCommandOps:
             destructive_root=True,
         )
         if not apply:
-            async with self._knowledge_operation(turn_owned=True):
-                diff = await self._knowledge_operations.diff_folder(
-                    target,
-                    self.config,
-                )
+            diff = await self._knowledge_operations.diff_folder(
+                target,
+                self.config,
+            )
             _missing_store, orphans = self._knowledge_diff_paths(diff)
             preview = _PrunePreview(
                 root=target,
@@ -277,25 +271,24 @@ class _KnowledgeCommandOps:
                 "Preview this exact directory before confirming prune.",
             )
         preview = stored[1]
-        async with self._knowledge_operation(turn_owned=True):
-            await self._require_operation_approval(
-                "knowledge.prune_apply", str(target), "Prune these missing paths from the local knowledge index.",
-                parameters={"orphans": list(preview.orphans), "storePath": str(Path(self.config.persist_dir).expanduser().resolve())},
+        await self._require_operation_approval(
+            "knowledge.prune_apply", str(target), "Prune these missing paths from the local knowledge index.",
+            parameters={"orphans": list(preview.orphans), "storePath": str(Path(self.config.persist_dir).expanduser().resolve())},
+        )
+        latest = await self._knowledge_operations.diff_folder(
+            target,
+            self.config,
+        )
+        _missing_store, latest_orphans = self._knowledge_diff_paths(latest)
+        if self._prune_digest(target, latest_orphans) != preview.digest:
+            raise DesktopServiceError(
+                "PRUNE_PREVIEW_STALE",
+                "The orphan set changed; preview again before applying.",
             )
-            latest = await self._knowledge_operations.diff_folder(
-                target,
-                self.config,
-            )
-            _missing_store, latest_orphans = self._knowledge_diff_paths(latest)
-            if self._prune_digest(target, latest_orphans) != preview.digest:
-                raise DesktopServiceError(
-                    "PRUNE_PREVIEW_STALE",
-                    "The orphan set changed; preview again before applying.",
-                )
-            removed = await self._knowledge_operations.prune_folder(
-                target,
-                self.config,
-            )
+        removed = await self._knowledge_operations.prune_folder(
+            target,
+            self.config,
+        )
         if isinstance(removed, (str, bytes)) or not isinstance(removed, (list, tuple)):
             raise DesktopServiceError(
                 "RAG_WRITE_FAILED",
@@ -410,20 +403,6 @@ class _KnowledgeCommandOps:
             separators=(",", ":"),
         )
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
-    @asynccontextmanager
-    async def _knowledge_operation(self, *, turn_owned: bool = False):
-        if self._knowledge_active or (self._turn_active and not turn_owned):
-            raise DesktopServiceError(
-                "BUSY_KNOWLEDGE_MUTATION",
-                "Another knowledge mutation is active.",
-                retryable=True,
-            )
-        self._knowledge_active = True
-        try:
-            yield
-        finally:
-            self._knowledge_active = False
 
     def _validated_path(
         self,

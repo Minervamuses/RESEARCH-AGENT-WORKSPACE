@@ -18,7 +18,7 @@ from skills.citation.citekeys import format_for_path as citation_format_for_path
 from skills.citation.citekeys import keys_in as citation_keys_in
 from skills.citation.library import LibraryError
 from skills.citation.library import load as load_bibliography
-from agent.desktop.errors import DesktopServiceError, EventSink
+from agent.desktop.errors import EventSink
 
 
 @dataclass
@@ -93,10 +93,6 @@ class _DocumentOps:
         and only the ones given with the document. The record lives in memory, so
         after a restart an existing file is a conflict and stays as it is.
         """
-        if self._turn_active:
-            raise DesktopServiceError(
-                "BUSY_TURN", "Wait for the active turn to finish before creating a document.", retryable=True,
-            )
         given = (params["path"], params["text"], params.get("requirements"))
         async with self._document_apply_lock:
             creation = self._document_creations.get(params["operationId"])

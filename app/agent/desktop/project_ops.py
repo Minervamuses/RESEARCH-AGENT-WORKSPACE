@@ -64,57 +64,42 @@ class _ProjectOps:
     async def _workspace_select(
         self, params: dict[str, Any], _event_sink: EventSink | None
     ) -> dict[str, Any]:
-        if self._turn_or_approval_active:
-            raise DesktopServiceError("BUSY_TURN", "Wait for the active turn before changing project.")
-        if (
-            self._workspace_opening or self._project_operation_count
-            or self._session_creating or self._session_closing
-            or self._knowledge_active or self._extension_active
-            or self._document_work_active
-        ):
-            raise DesktopServiceError(
-                "SESSION_NOT_READY", "Wait for the current operation before changing project.", retryable=True,
-            )
         action = params.get("action", "open")
         if action not in {"inspect", "open", "initialize"}:
             raise DesktopServiceError("PROTOCOL_INVALID", "Unknown project open action.")
-        self._workspace_opening = True
-        try:
-            if action == "initialize":
-                if "historyDirectory" not in params or "expectedFingerprint" not in params:
-                    raise DesktopServiceError(
-                        "PROTOCOL_INVALID", "Inspect the project and confirm its history location before initialization.",
-                    )
-                project = await asyncio.to_thread(
-                    initialize_project, params["rootPath"], self.config.state_dir,
-                    history_directory=params["historyDirectory"],
-                    expected_fingerprint=params["expectedFingerprint"],
+        if action == "initialize":
+            if "historyDirectory" not in params or "expectedFingerprint" not in params:
+                raise DesktopServiceError(
+                    "PROTOCOL_INVALID", "Inspect the project and confirm its history location before initialization.",
                 )
-            else:
-                project = await asyncio.to_thread(
-                    inspect_project, params["rootPath"], self.config.state_dir,
-                    history_directory=params.get("historyDirectory"),
-                )
-            if action == "inspect" or project["status"] != "ready":
-                return project
-            repository = await asyncio.to_thread(
-                open_project_history, project["projectId"], project["historyDirectory"],
+            project = await asyncio.to_thread(
+                initialize_project, params["rootPath"], self.config.state_dir,
+                history_directory=params["historyDirectory"],
+                expected_fingerprint=params["expectedFingerprint"],
             )
-            documents = DocumentWorkspace()
-            await asyncio.to_thread(documents.select_root, project["rootPath"])
-            # Injection never establishes ownership or skips the explicit open boundary.
-            if self._injected_repository is not None and self._injected_repository.root.resolve() == repository.root.resolve():
-                repository = self._injected_repository
-            await self._cancel_research()
-            # Cleanup may fail; commit the new binding only after it succeeds.
-            await self._shutdown_session()
-            self._documents = documents
-            self._conversation_repository = repository
-            self._project = project
-            self._selected_project_id = project["projectId"]
-            self._document_candidates.clear()
-            self._document_creations.clear()
-            self._approval_document_snapshots.clear()
-            return {**project, "status": "opened"}
-        finally:
-            self._workspace_opening = False
+        else:
+            project = await asyncio.to_thread(
+                inspect_project, params["rootPath"], self.config.state_dir,
+                history_directory=params.get("historyDirectory"),
+            )
+        if action == "inspect" or project["status"] != "ready":
+            return project
+        repository = await asyncio.to_thread(
+            open_project_history, project["projectId"], project["historyDirectory"],
+        )
+        documents = DocumentWorkspace()
+        await asyncio.to_thread(documents.select_root, project["rootPath"])
+        # Injection never establishes ownership or skips the explicit open boundary.
+        if self._injected_repository is not None and self._injected_repository.root.resolve() == repository.root.resolve():
+            repository = self._injected_repository
+        await self._cancel_research()
+        # Cleanup may fail; commit the new binding only after it succeeds.
+        self._drop_session()
+        self._documents = documents
+        self._conversation_repository = repository
+        self._project = project
+        self._selected_project_id = project["projectId"]
+        self._document_candidates.clear()
+        self._document_creations.clear()
+        self._approval_document_snapshots.clear()
+        return {**project, "status": "opened"}

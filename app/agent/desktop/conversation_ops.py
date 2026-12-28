@@ -47,12 +47,6 @@ class _ConversationOps:
     async def _session_list(
         self, params: dict[str, Any], _event_sink: EventSink | None
     ) -> dict[str, Any]:
-        if self._turn_active:
-            raise DesktopServiceError(
-                "BUSY_TURN",
-                "Conversation summaries are unavailable during an active turn.",
-                retryable=True,
-            )
         project = self._require_opened_project(params["projectId"])
         # The list is the history scan itself: a conversation appears once its
         # first prompt is saved and disappears when its file is deleted.
@@ -76,24 +70,6 @@ class _ConversationOps:
     async def _session_select(
         self, params: dict[str, Any], _event_sink: EventSink | None
     ) -> dict[str, Any]:
-        if self._turn_or_approval_active:
-            raise DesktopServiceError(
-                "BUSY_TURN",
-                "A conversation cannot be changed during an active turn.",
-                retryable=True,
-            )
-        if self._session_creating:
-            raise DesktopServiceError(
-                "SESSION_NOT_READY",
-                "A desktop session is already being materialized.",
-                retryable=True,
-            )
-        if self._other_operation_active(ignore_reads=True):
-            raise DesktopServiceError(
-                "SESSION_NOT_READY",
-                "The selected conversation cannot change during another operation.",
-                retryable=True,
-            )
         project = self._require_opened_project(params["projectId"])
         session_id = params["sessionId"]
         self._require_saved_conversation(project["projectId"], session_id)
@@ -107,36 +83,26 @@ class _ConversationOps:
                 "projectId": project["projectId"],
             }
 
-        self._session_creating = True
         try:
-            try:
-                snapshot = await asyncio.to_thread(
-                    self._load_conversation,
-                    session_id,
-                    project["projectId"],
-                )
-                if snapshot is None:
-                    raise ConversationUnavailableError(
-                        "canonical conversation is unavailable"
-                    )
-            except ConversationError as exc:
-                raise DesktopServiceError(
-                    "SESSION_NOT_READY",
-                    "The stored conversation is unavailable and cannot be selected.",
-                ) from exc
+            snapshot = await asyncio.to_thread(self._load_conversation, session_id, project["projectId"])
+            if snapshot is None:
+                raise ConversationUnavailableError("canonical conversation is unavailable")
+        except ConversationError as exc:
+            raise DesktopServiceError(
+                "SESSION_NOT_READY",
+                "The stored conversation is unavailable and cannot be selected.",
+            ) from exc
 
-            current = self.session
-            target = await self._materialize_session(
-                self.config,
-                load_mcp=self._load_mcp,
-                project_id=project["projectId"],
-                session_id=session_id,
-            )
-            control_snapshot = self._control_snapshots.get(session_id)
-            if control_snapshot is not None:
-                target.set_thinking_mode(control_snapshot.thinking_mode)
-        finally:
-            self._session_creating = False
+        current = self.session
+        target = await self._materialize_session(
+            self.config,
+            load_mcp=self._load_mcp,
+            project_id=project["projectId"],
+            session_id=session_id,
+        )
+        control_snapshot = self._control_snapshots.get(session_id)
+        if control_snapshot is not None:
+            target.set_thinking_mode(control_snapshot.thinking_mode)
 
         saved_controls: _ConversationControlSnapshot | None = None
         if current is not None:
@@ -165,16 +131,6 @@ class _ConversationOps:
     async def _session_rename(
         self, params: dict[str, Any], _event_sink: EventSink | None
     ) -> dict[str, Any]:
-        if self._turn_or_approval_active:
-            raise DesktopServiceError(
-                "BUSY_TURN", "Wait for the active turn before renaming a conversation.",
-                retryable=True,
-            )
-        if self._session_creating or self._other_operation_active(ignore_reads=True):
-            raise DesktopServiceError(
-                "SESSION_NOT_READY", "Wait for the current conversation operation before renaming.",
-                retryable=True,
-            )
         project = self._require_opened_project(params["projectId"])
         session_id = params["sessionId"]
         self._require_saved_conversation(project["projectId"], session_id)
@@ -193,8 +149,6 @@ class _ConversationOps:
                 snapshot, title, updated_at=self._utc_timestamp(datetime.now(timezone.utc)),
             )
 
-        # Keep the existing conversation gate closed until the short write settles.
-        self._session_creating = True
         try:
             await await_sync_work(rename_saved_conversation)
         except ConversationError as exc:
@@ -202,24 +156,11 @@ class _ConversationOps:
                 "SESSION_NOT_READY", "The saved conversation could not be renamed. Refresh and try again.",
                 retryable=True,
             ) from exc
-        finally:
-            self._session_creating = False
         return {"projectId": project["projectId"], "sessionId": session_id, "title": title}
 
     async def _session_delete(
         self, params: dict[str, Any], _event_sink: EventSink | None
     ) -> dict[str, Any]:
-        if self._turn_or_approval_active:
-            raise DesktopServiceError(
-                "BUSY_TURN", "Stop the active turn and wait for it to finish before deleting.",
-                retryable=True,
-            )
-        # Delete also waits for concurrent reads of the history it changes.
-        if self._session_creating or self._other_operation_active(ignore_reads=False):
-            raise DesktopServiceError(
-                "SESSION_NOT_READY", "Wait for the current conversation operation before deleting.",
-                retryable=True,
-            )
         project = self._require_opened_project(params["projectId"])
         session_id = params["sessionId"]
         selected = (
@@ -236,7 +177,7 @@ class _ConversationOps:
                 "SESSION_NOT_READY", "The stored conversation is unavailable and cannot be deleted.",
             ) from exc
         if selected:
-            await self._shutdown_session(allow_current_project_operation=True)
+            self._drop_session()
         try:
             if snapshot is not None:
                 self._conversation_repository.delete(snapshot)
@@ -345,20 +286,6 @@ class _ConversationOps:
     async def _session_create(
         self, params: dict[str, Any], _event_sink: EventSink | None
     ) -> dict[str, Any]:
-        if self._session_creating:
-            raise DesktopServiceError(
-                "SESSION_NOT_READY",
-                "A desktop session is already being created.",
-                retryable=True,
-            )
-        if self._turn_or_approval_active:
-            raise DesktopServiceError("BUSY_TURN", "A session turn is still active.")
-        if self._other_operation_active(ignore_reads=True):
-            raise DesktopServiceError(
-                "SESSION_NOT_READY",
-                "A new conversation cannot be created during another operation.",
-                retryable=True,
-            )
         project_id = params.get("projectId") or self._selected_project_id
         if project_id is None:
             raise DesktopServiceError(
@@ -376,16 +303,8 @@ class _ConversationOps:
                 "graph_recursion_limit": graph_limit,
             }
         )
-        self._session_creating = True
         current = self.session
-        try:
-            session = await self._materialize_session(
-                config,
-                load_mcp=load_mcp,
-                project_id=project_id,
-            )
-        finally:
-            self._session_creating = False
+        session = await self._materialize_session(config, load_mcp=load_mcp, project_id=project_id)
         saved_controls: _ConversationControlSnapshot | None = None
         if current is not None:
             self._clear_installer_for_replacement(current)
@@ -410,14 +329,14 @@ class _ConversationOps:
     async def _session_set_thinking(
         self, params: dict[str, Any], _event_sink: EventSink | None
     ) -> dict[str, Any]:
-        session = self._require_idle_session()
+        session = self._require_session()
         session.set_thinking_mode(params["mode"])
         return self._session_snapshot(session)
 
     async def _session_set_permission(
         self, params: dict[str, Any], _event_sink: EventSink | None
     ) -> dict[str, Any]:
-        session = self._require_idle_session()
+        session = self._require_session()
         mode = params.get("permissionMode")
         if mode not in ("ask", "bypass"):
             raise DesktopServiceError(

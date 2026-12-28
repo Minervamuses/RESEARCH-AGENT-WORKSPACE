@@ -74,7 +74,6 @@ class _TurnWork:
     scope: LocalWorkScope
     done: asyncio.Future[None]
     event_sink: EventSink | None = None
-    loop: asyncio.AbstractEventLoop | None = None
     permission_mode: str = "ask"
     document_context: dict[str, Any] | None = None
     # Whether the author gave document_context's range; fixed at submission.
@@ -196,22 +195,6 @@ class _TurnOps:
         self, params: dict[str, Any], event_sink: EventSink | None
     ) -> dict[str, Any]:
         session = self._require_session()
-        if self._turn_active:
-            raise DesktopServiceError(
-                "BUSY_TURN", "Another session turn is already active.", retryable=True
-            )
-        if self._knowledge_active:
-            raise DesktopServiceError(
-                "BUSY_KNOWLEDGE_MUTATION",
-                "A knowledge operation is already active.",
-                retryable=True,
-            )
-        if self._extension_active:
-            raise DesktopServiceError(
-                "BUSY_EXTENSION_OPERATION",
-                "An extension operation is already active.",
-                retryable=True,
-            )
         self._turn_active = True
         task = asyncio.current_task()
         parent_request_id = getattr(event_sink, "request_id", None)
@@ -219,7 +202,7 @@ class _TurnOps:
             session.session_id, params["turnId"],
             parent_request_id if isinstance(parent_request_id, str) else None, task,
             LocalWorkScope(), asyncio.get_running_loop().create_future(),
-            event_sink=event_sink, loop=asyncio.get_running_loop(),
+            event_sink=event_sink,
             permission_mode=self._permission_mode, display_input=params.get("text"),
         )
         self._turn_work = owner

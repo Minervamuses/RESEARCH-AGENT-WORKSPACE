@@ -239,44 +239,20 @@ class _ApprovalOps:
         execution_timeout_seconds: int,
     ) -> bool:
         turn = self._running_turn
-        loop = turn.loop if turn is not None else None
-        if loop is None or loop.is_closed():
-            return False
         if (
             not self._turn_active
+            or turn is None
             or turn.event_sink is None
             or turn.parent_request_id is None
         ):
             return False
         if turn.permission_mode == "bypass":
             return True
+        # Shell commands always run as local work of the turn; without it nobody could stop the wait.
         scope = current_local_work()
-        if scope is not None:
-            return scope.run_async(lambda: self._stage_bash_approval(
-                command, description, execution_timeout_seconds,
-            ))
-        staged = asyncio.run_coroutine_threadsafe(
-            self._stage_bash_approval(
-                command,
-                description,
-                execution_timeout_seconds,
-            ),
-            loop,
-        )
-        owner_turn = turn.turn_id
-        while True:
-            try:
-                return bool(staged.result(timeout=1.0))
-            except TimeoutError:
-                # Another operation can own the single approval UI. Its wait
-                # must not consume this operation's own approval deadline.
-                current = self._running_turn
-                if not self._turn_active or current is None or current.turn_id != owner_turn or loop.is_closed():
-                    staged.cancel()
-                    return False
-            except Exception:
-                staged.cancel()
-                return False
+        return scope is not None and scope.run_async(lambda: self._stage_bash_approval(
+            command, description, execution_timeout_seconds,
+        ))
 
     async def _stage_bash_approval(
         self, command: str, description: str, execution_timeout_seconds: int,

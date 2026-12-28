@@ -10,7 +10,7 @@ import pytest
 from agent.desktop.protocol import request_event
 from agent.paths import find_app_root
 from agent.desktop.service import DesktopServiceError, _TurnWork
-from agent.ingest import LocalWorkScope
+from agent.ingest import LocalWorkScope, run_local_work
 from desktop_support import _FakeExtensionManager, _FakeSession, _SessionFactory, _open_test_project, _service, _turn_params
 
 
@@ -239,7 +239,7 @@ def test_document_and_bash_use_one_serial_approval_queue(tmp_path):
         loop = asyncio.get_running_loop()
         turn = _TurnWork(
             uuid.uuid4().hex, uuid.uuid4().hex, str(uuid.uuid4()), asyncio.current_task(),
-            LocalWorkScope(), loop.create_future(), loop=loop, permission_mode="ask",
+            LocalWorkScope(), loop.create_future(), permission_mode="ask",
         )
         sink = _ApprovalSink(service)
         sink.request_id = turn.parent_request_id
@@ -247,10 +247,15 @@ def test_document_and_bash_use_one_serial_approval_queue(tmp_path):
         service._turn_active = True
         service._turn_work = turn
         context = {"path": str(tmp_path / "draft.md"), "sourceText": "draft\n"}
+
+        async def bash_approval():
+            with turn.scope.bind():
+                return await run_local_work(service._desktop_bash_approval, "printf fixture", "Return fixture output.", 5)
+
         document, bash = await asyncio.gather(
             service._document_operation_approval(event_sink=sink, parent_request_id=turn.parent_request_id,
                 turn_id=turn.turn_id, operation="document.apply", context=context, permission_mode="ask"),
-            asyncio.to_thread(service._desktop_bash_approval, "printf fixture", "Return fixture output.", 5),
+            bash_approval(),
         )
         await asyncio.gather(*sink.tasks)
         assert document[0] and bash and len(sink.approvals) == 2

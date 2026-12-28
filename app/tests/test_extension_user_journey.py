@@ -454,7 +454,7 @@ def test_conversational_zip_acceptance(entry, tmp_path, monkeypatch, capsys):
                         async def approve():
                             with pytest.raises(DesktopServiceError) as busy:
                                 await service.dispatch("extensions.preview", {})
-                            assert busy.value.code == "BUSY_EXTENSION_OPERATION"
+                            assert busy.value.code == "BUSY_TURN"
                             await service.dispatch("approval.resolve", {
                                 "approvalId": payload["approvalId"], "parentRequestId": payload["parentRequestId"],
                                 "turnId": payload["turnId"], "approved": True,

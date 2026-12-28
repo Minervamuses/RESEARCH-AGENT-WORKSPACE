@@ -55,6 +55,37 @@ from agent.desktop.project_ops import _ProjectOps
 from agent.desktop.conversation_ops import _ConversationControlSnapshot
 
 
+# When each method may run, given the one work slot. Only ``DesktopService._admit`` checks it.
+#   control    always
+#   local      a project is open, also during a turn; short work on the project's files
+#   history    a project is open and no turn is running
+#   step       inside the running turn, otherwise alone like "exclusive"
+#   turn       alone, and holds the slot until its cleanup succeeded
+#   exclusive  alone
+# The research status update runs beside all of them and is cancelled when the project changes.
+METHOD_CLASS: dict[str, str] = {
+    method: kind
+    for kind, methods in {
+        "control": ("runtime.diagnostics", "session.stop", "approval.resolve", "research.cancel"),
+        "local": (
+            "document.open", "document.save", "document.get_writing", "document.save_writing",
+            "document.clear_writing", "bibliography.inspect", "bibliography.render", "research.status",
+        ),
+        "history": ("session.list", "session.transcript"),
+        "step": ("document.apply",),
+        "turn": ("session.turn",),
+        "exclusive": (
+            "session.create", "session.select", "session.rename", "session.delete",
+            "session.set_thinking", "session.set_permission", "workspace.select", "document.create",
+            "bibliography.set_style", "bibliography.remove", "bibliography.add", "bibliography.export",
+            "extensions.preview", "extensions.apply",
+        ),
+    }.items()
+    for method in methods
+}
+_WITHOUT_PROJECT = frozenset({"workspace.select", "extensions.preview"})
+
+
 class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _WritingActionOps, _WritingSuggestionOps, _TranscriptOps, _KnowledgeCommandOps, _ExtensionOps, _DocumentOps, _BibliographyOps, _ApprovalOps, _ErrorMapping):
     """Own one backend lifecycle and adapt existing domain APIs to safe DTOs."""
 
@@ -97,23 +128,18 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
         self._injected_repository = conversation_repository
         self._project: dict[str, Any] | None = None
         self._selected_project_id: str | None = None
-        self._workspace_opening = False
         self._research_task: asyncio.Task[dict[str, Any]] | None = None
-        self._project_operation_count = 0
-        self._project_read_count = 0
         # Whether the current session's conversation has a saved prompt, so it
         # appears in the project's conversation list.
         self._session_saved = False
         self._control_snapshots: dict[str, _ConversationControlSnapshot] = {}
         self._permission_mode: str = "ask"
         self._load_mcp = True
-        self._session_creating = False
+        # What holds the one work slot: a turn (until its cleanup succeeded) or one other operation.
         self._turn_active = False
+        self._operation: str | None = None
         self._turn_work: _TurnWork | None = None
         self._last_stopped_turn: _TurnWork | None = None
-        self._session_closing = False
-        self._knowledge_active = False
-        self._extension_active = False
         self._pending_approval: _PendingApproval | None = None
         self._extension_previews: dict[str, ExtensionPreview] = {}
         self._composer_prune_preview: tuple[str, _PrunePreview] | None = None
@@ -227,26 +253,11 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
             raise DesktopServiceError(
                 "PROTOCOL_INVALID", f"Unknown desktop method: {method}"
             )
-        if self._session_closing and method != "runtime.diagnostics":
-            raise DesktopServiceError(
-                "SESSION_NOT_READY", "The desktop session is shutting down."
-            )
-        project_operation = (
-            method.startswith(("document.", "bibliography."))
-            or method.startswith("session.")
-        )
-        project_operation_admitted = False
-        project_read = method in {"session.list", "session.transcript"}
+        claimed = False
         try:
-            if self._workspace_opening and method != "runtime.diagnostics":
-                raise DesktopServiceError(
-                    "SESSION_NOT_READY", "Wait for the project open operation to finish.", retryable=True,
-                )
-            if project_operation:
-                self._require_project()
-                self._project_operation_count += 1
-                self._project_read_count += int(project_read)
-                project_operation_admitted = True
+            claimed = self._admit(method)
+            if claimed:
+                self._operation = method
             return await handler(params, event_sink)
         except (DocumentError, SkillSelectionError, ProjectError) as exc:
             error = DesktopServiceError("PROTOCOL_INVALID", str(exc))
@@ -288,9 +299,31 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
                 mapped = self._with_turn_lifecycle(mapped, method, params)
             raise mapped from exc
         finally:
-            if project_operation_admitted:
-                self._project_operation_count -= 1
-                self._project_read_count -= int(project_read)
+            if claimed:
+                self._operation = None
+
+    def _admit(self, method: str) -> bool:
+        """Refuse work that cannot start now; True when ``method`` takes the one work slot."""
+        kind = METHOD_CLASS[method]
+        if kind == "control":
+            return False
+        if method not in _WITHOUT_PROJECT:
+            self._require_project()
+        opening = self._operation == "workspace.select"
+        if kind == "local" and not opening:
+            return False
+        if kind == "step" and self._turn_active:
+            return False
+        if self._turn_active:
+            raise DesktopServiceError("BUSY_TURN", "Wait for the active turn to finish.", retryable=True)
+        if kind == "history" and not opening:
+            return False
+        if self._operation is not None:
+            raise DesktopServiceError(
+                "SESSION_NOT_READY", f"Wait for the current operation ({self._operation}) to finish.", retryable=True,
+            )
+        # A turn marks the slot itself and keeps it while its cleanup has not succeeded.
+        return kind != "turn"
 
 
     async def _research_status(
@@ -399,51 +432,16 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
         except Exception:
             logger.exception("Cleanup while closing did not finish")
 
-    async def _shutdown_session(
-        self, *, allow_current_project_operation: bool = False,
-    ) -> dict[str, Any]:
-        if self._session_creating:
-            raise DesktopServiceError(
-                "SESSION_NOT_READY",
-                "A desktop session is still being created.",
-                retryable=True,
-            )
-        if self._turn_or_approval_active:
-            raise DesktopServiceError(
-                "BUSY_TURN", "A session turn is still active.", retryable=True
-            )
-        if self._session_closing:
-            raise DesktopServiceError(
-                "SESSION_NOT_READY",
-                "The desktop session is already shutting down.",
-                retryable=True,
-            )
-        self._raise_if_knowledge_or_extension_active()
-        if (
-            self._document_work_active
-            or self._project_operation_count > int(allow_current_project_operation)
-        ):
-            raise DesktopServiceError(
-                "SESSION_NOT_READY", "Wait for the current document or conversation operation.", retryable=True,
-            )
-        session = self.session
-        if session is None:
-            self._session_saved = False
-            self._control_snapshots.clear()
-            self._clear_session_caches()
-            return {"status": "no_session"}
-        self._session_closing = True
-        try:
-            self._clear_installer_for_replacement(session)
+    def _drop_session(self) -> None:
+        """Let go of the open conversation; a failing installer cleanup keeps it."""
+        if self.session is not None:
+            self._clear_installer_for_replacement(self.session)
             self.session = None
-        finally:
-            self._session_closing = False
-        self._load_mcp = True
+            self._load_mcp = True
+            self._permission_mode = "ask"
         self._session_saved = False
         self._control_snapshots.clear()
         self._clear_session_caches()
-        self._permission_mode = "ask"
-        return {"status": "stopped"}
 
     def _clear_session_caches(self) -> None:
         self._complete_pending_approval(False)
@@ -452,56 +450,11 @@ class DesktopService(_ProjectOps, _ConversationOps, _TurnOps, _TurnContextOps, _
 
     def _require_session(self) -> ChatSession:
         self._require_project()
-        if self._session_creating:
-            raise DesktopServiceError(
-                "SESSION_NOT_READY",
-                "A desktop session is being materialized.",
-                retryable=True,
-            )
-        if self._session_closing:
-            raise DesktopServiceError(
-                "SESSION_NOT_READY", "The desktop session is shutting down."
-            )
         if self.session is None:
             raise DesktopServiceError(
                 "SESSION_NOT_READY", "No desktop chat session is ready."
             )
         return self.session
-
-    # Shared busy queries (U21): each checkpoint keeps its own order, code,
-    # message and retryable flag; only the repeated conditions live here.
-    @property
-    def _turn_or_approval_active(self) -> bool:
-        """A turn is running (or held by an unfinished Stop) or an approval is pending."""
-        return self._turn_active or self._pending_approval is not None
-
-    @property
-    def _document_work_active(self) -> bool:
-        return self._document_apply_lock.locked() or self._document_tool_lock.locked()
-
-    def _other_operation_active(self, *, ignore_reads: bool) -> bool:
-        """Knowledge, extension or document work, or a project request besides this one."""
-        others = self._project_operation_count - (self._project_read_count if ignore_reads else 0)
-        return self._knowledge_active or self._extension_active or self._document_work_active or others > 1
-
-    def _raise_if_knowledge_or_extension_active(
-        self, knowledge_message: str = "A knowledge mutation is still active.",
-    ) -> None:
-        if self._knowledge_active:
-            raise DesktopServiceError("BUSY_KNOWLEDGE_MUTATION", knowledge_message, retryable=True)
-        if self._extension_active:
-            raise DesktopServiceError(
-                "BUSY_EXTENSION_OPERATION", "An extension operation is still active.", retryable=True,
-            )
-
-    def _require_idle_session(self) -> ChatSession:
-        if self._turn_or_approval_active:
-            raise DesktopServiceError(
-                "BUSY_TURN", "A session turn is still active.", retryable=True
-            )
-        self._raise_if_knowledge_or_extension_active("A knowledge operation is still active.")
-        return self._require_session()
-
 
     @staticmethod
     def _utc_timestamp(value: datetime) -> str:

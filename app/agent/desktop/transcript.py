@@ -11,7 +11,7 @@ from agent.conversations import (
     ConversationTurn,
     ToolActivitySummary,
 )
-from agent.desktop.errors import DesktopServiceError, EventSink
+from agent.desktop.errors import EventSink
 
 
 _MAX_TRANSCRIPT_TOOL_ACTIVITIES = 128
@@ -35,12 +35,6 @@ class _TranscriptOps:
     async def _session_transcript(
         self, params: dict[str, Any], _event_sink: EventSink | None
     ) -> dict[str, Any]:
-        if self._turn_active:
-            raise DesktopServiceError(
-                "BUSY_TURN",
-                "The transcript is unavailable during an active turn.",
-                retryable=True,
-            )
         project = self._require_opened_project(params["projectId"])
         session_id = params["sessionId"]
         self._require_saved_conversation(project["projectId"], session_id)

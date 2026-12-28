@@ -59,12 +59,6 @@ class _BibliographyOps:
             return settings["bibliographyPath"], configured, True
         return settings["bibliographyPath"], DEFAULT_CITATION_STYLE, False
 
-    def _require_idle_for_bibliography_write(self) -> None:
-        if self._turn_active:
-            raise DesktopServiceError(
-                "BUSY_TURN", "Wait for the active turn to finish before changing citations.", retryable=True,
-            )
-
     def _bibliography_snapshot(self, params: dict[str, Any], *, required: bool) -> dict[str, Any] | None:
         context = params.get("documentContext")
         if context is None:
@@ -167,7 +161,6 @@ class _BibliographyOps:
         }
 
     async def _bibliography_set_style(self, params: dict[str, Any], _event_sink: EventSink | None) -> dict[str, Any]:
-        self._require_idle_for_bibliography_write()
         style_id = self._requested_style(params, "")
         project = self._require_project()
         fingerprint = await run_local_work(update_project_metadata, project["rootPath"], {"citationStyle": style_id})
@@ -179,7 +172,6 @@ class _BibliographyOps:
         return {"styleId": style_id, "researchFingerprint": fingerprint}
 
     async def _bibliography_remove(self, params: dict[str, Any], _event_sink: EventSink | None) -> dict[str, Any]:
-        self._require_idle_for_bibliography_write()
         library_path, _style, _configured = self._citation_settings()
 
         def remove() -> str:
@@ -199,7 +191,6 @@ class _BibliographyOps:
         return {"key": params["key"], "libraryFingerprint": fingerprint}
 
     async def _bibliography_add(self, params: dict[str, Any], event_sink: EventSink | None) -> dict[str, Any]:
-        self._require_idle_for_bibliography_write()
         from skills.citation.doi import canonicalize_doi
         from skills.citation.hub import get_provider_hub
         from skills.citation.resolution import WorkIdentifier, WorkIntent, normalize_arxiv
@@ -231,7 +222,6 @@ class _BibliographyOps:
         return {"status": link.status, "key": link.key, "reasonCode": None, "libraryFingerprint": fingerprint}
 
     async def _bibliography_export(self, params: dict[str, Any], _event_sink: EventSink | None) -> dict[str, Any]:
-        self._require_idle_for_bibliography_write()
         library_path, default_style, _configured = self._citation_settings()
         fmt = params.get("format")
         if fmt != "bime_docx" and fmt not in csl_render.EXPORT_SUFFIXES:

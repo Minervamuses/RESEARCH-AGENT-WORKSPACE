@@ -794,8 +794,9 @@ class ConversationRepository:
                 ))
                 continue
             try:
-                snapshot = self.load(conversation_id)
-                summaries.append(self.summary(snapshot))
+                snapshot = self.load_optional(conversation_id)
+                if snapshot is not None:  # else deleted since the directory was read
+                    summaries.append(self.summary(snapshot))
             except _ClassifiedMalformedError as exc:
                 issues.append(ConversationScanIssue(
                     conversation_id=conversation_id,

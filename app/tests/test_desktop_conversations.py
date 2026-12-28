@@ -564,7 +564,7 @@ def test_select_reuses_materialized_session_and_same_session_select(tmp_path):
     assert asyncio.run(select(SESSION_B)) == "reviewer"
     assert asyncio.run(select(SESSION_A)) == "new-writer"
     # Drop the cached session the way project switches and deletes do.
-    asyncio.run(service._shutdown_session())
+    service._drop_session()
     desired[SESSION_A] = "restarted-writer"
     assert asyncio.run(select(SESSION_A)) == "restarted-writer"
 
@@ -923,7 +923,7 @@ def test_rename_validation_and_save_failure_preserve_saved_title(tmp_path, monke
         asyncio.run(service.dispatch("session.rename", params))
     assert error.value.code == "SESSION_NOT_READY"
     assert repository.path_for(SESSION_A).read_bytes() == before
-    assert service._session_creating is False
+    assert service._operation is None
 
 
 def test_delete_stopped_conversation_does_not_revive_or_remove_other_files(tmp_path, monkeypatch):
@@ -1166,7 +1166,7 @@ def test_session_select_defaults_mcp_on_initially_and_after_shutdown(tmp_path):
         )
         assert factory.load_mcp_calls == [False]
 
-        assert await service._shutdown_session() == {"status": "stopped"}
+        service._drop_session()
         selected = await service.dispatch(
             "session.select",
             {"projectId": _project_id(tmp_path), "sessionId": SESSION_A},

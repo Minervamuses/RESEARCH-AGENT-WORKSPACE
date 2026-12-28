@@ -8,7 +8,6 @@ import json
 import re
 import uuid
 from collections.abc import Mapping
-from contextlib import asynccontextmanager
 from typing import Any
 from agent.cli.slash_commands import ParsedSlashCommand, SlashCommandResult
 from agent.conversations import truncate_utf8
@@ -94,8 +93,7 @@ class _ExtensionOps:
     async def _extensions_preview(
         self, _params: dict[str, Any], _event_sink: EventSink | None
     ) -> dict[str, Any]:
-        async with self._extension_operation():
-            preview = await asyncio.to_thread(self._extension_manager.preview)
+        preview = await asyncio.to_thread(self._extension_manager.preview)
         preview_id = uuid.uuid4().hex
         self._bounded_cache_insert(self._extension_previews, preview_id, preview)
         return self._extension_preview_dto(preview_id, preview)
@@ -174,15 +172,14 @@ class _ExtensionOps:
                 approved_mcp_bindings=known if permission_mode == "bypass" else approved,
             )
 
-        async with self._extension_operation():
-            raw_report, outcome = await session.run_display_only_turn(
-                display_input,
-                apply_once,
-                self._render_extension_apply_report,
-                turn_id=params["turnId"],
-                retry=params["retry"],
-                failure_retryable=False,
-            )
+        raw_report, outcome = await session.run_display_only_turn(
+            display_input,
+            apply_once,
+            self._render_extension_apply_report,
+            turn_id=params["turnId"],
+            retry=params["retry"],
+            failure_retryable=False,
+        )
 
         # A repeated request runs nothing and gets the answer saved the first time.
         report = (
@@ -201,26 +198,6 @@ class _ExtensionOps:
             "text": outcome.text,
             **report,
         }
-
-    @asynccontextmanager
-    async def _extension_operation(self):
-        if (
-            self._extension_active
-            or self._turn_active
-            or self._knowledge_active
-            or self._session_creating
-            or self._session_closing
-        ):
-            raise DesktopServiceError(
-                "BUSY_EXTENSION_OPERATION",
-                "An extension operation cannot start while other desktop work is active.",
-                retryable=True,
-            )
-        self._extension_active = True
-        try:
-            yield
-        finally:
-            self._extension_active = False
 
     @staticmethod
     def _extension_status_dto(status: ExtensionStatus) -> dict[str, Any]:
