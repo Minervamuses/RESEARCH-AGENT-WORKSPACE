@@ -50,10 +50,7 @@ from agent.llm.thinking import (
     get_fusion_aggregator_model,
 )
 from agent.observability import (
-    CitationSaveMetrics,
     TurnTimingTrace,
-    completed_citation_calls,
-    log_citation_save_metrics,
 )
 from agent.skills import (
     SkillMetadata,
@@ -67,8 +64,6 @@ from agent.skills.writing_guidance import shared_writing_guidance, without_repea
 from agent.state import skill_runtime_to_agent_state
 from agent.tools.access import READ_ONLY_TOOLS, ToolAccessResolution, resolve_tool_access
 from agent.tools import inventory as tool_inventory
-from agent.turns.journal import TurnJournal
-from agent.turns.memory import CanonicalTurnView
 from agent.paths import find_app_root
 
 logger = logging.getLogger(__name__)
@@ -229,7 +224,7 @@ class ChatSession:
         # The semantic input of the turn now running; decides history replay.
         self._active_turn_input: str | None = None
         self._turn_trace: TurnTimingTrace | None = None
-        self._turn_journal = TurnJournal()
+        self.last_tool_calls: list[dict] = []
         self.citation_policy = CitationSessionPolicy(
             bibliography_path=citation_bibliography_path,
         )
@@ -569,28 +564,7 @@ class ChatSession:
         snapshot = self._conversation_snapshot
         if snapshot is None:
             return []
-        visible = self.conversation_repository.latest_context(snapshot)
-        source_by_id = {
-            turn.turn_id: turn for turn in snapshot.document.turns
-        }
-        return [
-            CanonicalTurnView(
-                user_input=turn.user_input,
-                assistant_output=turn.assistant_output,
-                turn_id=turn.turn_number,
-                logical_turn_id=turn.turn_id,
-                timestamp=(
-                    source_by_id[turn.turn_id].finished_at
-                    or source_by_id[turn.turn_id].submitted_at
-                ),
-                tool_activities=source_by_id[turn.turn_id].tool_activities,
-            )
-            for turn in visible
-        ]
-
-    @property
-    def last_tool_calls(self) -> list[dict]:
-        return self._turn_journal.last_tool_calls
+        return list(self.conversation_repository.latest_context(snapshot))
 
     @property
     def _turn_counter(self) -> int:
@@ -814,19 +788,6 @@ class ChatSession:
             citation_active=self.citation_skill_active,
         )
 
-    def _citation_save_metrics(self, new_messages: list) -> CitationSaveMetrics:
-        """Aggregate trustworthy item counts across every attempted save batch.
-
-        Save results are returned directly to the model by the tool.  This
-        parser exists only for redaction-safe telemetry; it never rewrites the
-        model's answer.  Successful receipts are still checked against the
-        live registry before they contribute to success counts.
-        """
-        return self.citation_policy.save_metrics(
-            new_messages,
-            citation_active=self.citation_skill_active,
-        )
-
     def _finalize_answer(self, answer: str) -> tuple[str, list[str]]:
         """Apply the mode's citation policy, then render when applicable.
 
@@ -853,7 +814,6 @@ class ChatSession:
         trace_events: list[dict],
         recovery_reason: str | None = None,
         fusion: dict | None = None,
-        candidate_traces=None,
     ) -> TurnOutcome:
         """Finalize, durably complete, then expose one terminal result."""
         snapshot = self._active_turn_snapshot
@@ -870,11 +830,6 @@ class ChatSession:
                 had_tool_results=has_tool_results(new_messages),
             )
             recovery_reason = recovery_reason or f"finalizer:{safety_issue}"
-        save_metrics = self._citation_save_metrics(new_messages)
-        save_call_observed = any(
-            action == "save"
-            for action, _status in completed_citation_calls(new_messages)
-        )
         installer_result = None
         if (self.active_skill_runtime is not None
                 and self.active_skill_runtime.includes("skill-installer")):
@@ -916,10 +871,6 @@ class ChatSession:
             )
         if self._final_text_validator is not None:
             self._final_text_validator(final_text, errors)
-        log_citation_save_metrics(
-            save_metrics,
-            save_call_observed=save_call_observed,
-        )
         tool_activities = self._tool_activity_summaries(tool_calls, new_messages)
         completed, _cancelled = await _await_persistence(asyncio.to_thread(
             self.conversation_repository.complete_turn,
@@ -933,8 +884,7 @@ class ChatSession:
         self._active_turn_snapshot = completed
         completed_turn = completed.document.turn(turn_id)
         assert completed_turn is not None
-        # Non-authoritative diagnostics, recorded only after durable completion.
-        self._turn_journal.observe_turn(tool_calls=tool_calls)
+        self.last_tool_calls = list(tool_calls)
         return TurnOutcome(
             text=final_text,
             validation_errors=errors,
@@ -944,9 +894,6 @@ class ChatSession:
             fusion=fusion,
             turn_id=turn_id,
             turn_number=completed_turn.turn_number,
-            state="completed",
-            accepted=True,
-            persisted=True,
         )
 
     def set_thinking_mode(self, mode: str) -> None:
@@ -1301,9 +1248,6 @@ class ChatSession:
                     text=turn.assistant_output,
                     turn_id=turn.turn_id,
                     turn_number=turn.turn_number,
-                    state="completed",
-                    accepted=True,
-                    persisted=True,
                 )
 
             self._active_turn_snapshot = snapshot
@@ -1334,9 +1278,6 @@ class ChatSession:
                     text=final_text,
                     turn_id=turn_id,
                     turn_number=completed_turn.turn_number,
-                    state="completed",
-                    accepted=True,
-                    persisted=True,
                 )
             except asyncio.CancelledError:
                 await self._fail_active_turn(
@@ -1455,9 +1396,6 @@ class ChatSession:
                 text=turn.assistant_output,
                 turn_id=turn.turn_id,
                 turn_number=turn.turn_number,
-                state="completed",
-                accepted=True,
-                persisted=True,
             )
         self._active_turn_snapshot = snapshot
         self._active_turn_id = logical_turn_id
@@ -1482,7 +1420,7 @@ class ChatSession:
                 )
             else:
                 outcome = await self._run_turn(user_input)
-            trace_state = outcome.state
+            trace_state = "completed"
             return outcome
         except asyncio.CancelledError:
             trace_state = "cancelled"

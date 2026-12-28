@@ -13,6 +13,7 @@ from langchain_core.tools import StructuredTool
 from agent.config import AgentConfig
 from agent.graph import build_graph
 from agent.observability import (
+    _tool_result_counts,
     last_completed_citation_call,
     log_model_response,
     summarize_model_response,
@@ -502,7 +503,6 @@ def test_turn_trace_records_parallel_tool_intervals_and_model_order(monkeypatch,
     with caplog.at_level(logging.INFO, logger="agent.observability"):
         outcome = asyncio.run(session.turn_outcome("compare both", turn_id=TURN_A))
 
-    assert outcome.state == "completed"
     records = _trace_records(caplog, TURN_A)
     events = [record["event"] for record in records]
     assert events[0] == "turn_start" and events[-1] == "turn_end"
@@ -540,10 +540,10 @@ def test_turn_trace_marks_tool_and_model_errors_denials_and_new_attempts(monkeyp
     ], tools)
     turn_id = TURN_B
     with caplog.at_level(logging.INFO, logger="agent.observability"):
-        assert asyncio.run(session.turn_outcome("first", turn_id=TURN_C)).state == "completed"
+        asyncio.run(session.turn_outcome("first", turn_id=TURN_C))
         with pytest.raises(RuntimeError):
             asyncio.run(session.turn_outcome("second", turn_id=turn_id))
-        assert asyncio.run(session.turn_outcome("second", turn_id=turn_id, retry=True)).state == "completed"
+        asyncio.run(session.turn_outcome("second", turn_id=turn_id, retry=True))
 
     first = _trace_records(caplog, TURN_C)
     tool_ends = [record for record in first if record["event"] == "tool_end"]
@@ -624,7 +624,7 @@ def test_turn_trace_links_citation_actions_queries_and_counts(monkeypatch, tmp_p
     _fixture_services(monkeypatch, tmp_path)
     turn_id = uuid.uuid4().hex
     with caplog.at_level(logging.INFO, logger="agent.observability"):
-        assert asyncio.run(session.turn_outcome("找 Paper A", skill_name="citation", turn_id=turn_id)).state == "completed"
+        asyncio.run(session.turn_outcome("找 Paper A", skill_name="citation", turn_id=turn_id))
 
     records = _trace_records(caplog, turn_id)
     ends = {record["tool_call_id"]: record for record in records if record["event"] == "tool_end"}
@@ -657,3 +657,12 @@ def test_turn_trace_counts_mcp_content_blocks_without_logging_them(caplog):
     [end] = [record for record in _trace_records(caplog, "turn-blocks") if record["event"] == "tool_end"]
     assert end["output_chars"] == str(len("secret page\ntail"))
     assert "secret page" not in "\n".join(record.getMessage() for record in caplog.records)
+
+
+def test_tool_trace_counts_each_save_result_kind():
+    items = [{"status": status} for status in ("saved", "reused", "verified", "ambiguous", "storage_failed")]
+    message = ToolMessage(content="", tool_call_id="save-1", name="citation_workflow",
+                          artifact={"kind": "citation_save_batch", "items": items})
+    assert _tool_result_counts(message) == {
+        "save_items": 5, "save_saved": 1, "save_reused": 1, "save_verified": 1, "save_failed": 2,
+    }

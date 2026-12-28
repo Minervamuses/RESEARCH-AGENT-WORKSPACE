@@ -130,7 +130,6 @@ def test_prompt_is_durable_before_the_graph_starts(monkeypatch, tmp_path):
         "display_input": "/skill semantic prompt",
         "semantic_input": "semantic prompt",
     }
-    assert outcome.state == "completed"
     assert repository.load(session_id).document.turns[-1].state == "completed"
 
 
@@ -353,9 +352,6 @@ def test_completed_duplicate_returns_durable_answer_without_graph(
 
     assert first.text == duplicate.text == "durable answer"
     assert duplicate.turn_id == turn_id
-    assert duplicate.state == "completed"
-    assert duplicate.accepted is True
-    assert duplicate.persisted is True
     assert duplicate_graph.states == []
     assert accepted == ["completed"]
     assert repository.path_for(session_id).read_bytes() == before
@@ -412,7 +408,6 @@ def test_existing_turn_notifies_only_after_successful_explicit_retry(
     outcome = asyncio.run(session.turn_outcome(
         "retry this prompt", turn_id=turn_id, retry=True,
     ))
-    assert outcome.state == "completed"
     assert outcome.text == "retried answer"
     assert accepted == [("pending", 0)]
     assert len(graph.states) == 1
@@ -572,7 +567,6 @@ def test_cancelled_pending_save_retains_input_and_finishes_interrupted(
         assert graph.states == []
         next_turn_id = _id()
         next_outcome = await session.turn_outcome("continue", turn_id=next_turn_id)
-        assert next_outcome.state == "completed"
         assert next_outcome.text == "next answer"
         assert accepted == [(turn_id, "pending"), (next_turn_id, "pending")]
 
@@ -637,10 +631,7 @@ def test_cancelled_completed_save_returns_the_actual_completed_result(
                 task.cancel()
             await asyncio.gather(task, return_exceptions=True)
         outcome = result[1] if display_only else result
-        assert outcome.state == "completed"
         assert outcome.text == "saved answer"
-        assert outcome.accepted is True
-        assert outcome.persisted is True
 
     asyncio.run(run())
     saved = repository.load(session.session_id).document.turns[-1]

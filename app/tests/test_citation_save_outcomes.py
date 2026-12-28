@@ -1,6 +1,5 @@
 import asyncio
 import json as _json
-from dataclasses import replace
 
 import pytest
 
@@ -11,6 +10,7 @@ from skills.citation.providers.net import FetchResponse
 from skills.citation.registry import SourceRegistry
 from skills.citation.resolution import WorkIdentifier, WorkIntent
 from skills.citation.service import CitationService
+from tests.citation_artifacts import saved_batch
 from skills.citation.types import (
     BibliographyLink,
     CanonicalIdentity,
@@ -51,54 +51,13 @@ def test_save_batch_round_trip_is_exact_and_ordered():
             SaveItemOutcome(3, "fourth", "storage_failed", "library_write_failed"),
         ),
     )
-    restored = SaveBatchOutcome.from_artifact(batch.to_artifact())
+    restored = saved_batch(batch.to_artifact())
     assert restored == batch
     assert batch.to_artifact()["schema_version"] == 3
     assert restored.items[0].alternatives[0].version_kind == "preprint"
     assert restored.items[0].alternatives[0].doi == "10.48550/arxiv.2001.00001"
     assert restored.items[0].alternatives[0].arxiv == "2001.00001"
     assert restored.items[1].receipt.version_kind == "published"
-
-
-@pytest.mark.parametrize("mutation", [
-    lambda value: value.update(extra="x"),
-    lambda value: value.update(schema_version=99),
-    lambda value: value["items"][0].update(provider_message="arbitrary prose"),
-])
-def test_save_batch_rejects_unknown_fields_and_schema(mutation):
-    artifact = SaveBatchOutcome(
-        "b", (SaveItemOutcome(0, "x", "not_found", "no_provider_records"),)
-    ).to_artifact()
-    mutation(artifact)
-    with pytest.raises(ValueError):
-        SaveBatchOutcome.from_artifact(artifact)
-
-
-@pytest.mark.parametrize(("field", "bad_value"), [
-    ("request_index", "0"),
-    ("requested_label", 7),
-    ("reason_code", 7),
-])
-def test_save_batch_decode_normalizes_bad_item_types_to_value_error(
-    field, bad_value,
-):
-    artifact = SaveBatchOutcome(
-        "b", (SaveItemOutcome(0, "x", "not_found", "no_provider_records"),)
-    ).to_artifact()
-    artifact["items"][0][field] = bad_value
-
-    with pytest.raises(ValueError):
-        SaveBatchOutcome.from_artifact(artifact)
-
-
-def test_save_batch_decode_requires_a_string_batch_id():
-    artifact = SaveBatchOutcome(
-        "b", (SaveItemOutcome(0, "x", "not_found", "no_provider_records"),)
-    ).to_artifact()
-    artifact["batch_id"] = 7
-
-    with pytest.raises(ValueError):
-        SaveBatchOutcome.from_artifact(artifact)
 
 
 @pytest.mark.parametrize("target", ["receipt", "alternative"])
@@ -122,7 +81,7 @@ def test_save_batch_rejects_unknown_result_version_kind(target):
         batch["items"][1]["alternatives"][0]["version_kind"] = "invented"
 
     with pytest.raises(ValueError, match="version kind"):
-        SaveBatchOutcome.from_artifact(batch)
+        saved_batch(batch)
 
 
 def test_save_batch_requires_items_and_unique_request_indices():
@@ -173,43 +132,6 @@ def test_save_item_status_receipt_and_bibliography_invariants():
             SaveItemOutcome(0, "x", status, "reason", item_receipt, bibliography=item_link)
     with pytest.raises(ValueError):
         BibliographyLink("failed", "/project/references.json", "key")
-
-
-def test_registry_binds_and_revalidates_trusted_save_receipt():
-    registry = SourceRegistry()
-    ref = SourceRef(
-        "src-abc", "10.1234/work", "A Work", year=2020,
-        work_type="journal-article",
-        verification_level="doi_identity_verified",
-        canonical_identity=CanonicalIdentity("doi", "10.1234/work"),
-    )
-    trusted = receipt()
-
-    registry.register(ref, receipt=trusted)
-
-    assert registry.receipt_is_trusted(trusted)
-
-    ref.title = "Mutated title"
-    assert not registry.receipt_is_trusted(trusted)
-
-
-def test_registry_rejects_mismatched_receipt_and_clears_stale_trust():
-    registry = SourceRegistry()
-    ref = SourceRef(
-        "src-abc", "10.1234/work", "A Work", year=2020,
-        work_type="journal-article",
-        verification_level="doi_identity_verified",
-        canonical_identity=CanonicalIdentity("doi", "10.1234/work"),
-    )
-    mismatched = replace(receipt(), title="Another Work")
-
-    with pytest.raises(ValueError, match="does not match source"):
-        registry.register(ref, receipt=mismatched)
-    assert registry.get(ref.source_id) is None
-
-    registry.register(ref, receipt=receipt())
-    registry.register(ref)
-    assert not registry.receipt_is_trusted(receipt())
 
 
 # --- Verification guarantees that do not depend on the BibTeX chain -------

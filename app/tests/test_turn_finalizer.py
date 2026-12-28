@@ -74,7 +74,7 @@ def _seed_verified_source(session, tmp_path, source_id="src-known"):
         verification_level="doi_identity_verified",
         canonical_identity=CanonicalIdentity("doi", "10.1234/known"),
     )
-    service.registry.register(ref, receipt=_receipt_for(ref))
+    service.registry.register(ref)
     return service
 
 
@@ -140,24 +140,6 @@ def _save_failure_tool_message(*failures, content="save failed", call_id="save-f
     )
 
 
-def _assert_save_metrics(
-    caplog, *, batches=0, saved=0, reused=0, verified=0, failed=0,
-):
-    lines = [
-        record.getMessage()
-        for record in caplog.records
-        if record.name == "agent.observability"
-        and record.getMessage().startswith("citation_save_finalized")
-    ]
-    if batches == 0 and saved == 0 and reused == 0 and verified == 0 and failed == 0:
-        assert lines == []
-        return
-    assert lines[-1] == (
-        f"citation_save_finalized citation_save_batch_count={batches} "
-        f"new_saved_count={saved} reused_count={reused} verified_count={verified} failed_count={failed}"
-    )
-
-
 def test_clean_turn_returns_outcome_and_records(make_session, caplog):
     session = make_session(answer="plain answer")
     with caplog.at_level(logging.INFO, logger="agent.observability"):
@@ -167,7 +149,6 @@ def test_clean_turn_returns_outcome_and_records(make_session, caplog):
     assert outcome.validation_errors == []
     assert session.recent_turns[-1].assistant_output == "plain answer"
     assert outcome.recovery_reason is None
-    _assert_save_metrics(caplog)
 
 
 def test_status_reports_configured_graph_recursion_limit(make_session):
@@ -287,170 +268,9 @@ def test_save_artifact_does_not_override_model_prose_and_records_metrics(
 
     assert outcome.text == "Model-selected response."
     assert session.recent_turns[-1].assistant_output == "Model-selected response."
-    _assert_save_metrics(caplog, batches=1, saved=1, failed=1)
-    lines = [
-        record.getMessage()
-        for record in caplog.records
-        if record.name == "agent.observability"
-        and record.getMessage().startswith("citation_save_finalized")
-    ]
-    assert lines == [
-        "citation_save_finalized citation_save_batch_count=1 "
-        "new_saved_count=1 reused_count=0 verified_count=0 failed_count=1"
-    ]
     log_text = "\n".join(record.getMessage() for record in caplog.records)
     assert "10.1234/known" not in log_text
     assert "Known Paper" not in log_text
-
-
-def test_multiple_save_artifacts_aggregate_without_invariant_failure(
-    make_session, tmp_path, caplog,
-):
-    session = make_session()
-
-    def updates():
-        _seed_verified_source(session, tmp_path)
-        second = _save_tool_message(session, call_id="save-2")
-        second.artifact["items"][1]["status"] = "reused"
-        second.artifact["items"][1]["reason_code"] = "reused_existing"
-        return [
-            {"tools": {"messages": [_save_tool_message(session), second]}},
-            {"agent": {"messages": [AIMessage(content="Two save calls completed.")]}},
-        ]
-
-    session.graph = _citation_turn_graph(updates)
-    with caplog.at_level(logging.INFO, logger="agent.observability"):
-        outcome = asyncio.run(session.turn_outcome("save both", skill_name="citation"))
-
-    assert outcome.text == "Two save calls completed."
-    _assert_save_metrics(
-        caplog, batches=2, saved=1, reused=1, failed=2,
-    )
-
-
-@pytest.mark.parametrize(("field", "forged_value"), [
-    ("title", "Forged title"),
-    ("year", 1900),
-    ("work_type", "forged-type"),
-])
-def test_registry_mismatch_affects_telemetry_but_not_model_prose(
-    make_session, tmp_path, caplog, field, forged_value,
-):
-    session = make_session()
-
-    def updates():
-        _seed_verified_source(session, tmp_path)
-        message = _save_tool_message(session)
-        message.artifact["items"][1]["receipt"][field] = forged_value
-        return [
-            {"tools": {"messages": [message]}},
-            {"agent": {"messages": [AIMessage(content="The model owns this prose.")]}},
-        ]
-
-    session.graph = _citation_turn_graph(updates)
-    with caplog.at_level(logging.INFO, logger="agent.observability"):
-        outcome = asyncio.run(session.turn_outcome("save", skill_name="citation"))
-
-    assert outcome.text == "The model owns this prose."
-    _assert_save_metrics(caplog, batches=1, failed=2)
-
-
-def test_forged_receipt_identifier_never_reaches_logs(
-    make_session, tmp_path, caplog,
-):
-    session = make_session()
-    secret = "10.9999/private-provider-text"
-
-    def updates():
-        _seed_verified_source(session, tmp_path)
-        message = _save_tool_message(session)
-        receipt = message.artifact["items"][1]["receipt"]
-        receipt["source_id"] = secret
-        receipt["cite_marker"] = f"[[cite:{secret}]]"
-        return [
-            {"tools": {"messages": [message]}},
-            {"agent": {"messages": [AIMessage(content="No receipt details here.")]}},
-        ]
-
-    session.graph = _citation_turn_graph(updates)
-    with caplog.at_level(logging.WARNING):
-        outcome = asyncio.run(session.turn_outcome("save", skill_name="citation"))
-
-    assert outcome.text == "No receipt details here."
-    assert secret not in "\n".join(record.getMessage() for record in caplog.records)
-
-
-def test_error_tool_message_does_not_count_artifact(make_session, tmp_path, caplog):
-    session = make_session()
-
-    def updates():
-        _seed_verified_source(session, tmp_path)
-        return [
-            {"tools": {"messages": [_save_tool_message(session, status="error")]}},
-            {"agent": {"messages": [AIMessage(content="工具呼叫失敗。")]}},
-        ]
-
-    session.graph = _citation_turn_graph(updates)
-    with caplog.at_level(logging.INFO, logger="agent.observability"):
-        outcome = asyncio.run(session.turn_outcome("save", skill_name="citation"))
-    assert outcome.text == "工具呼叫失敗。"
-    _assert_save_metrics(caplog)
-
-
-def test_answered_save_without_artifact_logs_none_status(make_session, caplog):
-    session = make_session()
-    save_call = AIMessage(content="", tool_calls=[{
-        "name": "citation_workflow",
-        "args": {"action": "save", "works": []},
-        "id": "save-without-artifact",
-    }])
-    result = ToolMessage(
-        content="validation error",
-        tool_call_id="save-without-artifact",
-        name="citation_workflow",
-        status="success",
-    )
-    session.graph = AstreamGraph([
-        {"agent": {"messages": [save_call]}},
-        {"tools": {"messages": [result]}},
-        {"agent": {"messages": [AIMessage(content="保存未完成。")]}},
-    ])
-
-    with caplog.at_level(logging.WARNING, logger="agent.observability"):
-        outcome = asyncio.run(session.turn_outcome("save", skill_name="citation"))
-
-    assert outcome.text == "保存未完成。"
-    lines = [
-        record.getMessage()
-        for record in caplog.records
-        if record.name == "agent.observability"
-    ]
-    assert lines == [
-        "citation_save_finalized citation_save_batch_count=0 "
-        "new_saved_count=0 reused_count=0 verified_count=0 failed_count=0"
-    ]
-
-
-def test_reused_save_is_counted_separately_without_rewriting(make_session, tmp_path, caplog):
-    session = make_session()
-
-    def updates():
-        _seed_verified_source(session, tmp_path)
-        message = _save_tool_message(session)
-        saved_item = message.artifact["items"][1]
-        saved_item["status"] = "reused"
-        saved_item["reason_code"] = "reused_existing"
-        return [
-            {"tools": {"messages": [message]}},
-            {"agent": {"messages": [AIMessage(content="Reused the existing bundle.")]}},
-        ]
-
-    session.graph = _citation_turn_graph(updates)
-    with caplog.at_level(logging.INFO, logger="agent.observability"):
-        outcome = asyncio.run(session.turn_outcome("save", skill_name="citation"))
-
-    assert outcome.text == "Reused the existing bundle."
-    _assert_save_metrics(caplog, batches=1, reused=1, failed=1)
 
 
 def test_all_save_failures_do_not_deterministically_replace_model_draft(
@@ -473,7 +293,6 @@ def test_all_save_failures_do_not_deterministically_replace_model_draft(
         outcome = asyncio.run(session.turn_outcome("全部存下來", skill_name="citation"))
 
     assert outcome.text == "This is the model's final wording."
-    _assert_save_metrics(caplog, batches=1, failed=2)
 
 
 @pytest.mark.parametrize("draft", ["", 'citation_workflow(action="sources")'])
@@ -570,7 +389,6 @@ def test_canonical_answer_survives_later_turn_without_secondary_store(
         ("citation_workflow", "ok"),
     ]
     assert not hasattr(first, "sources")
-    assert set(vars(session._turn_journal)) == {"last_tool_calls"}
     assert session.last_tool_calls == []
 
 

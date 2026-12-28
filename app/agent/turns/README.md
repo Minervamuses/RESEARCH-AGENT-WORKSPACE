@@ -10,7 +10,6 @@ Owns:
 - user-visible turn result models
 - final-response protocol safety helpers
 - canonical completed-turn view
-- process-local journal observability
 - tool-call trace normalization
 
 Does not own:
@@ -35,8 +34,6 @@ Does not own:
 | `results.py` | `GraphTurnResult` 與 `TurnOutcome` |
 | `execution.py` | Stateless graph streaming、message/call collection 與 recovery metadata |
 | `safety.py` | User-visible response 與 tool-protocol artifact checks |
-| `memory.py` | Canonical completed-turn view |
-| `journal.py` | Process-local tool 與 diagnostic observation state |
 | `trace.py` | Tool-call extraction、grouping 與 count formatting |
 
 `trace.py` 是一般 turn tool trace；`thinking/trace.py` 處理 candidate/fusion evidence，`observability.py` 則是 telemetry。
@@ -50,7 +47,6 @@ ChatSession._begin_turn()
     → GraphTurnResult
     → session finalization and citation policy
     → ConversationRepository completed JSON
-    → TurnJournal.observe_turn() process-local diagnostics
     → TurnOutcome
 ```
 
@@ -58,7 +54,7 @@ ChatSession._begin_turn()
 
 - `ChatSession` 擁有整個 turn lock 與呼叫順序。
 - `execute_graph()` 無長期 mutable state，不 import `ChatSession`。
-- `TurnJournal`只擁有turn logs與last tool calls；不持久化transcript。
+- `ChatSession.last_tool_calls`只供本次執行查看，不寫進對話檔。
 - Canonical JSON是目前唯一active transcript authority，`ConversationRepository`是唯一writer；normal新回合、context與exact lookup不使用conversation Chroma。
 - 模型context只取最新10個completed、context-eligible conversational turns；display-only command turn不進context。
 - Accepted prompt 必須在 provider/tool 執行前成為 canonical pending turn。

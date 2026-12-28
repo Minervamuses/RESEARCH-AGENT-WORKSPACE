@@ -12,10 +12,10 @@
 | `desktop/` | Python desktop protocol/server、`DesktopService`（dispatch 與生命週期，handler 依職責分在 `*_ops.py`、`approvals.py`、`transcript.py`、`turn_*.py`、`errors.py`）、專案 metadata 與歷史目錄（`project.py`）；`bibliography.*` 的邏輯在 `skills/citation`。測試用的 isolated fixture 在 `tests/support/` |
 | `extensions/` | Drop-in discovery、validation、registry、apply 與 startup loading |
 | `llm/` | App-layer model construction 與 text normalization |
-| `skills/` | Skill metadata、runtime、tool broker 與 agent integration policy |
+| `skills/` | Skill metadata、runtime、工具權限解析與 agent integration policy |
 | `thinking/` | Optional extended-thinking workflow |
 | `tools/` | Tool implementation、inventory、access resolution 與 execution enforcement |
-| `turns/` | 單回合 results、execution、safety、journal 與 persistence helpers |
+| `turns/` | 單回合 results、execution、safety 與 trace helpers |
 
 ## Why modules remain at the package root
 
@@ -46,8 +46,7 @@ ChatSession.turn_outcome()  [session-wide async lock]
        ChatSession.finalize_and_record()
           ├─ generic response safety
           ├─ CitationSessionPolicy gate/render
-          ├─ ConversationRepository.complete_turn()
-          └─ TurnJournal.observe_turn()
+          └─ ConversationRepository.complete_turn()
                          ↓
                     TurnOutcome
 ```

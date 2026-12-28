@@ -660,7 +660,6 @@ class FusionOrchestrator:
                 tool_calls=flat_tool_calls,
                 trace_events=flat_trace_events,
                 fusion=fusion_dict,
-                candidate_traces=candidate_traces,
             )
 
         evidence_trace_summary = build_fusion_evidence_summary(
@@ -758,5 +757,4 @@ class FusionOrchestrator:
             tool_calls=current.tool_calls,
             trace_events=current.trace_events,
             fusion=fusion_dict,
-            candidate_traces=candidate_traces,
         )

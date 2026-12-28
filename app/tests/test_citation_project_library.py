@@ -5,7 +5,6 @@ import json
 import os
 
 import pytest
-from langchain_core.messages import ToolMessage
 
 from agent.desktop.project import (
     ProjectMalformedError,
@@ -263,16 +262,6 @@ def _batch(service, *dois):
     )))
 
 
-def _metrics(service, outcome):
-    policy = CitationSessionPolicy()
-    policy._service = service
-    message = ToolMessage(
-        content="result", name="citation_workflow", tool_call_id="save-1",
-        artifact=outcome.to_artifact(),
-    )
-    return policy.save_metrics([message], citation_active=True)
-
-
 def _gate_passes(service, marker):
     citable = {ref.source_id for ref in service.registry.list() if is_citable_source(ref)}
     return check_citations(marker, verified_source_ids=citable, citation_active=True) == []
@@ -317,9 +306,6 @@ def test_bibliography_write_failure_is_storage_failed_and_not_citable(tmp_path, 
     assert not _gate_passes(service, marker)
     assert "NOT saved and not citable in this task" in message.content
     assert "the save can be retried" in message.content
-    outcome = service_module.SaveBatchOutcome.from_artifact(message.artifact)
-    metrics = _metrics(service, outcome)
-    assert (metrics.failed_count, metrics.new_saved_count, metrics.verified_count) == (1, 0, 0)
     assert path.read_bytes() == original
 
 
@@ -342,8 +328,6 @@ def test_duplicate_work_in_one_batch_is_saved_once_then_reused(tmp_path):
     assert (first.status, second.status) == ("saved", "reused")
     assert first.bibliography.key == second.bibliography.key == "lee2020biorxiv"
     assert [entry["id"] for entry in json.loads(path.read_text(encoding="utf-8"))].count("lee2020biorxiv") == 1
-    metrics = _metrics(service, outcome)
-    assert (metrics.new_saved_count, metrics.reused_count, metrics.failed_count) == (1, 1, 0)
 
 
 def test_duplicate_work_in_a_failed_write_is_never_reported_reused(tmp_path, monkeypatch):
@@ -395,8 +379,6 @@ def test_cli_save_is_verified_citable_in_the_task_and_writes_no_file(tmp_path, m
     assert _gate_passes(service, item.receipt.cite_marker)
     rendered = render_citations(f"Claim {item.receipt.cite_marker}.", resolve=service.registry.get)
     assert "Claim [1]." in rendered and f"DOI: {PREPRINT_DOI}" in rendered
-    metrics = _metrics(service, outcome)
-    assert (metrics.verified_count, metrics.new_saved_count, metrics.failed_count) == (1, 0, 0)
 
 
 def test_cli_saving_the_same_work_twice_in_one_task_stays_verified(tmp_path):
@@ -439,6 +421,4 @@ def test_existing_work_stays_reused_when_a_new_work_in_the_batch_fails_to_write(
     assert existing.receipt is not None and _gate_passes(service, existing.receipt.cite_marker)
     assert (new.status, new.reason_code, new.receipt) == ("storage_failed", LIBRARY_WRITE_FAILED, None)
     assert not _gate_passes(service, f"[[cite:{source_id_for(CanonicalIdentity('doi', PREPRINT_DOI))}]]")
-    metrics = _metrics(service, outcome)
-    assert (metrics.reused_count, metrics.new_saved_count, metrics.failed_count) == (1, 0, 1)
     assert path.read_bytes() == original

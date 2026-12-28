@@ -20,11 +20,10 @@ from skills.citation.providers.net import FetchResponse
 from skills.citation.service import CitationService
 from skills.citation.tool import CitationWorkflowInput
 from skills.citation.types import (
-    SAVE_BATCH_KIND,
-    SAVE_BATCH_SCHEMA_VERSION,
     SaveBatchOutcome,
 )
 from tests.citation_fixtures import DOI_A, DOI_B, RoutingFetcher
+from tests.citation_artifacts import saved_batch
 
 
 @tool("rag_search")
@@ -59,7 +58,7 @@ def _save_content(message: ToolMessage) -> SaveBatchOutcome:
     assert message.content.startswith(prefix)
     # Desktop project saves append a plain-text bibliography note after the JSON.
     artifact, _end = json.JSONDecoder().raw_decode(message.content.removeprefix(prefix))
-    return SaveBatchOutcome.from_artifact(artifact)
+    return saved_batch(artifact)
 
 
 def _save_call_from_search_result(
@@ -218,41 +217,6 @@ class _EmptySearchAwareModel:
         )
 
 
-class _RejectingReceiptModel:
-    """Reject a save result unless its model-visible content decodes strictly."""
-
-    def __init__(self):
-        self.save_message: ToolMessage | None = None
-        self.decode_error = ""
-
-    def bind_tools(self, _tools):
-        return self
-
-    async def ainvoke(self, messages):
-        return self.invoke(messages)
-
-    def invoke(self, messages):
-        results = _workflow_results(messages)
-        if not results:
-            return _workflow_call(
-                {"action": "search", "query": "Paper A"},
-                "search-before-malformed",
-            )
-        if len(results) == 1:
-            return _save_call_from_search_result(
-                results[0],
-                call_id="malformed-save",
-            )
-        save_message = results[-1]
-        self.save_message = save_message
-        try:
-            _save_content(save_message)
-        except (TypeError, ValueError) as exc:
-            self.decode_error = str(exc)
-            return AIMessage(content="保存失敗：save receipt 無法驗證。")
-        raise AssertionError("malformed save receipt was incorrectly accepted")
-
-
 class _EmptyFetcher:
     def __init__(self):
         self.calls: list[str] = []
@@ -267,34 +231,6 @@ class _EmptyFetcher:
         if "api.datacite.org" in url:
             return FetchResponse(200, body=b'{"data": []}')
         raise AssertionError(f"empty search must not fetch a save target: {url}")
-
-
-class _MalformedSaveOutcome:
-    def to_artifact(self):
-        return {
-            "kind": SAVE_BATCH_KIND,
-            "schema_version": SAVE_BATCH_SCHEMA_VERSION,
-            "batch_id": "malformed-batch",
-            "items": [{
-                "request_index": 0,
-                "requested_label": "Paper A",
-                "status": "saved",
-                "reason_code": "saved",
-                "receipt": {
-                    "source_id": "src-malformed",
-                    # canonical_identity is deliberately missing.
-                    "doi": DOI_A,
-                    "title": "Paper A",
-                    "year": 2021,
-                    "work_type": "journal-article",
-                    "verification_level": "doi_identity_verified",
-                    "cite_marker": "[[cite:src-malformed]]",
-                    "version_kind": "published",
-                },
-                "alternatives": [],
-                "bibliography": None,
-            }],
-        }
 
 
 def _make_session(monkeypatch, tmp_path, model) -> ChatSession:
@@ -498,7 +434,7 @@ def test_save_reporting_reaches_model_history_and_cli(
                 assert f"：失敗（{item.reason_code}）。" in answer
             else:
                 receipt = item.receipt
-                assert service.registry.receipt_is_trusted(receipt)
+                assert service.registry.get(receipt.source_id) is not None
                 assert item.bibliography is None
                 assert f"{item.requested_label} ({receipt.doi})：已驗證（{item.reason_code}）。" in answer
 
@@ -546,7 +482,7 @@ def test_search_selection_save_journey_reads_tool_messages(
     assert f"DOI: {DOI_A}" in answer
 
     assert _save_content(model.save_message).items[0].status == "verified"
-    assert service.registry.receipt_is_trusted(model.receipt)
+    assert service.registry.get(model.receipt.source_id) is not None
     assert _citation_files(tmp_path) == []
     assert session.recent_turns[-1].assistant_output == answer
 
@@ -612,33 +548,6 @@ def test_search_selection_journey_stops_when_search_is_empty(
     assert asyncio.run(session.turn("ordinary question")) == "ordinary answer"
 
 
-def test_search_selection_journey_rejects_malformed_save_receipt(
-    monkeypatch,
-    tmp_path,
-):
-    model = _RejectingReceiptModel()
-    session = _make_session(monkeypatch, tmp_path, model)
-    services = _fixture_services(monkeypatch, tmp_path)
-
-    async def malformed_save(_self, _intents):
-        return _MalformedSaveOutcome()
-
-    monkeypatch.setattr(CitationService, "save", malformed_save)
-    answer = asyncio.run(session.turn("搜尋 Paper A 並保存", skill_name="citation"))
-    service = services[0]
-
-    assert model.save_message is not None
-    assert model.save_message.status == "success"
-    assert "invalid save receipt fields" in model.decode_error
-    assert answer == "保存失敗：save receipt 無法驗證。"
-    assert [call["name"] for call in session.last_tool_calls] == [
-        "citation_workflow",
-        "citation_workflow",
-    ]
-    assert service.registry.list() == []
-    assert _citation_files(tmp_path) == []
-
-
 def test_one_shot_cli_cites_then_runs_ordinary_turn(monkeypatch, tmp_path, capsys):
     from agent.cli import chat
 
@@ -675,7 +584,7 @@ def test_one_shot_cli_cites_then_runs_ordinary_turn(monkeypatch, tmp_path, capsy
     assert len(model.invocations) == 4
     assert model.invocations[0][-1].content == prompt
     assert len(services) == 1
-    assert services[0].registry.receipt_is_trusted(model.receipt)
+    assert services[0].registry.get(model.receipt.source_id) is not None
     assert _citation_files(tmp_path) == []
     assert "citation_workflow" not in model.invoked_tool_names[-1]
     assert not any("[Citable sources]" in m.content for m in model.invocations[-1] if isinstance(m, SystemMessage))
@@ -709,7 +618,7 @@ def test_citation_terminal_cleanup_restores_thinking(
         assert session.citation_skill_active
         assert session.thinking_mode == "normal"
         assert session.citation_policy.loaded_service is services[0]
-        assert services[0].registry.receipt_is_trusted(model.receipt)
+        assert services[0].registry.get(model.receipt.source_id) is not None
         if terminal == "persistence":
             raise ConversationUnavailableError("fixture final write failed")
         return complete(*args, **kwargs)
@@ -787,7 +696,7 @@ def test_later_citation_requires_a_new_save_in_the_next_task(monkeypatch, tmp_pa
     # The CLI keeps nothing between tasks: the new task verifies the same work again.
     assert _save_content(model.save_message).items[0].status == "verified"
     assert model.receipt == receipt
-    assert services[-1].registry.receipt_is_trusted(model.receipt)
+    assert services[-1].registry.get(model.receipt.source_id) is not None
     assert _citation_files(tmp_path) == []
 
 
@@ -884,7 +793,6 @@ def test_citation_follow_up_receives_stop_rules_and_repeat_signal(monkeypatch, t
     services = _fixture_services(monkeypatch, tmp_path, fetcher=fetcher)
     outcome = asyncio.run(session.turn_outcome("檢查這段的來源", skill_name="citation"))
 
-    assert outcome.state == "completed"
     assert len(services) == 1 and fetcher.calls  # Offline fixture hub, one task-scoped service.
     assert "## Follow-up searches and stopping" in seen["prompt"]
     assert "Search again only for a named gap" in seen["prompt"]

@@ -3,7 +3,7 @@
 import pytest
 from langchain_core.tools import tool
 
-from agent.skills.broker import resolve_skill_tool_access
+from agent.skills.runtime import resolve_skill_tool_access
 
 
 @tool("read_file")

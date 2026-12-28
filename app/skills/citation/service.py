@@ -390,7 +390,7 @@ class CitationService:
     ) -> SaveItemOutcome:
         """Register a verified work as citable and report it."""
         try:
-            self.registry.register(work.ref, receipt=work.receipt)
+            self.registry.register(work.ref)
         except ValueError as exc:
             logger.warning(
                 "citation save batch %s item %d: registry rejected the source: %s",

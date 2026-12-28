@@ -23,9 +23,9 @@ from skills.citation.resolution import (
 )
 from skills.citation.service import CitationService
 from skills.citation.tool import TOOL_NAME, create_citation_workflow_tool
-from skills.citation.types import SaveBatchOutcome
 from tests.citation_fixtures import DOI_A, DOI_B, RoutingFetcher
 from tests.test_citation_work_resolver import SearchProvider
+from tests.citation_artifacts import saved_batch
 
 
 ATOM = b'''<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>http://arxiv.org/abs/2001.00001v1</id><title>A Preprint</title><published>2020-01-02T00:00:00Z</published><author><name>Ada Author</name></author></entry></feed>'''
@@ -280,7 +280,7 @@ def test_earliest_authority_fallback_preserves_year_ambiguity_only(
         # No project bibliography: verified for this task only.
         assert item.status == "verified"
         assert item.receipt.canonical_identity.key == f"venue:neurips:2017:{ATTENTION_HASH}"
-        assert service.registry.receipt_is_trusted(item.receipt)
+        assert service.registry.get(item.receipt.source_id) is not None
     else:
         assert item.status == "ambiguous"
         assert item.reason_code == reason
@@ -317,7 +317,7 @@ def test_earliest_real_resolver_service_tool_returns_ambiguity_without_saving(
     assert isinstance(message, ToolMessage)
     content = json.loads(str(message.content).removeprefix("Actual citation save result:\n"))
     assert content == message.artifact
-    item = SaveBatchOutcome.from_artifact(content).items[0]
+    item = saved_batch(content).items[0]
     assert item.status == "ambiguous"
     assert item.reason_code == reason
     assert item.receipt is None
@@ -496,7 +496,7 @@ def test_mixed_doi_and_authority_save_preserves_metadata_and_reuses_entries(
         assert item.reason_code == "saved_new"
         assert (receipt.title, receipt.doi, receipt.version_kind) == (title, doi, version)
         assert receipt.cite_marker == f"[[cite:{receipt.source_id}]]"
-        assert service.registry.receipt_is_trusted(receipt)
+        assert service.registry.get(receipt.source_id) is not None
         assert service.registry.get(receipt.source_id).provenance == provenance
         assert item.bibliography.status == "added"
     written = library.read_bytes()
@@ -509,7 +509,7 @@ def test_mixed_doi_and_authority_save_preserves_metadata_and_reuses_entries(
         assert second.items[index].reason_code == "reused_existing"
         assert second.items[index].receipt == first.items[index].receipt
         assert second.items[index].bibliography.key == first.items[index].bibliography.key
-        assert service.registry.receipt_is_trusted(second.items[index].receipt)
+        assert service.registry.get(second.items[index].receipt.source_id) is not None
     assert library.read_bytes() == written
 
 
@@ -550,7 +550,7 @@ def test_mixed_save_keeps_storage_and_registry_failures_per_item(
     assert batch.items[1].receipt is None
     receipt = batch.items[2].receipt
     assert receipt.doi == DOI_B
-    assert service.registry.receipt_is_trusted(receipt)
+    assert service.registry.get(receipt.source_id) is not None
     assert [ref.doi for ref in service.registry.list()] == [DOI_B]
     # The registry conflict was settled before the write, so only DOI_B reached the bibliography.
     assert [entry.get("DOI") for entry in json.loads(library.read_text(encoding="utf-8"))] == [DOI_B]

@@ -255,3 +255,8 @@ agent 的設計選擇同時是實驗條件。這次合併會改變：
   - 它們其餘的拒絕條件都是 BibTeX 語法（不成對的大括號、姓名逗號過多）或 payload 格式（空白、超過 1 MiB、不是恰好一筆、帶 `@preamble`）的限制，不是對作品記錄的欄位要求。
   - 權威記錄的最低欄位要求實際由權威 adapter 負責：arXiv 在缺標題、作者或年份時不回傳記錄；NeurIPS 要求頁面標題、年份、作者姓氏與 venue 都存在並一致。
 - **影響**：§5 第 3 點的保證仍然成立，負責程式是權威 adapter，不需要在移除 BibTeX 時補上新的欄位檢查。DOI 記錄的 BibTeX 原本只在 CSL 缺欄位時提供備援值，不拒絕缺欄位的記錄。§5 其他各點不受影響。
+
+## 執行後更新（2026-12-28）
+
+- 移除 `citation_save_finalized` 這一行 log，連同 `SaveBatchOutcome.from_artifact` 解碼與 registry 的 receipt 比對；它們只供這一行計數使用，不影響存檔結果，也不影響引用能否通過檢查。
+- 存檔計數改看回合追蹤的 `tool_end` 行：`save_items`、`save_saved`、`save_reused`、`save_verified`、`save_failed`。每次工具呼叫一行，不再另做整個回合的加總。

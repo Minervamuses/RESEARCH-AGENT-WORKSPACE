@@ -109,7 +109,7 @@
 
 ### ASM-014 - Model prose truthfully reports `citation_workflow` save statuses
 
-**Premise:** Replies accurately report `saved`, `reused`, `verified`, and `storage_failed` (`app/skills/citation/tool.py`). **If false:** Misleading prose (`[[cite:...]]` still gated). **Detect:** `citation_save_finalized` log.
+**Premise:** Replies accurately report `saved`, `reused`, `verified`, and `storage_failed` (`app/skills/citation/tool.py`). **If false:** Misleading prose (`[[cite:...]]` still gated). **Detect:** `save_*` counts on the `tool_end` trace line.
 
 ### ASM-015 - `writesDisabled` and SHA-256 prechecks prevent bibliography races
 

@@ -3,10 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from agent.thinking.schemas import FusionCandidateTrace
 
 
 @dataclass
@@ -27,9 +23,6 @@ class TurnOutcome:
     fusion: dict | None = None
     turn_id: str = ""
     turn_number: int = 0
-    state: str = "completed"
-    accepted: bool = True
-    persisted: bool = True
 
 
 @dataclass(frozen=True)
@@ -42,4 +35,3 @@ class GraphTurnResult:
     trace_events: list[dict]
     recovery_reason: str | None = None
     fusion: dict | None = None
-    candidate_traces: list[FusionCandidateTrace] = field(default_factory=list)

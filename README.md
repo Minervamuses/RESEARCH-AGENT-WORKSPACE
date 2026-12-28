@@ -273,9 +273,9 @@ Delete 會先確認範圍：**只刪這則對話紀錄，不刪研究專案或�
   - `query_hash`（工具有 `query` 參數時）：查詢的 SHA-256 前 16 碼，只能比對兩次查詢是否相同，無法還原查詢；
   - Citation 的 `action`；`status`（ok、error、unfinished，失敗時另有 `error_type`）、`duration_ms`；
   - `output_chars`：工具成功回傳時，交給模型的文字字元數；
-  - Citation 搜尋與儲存的計數，例如 `candidate_count`、`abstract_count`、`new_candidate_count`、`provider_count`、`failed_provider_count`。
+  - Citation 搜尋與儲存的計數，例如 `save_saved`、`save_failed`、`candidate_count`、`abstract_count`、`new_candidate_count`、`provider_count`、`failed_provider_count`。
 
-模型回覆異常（空回覆、格式錯誤的工具呼叫）時，另有 `model_response` 警告行；Citation 儲存完成時另有 `citation_save_finalized` 行，只含計數。
+模型回覆異常（空回覆、格式錯誤的工具呼叫）時，另有 `model_response` 警告行。
 
 查一個回合的所有事件：
 

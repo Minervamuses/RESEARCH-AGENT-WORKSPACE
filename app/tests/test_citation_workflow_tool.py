@@ -9,6 +9,7 @@ from langchain_core.messages import ToolMessage
 from pydantic import ValidationError
 
 from skills.citation.providers.base import ProviderRecord
+from tests.citation_artifacts import saved_batch
 from skills.citation.tool import (
     TOOL_DESCRIPTION,
     TOOL_NAME,
@@ -189,7 +190,7 @@ def test_save_needs_no_current_turn_context_and_returns_actual_outcome_content()
     assert service.saved_intents[0][0].version_kind == "published"
     prefix = "Actual citation save result:\n"
     assert content.startswith(prefix)
-    outcome = SaveBatchOutcome.from_artifact(json.loads(content.removeprefix(prefix)))
+    outcome = saved_batch(json.loads(content.removeprefix(prefix)))
     assert outcome.items[0].requested_label == "paper"
     assert outcome.items[0].status == "not_found"
     assert outcome.items[0].reason_code == "no_provider_records"
@@ -248,7 +249,7 @@ def test_real_tool_call_returns_content_json_identical_to_message_artifact(statu
     notes = str(message.content).removeprefix(prefix)[end:]
     assert notes == "" or notes.startswith("\n")
     assert content_artifact == message.artifact == outcome.to_artifact()
-    assert SaveBatchOutcome.from_artifact(content_artifact) == outcome
+    assert saved_batch(content_artifact) == outcome
     assert [item["request_index"] for item in content_artifact["items"]] == [1, 0]
     assert [item["status"] for item in content_artifact["items"]] == [status, "not_found"]
 

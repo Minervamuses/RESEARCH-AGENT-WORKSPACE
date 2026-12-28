@@ -7,14 +7,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from langchain_core.messages import SystemMessage, ToolMessage
+from langchain_core.messages import SystemMessage
 
 from skills.citation.gate import build_safe_message, check_citations
 from skills.citation.render import render_citations
 from skills.citation.tool import create_citation_workflow_tool
-from skills.citation.types import SaveBatchOutcome, is_citable_source
+from skills.citation.types import is_citable_source
 
-from agent.observability import CitationSaveMetrics
 
 if TYPE_CHECKING:
     from skills.citation.service import CitationService
@@ -104,69 +103,6 @@ class CitationSessionPolicy:
             label = ref.title or ref.doi or ref.url or "(unknown)"
             lines.append(f"- [[cite:{ref.source_id}]] {label}")
         return SystemMessage(content="\n".join(lines))
-
-    def save_metrics(
-        self,
-        new_messages: list,
-        *,
-        citation_active: bool,
-    ) -> CitationSaveMetrics:
-        """Aggregate trustworthy counts across attempted citation saves."""
-        registry = self.registry if citation_active else None
-        if registry is None:
-            return CitationSaveMetrics()
-        batch_count = 0
-        saved_count = 0
-        reused_count = 0
-        verified_count = 0
-        failed_count = 0
-        for message in new_messages:
-            if (
-                not isinstance(message, ToolMessage)
-                or getattr(message, "name", None) != "citation_workflow"
-            ):
-                continue
-            if getattr(message, "status", "success") != "success":
-                continue
-            artifact = getattr(message, "artifact", None)
-            if (
-                not isinstance(artifact, dict)
-                or artifact.get("kind") != "citation_save_batch"
-            ):
-                continue
-            try:
-                batch = SaveBatchOutcome.from_artifact(artifact)
-            except (TypeError, ValueError) as exc:
-                logger.warning("ignored invalid citation save batch: %s", exc)
-                continue
-            batch_count += 1
-            for item in batch.items:
-                receipt = item.receipt
-                if receipt is not None:
-                    ref = registry.get(receipt.source_id)
-                    if (
-                        ref is None
-                        or not registry.receipt_is_trusted(receipt)
-                        or not is_citable_source(ref)
-                    ):
-                        logger.warning("save receipt/registry mismatch")
-                        failed_count += 1
-                        continue
-                if item.status == "saved":
-                    saved_count += 1
-                elif item.status == "reused":
-                    reused_count += 1
-                elif item.status == "verified":
-                    verified_count += 1
-                else:
-                    failed_count += 1
-        return CitationSaveMetrics(
-            batch_count=batch_count,
-            new_saved_count=saved_count,
-            reused_count=reused_count,
-            verified_count=verified_count,
-            failed_count=failed_count,
-        )
 
     def finalize_answer(
         self,

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -116,11 +115,6 @@ def is_citable_source(ref: SourceRef):
 SaveItemStatus = Literal["saved", "reused", "verified", "insufficient_intent", "ambiguous", "not_found", "identity_conflict", "unsupported_identifier", "unsupported_no_doi", "provider_failed", "verification_failed", "storage_failed", "internal_error"]
 
 
-def _strict_fields(value, fields, label):
-    if not isinstance(value, Mapping) or set(value) != fields:
-        raise ValueError(f"invalid {label} fields")
-
-
 @dataclass(frozen=True)
 class SaveReceipt:
     source_id: str
@@ -164,22 +158,6 @@ class SaveReceipt:
     def to_artifact(self):
         return {"source_id": self.source_id, "canonical_identity": self.canonical_identity.to_dict(), "doi": self.doi, "title": self.title, "year": self.year, "work_type": self.work_type, "verification_level": self.verification_level, "cite_marker": self.cite_marker, "version_kind": self.version_kind}
 
-    @classmethod
-    def from_artifact(cls, value):
-        fields = {"source_id", "canonical_identity", "doi", "title", "year", "work_type", "verification_level", "cite_marker", "version_kind"}
-        _strict_fields(value, fields, "save receipt")
-        raw = value["canonical_identity"]
-        _strict_fields(raw, {"kind", "value"}, "canonical identity")
-        if not all(isinstance(raw[key], str) for key in ("kind", "value")):
-            raise ValueError("invalid canonical identity")
-        if not all(isinstance(value[k], str) for k in ("source_id", "title", "work_type", "verification_level", "cite_marker", "version_kind")):
-            raise ValueError("invalid save receipt text")
-        if value["doi"] is not None and not isinstance(value["doi"], str):
-            raise ValueError("invalid DOI")
-        if value["year"] is not None and (not isinstance(value["year"], int) or isinstance(value["year"], bool)):
-            raise ValueError("invalid year")
-        return cls(value["source_id"], CanonicalIdentity(raw["kind"], raw["value"]), value["doi"], value["title"], value["year"], value["work_type"], value["verification_level"], value["cite_marker"], value["version_kind"])
-
 
 @dataclass(frozen=True)
 class SaveAlternative:
@@ -212,23 +190,6 @@ class SaveAlternative:
     def to_artifact(self):
         return {"title": self.title, "authors": list(self.authors), "year": self.year, "venue": self.venue, "version_kind": self.version_kind, "doi": self.doi, "arxiv": self.arxiv}
 
-    @classmethod
-    def from_artifact(cls, value):
-        _strict_fields(value, {"title", "authors", "year", "venue", "version_kind", "doi", "arxiv"}, "alternative")
-        if not all(isinstance(value[key], str) for key in (
-            "title", "venue", "version_kind",
-        )):
-            raise ValueError("invalid alternative text")
-        if not isinstance(value["authors"], list) or not all(isinstance(x, str) for x in value["authors"]):
-            raise ValueError("invalid authors")
-        if value["year"] is not None and type(value["year"]) is not int:
-            raise ValueError("invalid alternative year")
-        if value["doi"] is not None and not isinstance(value["doi"], str):
-            raise ValueError("invalid alternative DOI")
-        if value["arxiv"] is not None and not isinstance(value["arxiv"], str):
-            raise ValueError("invalid alternative arXiv identifier")
-        return cls(value["title"], tuple(value["authors"]), value["year"], value["venue"], value["version_kind"], value["doi"], value["arxiv"])
-
 
 BIBLIOGRAPHY_LINK_STATUSES = frozenset({"added", "existing"})
 
@@ -249,11 +210,6 @@ class BibliographyLink:
 
     def to_artifact(self):
         return {"status": self.status, "path": self.path, "key": self.key}
-
-    @classmethod
-    def from_artifact(cls, value):
-        _strict_fields(value, {"status", "path", "key"}, "bibliography link")
-        return cls(value["status"], value["path"], value["key"])
 
 
 @dataclass(frozen=True)
@@ -288,23 +244,6 @@ class SaveItemOutcome:
     def to_artifact(self):
         return {"request_index": self.request_index, "requested_label": self.requested_label, "status": self.status, "reason_code": self.reason_code, "receipt": self.receipt.to_artifact() if self.receipt else None, "alternatives": [x.to_artifact() for x in self.alternatives], "bibliography": self.bibliography.to_artifact() if self.bibliography else None}
 
-    @classmethod
-    def from_artifact(cls, value):
-        fields = {"request_index", "requested_label", "status", "reason_code", "receipt", "alternatives", "bibliography"}
-        _strict_fields(value, fields, "save item")
-        if (
-            type(value["request_index"]) is not int
-            or not isinstance(value["requested_label"], str)
-            or not isinstance(value["status"], str)
-            or not isinstance(value["reason_code"], str)
-            or value["status"] not in SaveItemStatus.__args__
-            or not isinstance(value["alternatives"], list)
-        ):
-            raise ValueError("invalid save item status")
-        receipt = SaveReceipt.from_artifact(value["receipt"]) if value["receipt"] is not None else None
-        bibliography = BibliographyLink.from_artifact(value["bibliography"]) if value["bibliography"] is not None else None
-        return cls(value["request_index"], value["requested_label"], value["status"], value["reason_code"], receipt, tuple(SaveAlternative.from_artifact(x) for x in value["alternatives"]), bibliography)
-
 
 @dataclass(frozen=True)
 class SaveBatchOutcome:
@@ -321,16 +260,3 @@ class SaveBatchOutcome:
 
     def to_artifact(self):
         return {"kind": self.kind, "schema_version": self.schema_version, "batch_id": self.batch_id, "items": [x.to_artifact() for x in self.items]}
-
-    @classmethod
-    def from_artifact(cls, value):
-        _strict_fields(value, {"kind", "schema_version", "batch_id", "items"}, "save batch")
-        if (
-            value["kind"] != SAVE_BATCH_KIND
-            or type(value["schema_version"]) is not int
-            or value["schema_version"] != SAVE_BATCH_SCHEMA_VERSION
-            or not isinstance(value["batch_id"], str)
-            or not isinstance(value["items"], list)
-        ):
-            raise ValueError("unsupported save batch")
-        return cls(value["batch_id"], tuple(SaveItemOutcome.from_artifact(x) for x in value["items"]))

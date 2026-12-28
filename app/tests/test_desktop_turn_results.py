@@ -51,9 +51,6 @@ class _AnswerSession:
             validation_errors=self.validation_errors,
             turn_id=turn_id,
             turn_number=1,
-            state="completed",
-            accepted=True,
-            persisted=True,
         )
 
 

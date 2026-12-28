@@ -169,9 +169,6 @@ class _CoordinatorSession:
                     text=existing.assistant_output or "",
                     turn_id=turn_id,
                     turn_number=existing.turn_number,
-                    state="completed",
-                    accepted=True,
-                    persisted=True,
                 )
 
         self._notify_prompt_persisted()
@@ -196,9 +193,6 @@ class _CoordinatorSession:
             validation_errors=[],
             turn_id=turn_id,
             turn_number=completed.turn_number,
-            state="completed",
-            accepted=True,
-            persisted=True,
         )
 
     async def run_display_only_turn(
@@ -263,9 +257,6 @@ class _CoordinatorSession:
                     text=existing.assistant_output or "",
                     turn_id=turn_id,
                     turn_number=existing.turn_number,
-                    state="completed",
-                    accepted=True,
-                    persisted=True,
                 )
 
         self._notify_prompt_persisted()
@@ -285,9 +276,6 @@ class _CoordinatorSession:
                 text=text,
                 turn_id=turn_id,
                 turn_number=turn.turn_number,
-                state="completed",
-                accepted=True,
-                persisted=True,
             )
         except asyncio.CancelledError:
             self._repository.fail_turn(

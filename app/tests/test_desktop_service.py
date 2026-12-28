@@ -126,9 +126,6 @@ class _DesktopBashSession(_FakeSession):
             text=raw,
             turn_id=turn_id,
             turn_number=self._turn_number,
-            state="completed",
-            accepted=True,
-            persisted=True,
         )
 
 

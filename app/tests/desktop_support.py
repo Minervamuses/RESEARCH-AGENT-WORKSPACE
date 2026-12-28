@@ -117,9 +117,6 @@ class _FakeSession:
             validation_errors=[],
             turn_id=turn_id,
             turn_number=self._turn_number,
-            state="completed",
-            accepted=True,
-            persisted=True,
         )
 
     async def run_display_only_turn(
@@ -143,9 +140,6 @@ class _FakeSession:
             text=text,
             turn_id=turn_id,
             turn_number=self._turn_number,
-            state="completed",
-            accepted=True,
-            persisted=True,
         )
 
     def set_thinking_mode(self, mode: str) -> None:

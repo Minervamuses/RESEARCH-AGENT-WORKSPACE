@@ -51,39 +51,6 @@ _CITATION_TOOL_NAME = "citation_workflow"
 _CITATION_ACTIONS = frozenset({"search", "save", "sources", "source", "explain"})
 
 
-@dataclass(frozen=True)
-class CitationSaveMetrics:
-    """Redaction-safe aggregate of attempted citation save artifacts."""
-
-    batch_count: int = 0
-    new_saved_count: int = 0
-    reused_count: int = 0
-    verified_count: int = 0
-    failed_count: int = 0
-
-    def __post_init__(self) -> None:
-        counts = (
-            self.batch_count,
-            self.new_saved_count,
-            self.reused_count,
-            self.verified_count,
-            self.failed_count,
-        )
-        if any(type(value) is not int or value < 0 for value in counts):
-            raise ValueError("citation save metrics require non-negative counts")
-        if self.batch_count == 0 and any(counts[1:]):
-            raise ValueError("save item counts require a parsed batch")
-
-    def to_record(self) -> dict[str, object]:
-        return {
-            "citation_save_batch_count": self.batch_count,
-            "new_saved_count": self.new_saved_count,
-            "reused_count": self.reused_count,
-            "verified_count": self.verified_count,
-            "failed_count": self.failed_count,
-        }
-
-
 def completed_citation_calls(
     messages: Iterable[object],
 ) -> tuple[tuple[str, str], ...]:
@@ -241,26 +208,6 @@ def log_recovery_fallback(
     logger.warning("model_response %s", _format_record(record))
 
 
-def log_citation_save_metrics(
-    metrics: CitationSaveMetrics,
-    *,
-    save_call_observed: bool,
-) -> None:
-    """Log aggregate metrics, or fixed empty metrics when a save lacks them."""
-    if metrics.batch_count == 0 and not save_call_observed:
-        return
-    log = (
-        logger.warning
-        if metrics.failed_count > 0
-        or metrics.batch_count == 0
-        else logger.info
-    )
-    log(
-        "citation_save_finalized %s",
-        _format_record(metrics.to_record()),
-    )
-
-
 _MAX_TRACE_ID_CHARS = 64
 
 
@@ -293,6 +240,7 @@ def _tool_result_counts(output: object) -> dict[str, object]:
             "save_saved": statuses.count("saved"),
             "save_reused": statuses.count("reused"),
             "save_verified": statuses.count("verified"),
+            "save_failed": sum(status not in ("saved", "reused", "verified") for status in statuses),
         }
     return {}
 
