@@ -13,7 +13,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from agent.desktop.documents import utf16_length
 from agent.document_context import compact_edit_result, compact_edit_results
 from agent.observability import measure_document_context
-from desktop_support import _Sink, _setup
+from desktop_support import _Sink, _setup, submission
 
 SNAPSHOT_KEYS = ("rootPath", "path", "editorRevision", "sourceText", "diskFingerprint")
 
@@ -106,9 +106,9 @@ def test_three_same_turn_edits_send_one_full_edit_result(tmp_path, monkeypatch, 
             sink.context = {key: receipt[key] for key in (*SNAPSHOT_KEYS, "rangeStartUtf16", "rangeEndUtf16")}
 
         sink = _Sink(service, context, on_saved=follow_save)
-        result = await service.dispatch("session.turn", {
+        result = await service.dispatch("session.turn", submission(service, {
             "text": "連續修改三次", "turnId": uuid.uuid4().hex, "retry": False, "documentContext": context,
-        }, event_sink=sink)
+        }), event_sink=sink)
         await asyncio.gather(*sink.tasks)
         assert result["state"] == "completed"
 

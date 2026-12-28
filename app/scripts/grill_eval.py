@@ -342,7 +342,15 @@ async def run_case(
             try:
                 result = await service.dispatch("session.turn", {
                     "text": text, "turnId": uuid.uuid4().hex, "retry": False,
-                    "documentContext": context, "skillReferences": references,
+                    "submittedContext": {
+                        "projectId": opened_project["projectId"], "rootPath": opened_project["rootPath"],
+                        "permissionMode": service.permission_mode,
+                        "requestedThinkingMode": service.session.thinking_mode,
+                        "projectRules": {
+                            "text": opened_project["rulesText"], "fingerprint": opened_project["rulesFingerprint"],
+                        },
+                        "documentContext": context, "skillReferences": references, "references": [],
+                    },
                 }, event_sink=sink)
             except DesktopServiceError as exc:
                 error = f"round {index}: {exc}"

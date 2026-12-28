@@ -550,7 +550,7 @@ def test_installer_skill_switch_exposes_cleanup_conflict_without_execution(
 ):
     from agent.desktop.project import initialize_project
     from conftest import make_astream_graph
-    from desktop_support import _open_test_project, _service, _turn_params
+    from desktop_support import _open_test_project, _service, _turn_params, submission
     from test_thinking_session import _Factory, _default_models
 
     project_root = tmp_path / "project"
@@ -608,7 +608,7 @@ def test_installer_skill_switch_exposes_cleanup_conflict_without_execution(
         })
         assert created["sessionId"] == session.session_id
         assert session._skill_installer.pending
-        return await service.dispatch("session.turn", _turn_params(f"/{skill_name} draft"))
+        return await service.dispatch("session.turn", submission(service, _turn_params(f"/{skill_name} draft")))
 
     response = asyncio.run(run())
     assert "source cleanup conflict" in response["text"]

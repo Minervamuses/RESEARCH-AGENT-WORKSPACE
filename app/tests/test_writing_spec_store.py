@@ -17,7 +17,7 @@ from agent.desktop.protocol import success_result
 from agent.desktop.service import DesktopServiceError
 from agent.desktop.writing_spec import WritingSpecStore
 from agent.session import ChatSession
-from desktop_support import _service
+from desktop_support import _service, submission
 
 TEXT = "給指導教授看，用來判斷題目可不可行。\n每節先講結論，再給理由🙂。\n"
 
@@ -266,9 +266,9 @@ def test_bash_cannot_put_requirements_into_effect(tmp_path, monkeypatch, mode):
                     })))
 
             sink.request_id = str(uuid.uuid4())
-            await service.dispatch("session.turn", {
+            await service.dispatch("session.turn", submission(service, {
                 "text": "執行", "turnId": uuid.uuid4().hex, "retry": False,
-            }, event_sink=sink)
+            }), event_sink=sink)
             await asyncio.gather(*tasks)
             approvals = [data for event, data in events if event == "approval.required"]
             assert len(approvals) == (mode == "ask")  # Ask approves the command, not a requirement.

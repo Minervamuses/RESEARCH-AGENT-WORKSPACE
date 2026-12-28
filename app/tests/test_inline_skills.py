@@ -18,7 +18,7 @@ from agent.skills import discover_skills
 from agent.skills.runtime import combine_skill_runtimes, load_skill_runtime, resolve_skill_references
 from agent.state import skill_runtime_to_agent_state
 from agent.turns.results import TurnOutcome
-from desktop_support import _open_test_project, _service
+from desktop_support import _open_test_project, _service, submission
 
 
 def test_inline_catalog_positions_duplicates_and_email_boundaries(tmp_path):
@@ -158,11 +158,11 @@ def test_two_real_catalog_skills_see_both_instructions_and_saved_first_product(t
         if retry_after_first_save:
             model.fail_after_first_save = True
             with pytest.raises(DesktopServiceError):
-                await service.dispatch("session.turn", params, event_sink=sink)
+                await service.dispatch("session.turn", submission(service, params), event_sink=sink)
             await asyncio.gather(*sink.tasks)
             assert len(writes) == 1
             params["retry"] = True
-        result = await service.dispatch("session.turn", params, event_sink=sink)
+        result = await service.dispatch("session.turn", submission(service, params), event_sink=sink)
         await asyncio.gather(*sink.tasks)
         assert len(sink.results) == 2
         assert sink.results[0]["callId"] != sink.results[1]["callId"]
@@ -177,7 +177,7 @@ def test_two_real_catalog_skills_see_both_instructions_and_saved_first_product(t
         assert "# Citation Skill" in combined and "[Multiple selected skills]" in combined
         assert "research-writting" in combined and text in combined
         before = len(model.calls)
-        assert (await service.dispatch("session.turn", params, event_sink=sink))["text"] == result["text"]
+        assert (await service.dispatch("session.turn", submission(service, params), event_sink=sink))["text"] == result["text"]
         assert len(model.calls) == before
     asyncio.run(run())
 
@@ -197,12 +197,12 @@ def test_missing_selected_skill_tools_are_visible_and_next_turn_is_clean(tmp_pat
         await service.dispatch("session.create", {"loadMcp": False})
         service.session.set_thinking_mode("extended")
         with pytest.raises(DesktopServiceError, match="required skill tools are unavailable: unavailable_helper"):
-            await service.dispatch("session.turn", {"text": "使用 @needs-helper", "turnId": uuid.uuid4().hex, "retry": False})
+            await service.dispatch("session.turn", submission(service, {"text": "使用 @needs-helper", "turnId": uuid.uuid4().hex, "retry": False}))
         assert service.session.active_skill_runtime is None
         assert service.session.thinking_mode == "extended"
         with pytest.raises(DesktopServiceError, match="removed"):
-            await service.dispatch("session.turn", {"text": "@removed", "turnId": uuid.uuid4().hex, "retry": False,
-                "skillReferences": [{"name": "removed", "startUtf16": 0, "endUtf16": 8}]})
+            await service.dispatch("session.turn", submission(service, {"text": "@removed", "turnId": uuid.uuid4().hex, "retry": False,
+                "skillReferences": [{"name": "removed", "startUtf16": 0, "endUtf16": 8}]}))
     asyncio.run(run())
 
 
@@ -384,11 +384,11 @@ def test_selected_unsaved_claim_reaches_topic_search_abstract_and_final_citation
             rangeEndUtf16=len("研究背景\n" + claim),
         )
         sink = _ApprovalSink(service)
-        result = await service.dispatch("session.turn", {
+        result = await service.dispatch("session.turn", submission(service, {
             "text": prompt, "turnId": uuid.uuid4().hex, "retry": False,
             "documentContext": context,
             "skillReferences": resolve_skill_references(prompt, service.session.loaded_skills),
-        }, event_sink=sink)
+        }), event_sink=sink)
         await asyncio.gather(*sink.tasks)
         assert len(sink.approvals) == 1 and sink.approvals[0]["operation"] == "citation.save"
         assert stale_rag_calls == []

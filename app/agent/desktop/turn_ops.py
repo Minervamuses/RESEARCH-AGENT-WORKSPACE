@@ -263,19 +263,15 @@ class _TurnOps:
         turn_id = owner.turn_id
         with owner.scope.bind():
             submitted_context, original_turn = await self._submitted_turn_context(session, params)
-            if submitted_context is not None:
-                params = {**params, "skillReferences": submitted_context["skillReferences"]}
-                if "documentContext" in submitted_context:
-                    params["documentContext"] = submitted_context["documentContext"]
-                owner.references = copy.deepcopy(submitted_context["references"])
-            context_options = {"submitted_context": submitted_context} if submitted_context is not None else {}
+            document_source = submitted_context.get("documentContext")
+            owner.references = copy.deepcopy(submitted_context["references"])
             original_text = params["text"]
             comments = passage_comments(submitted_context)
             request_text = "\n\n".join((original_text, *comments))
             action = self._checked_writing_action(submitted_context, original_text)
             owner.writing_action = action["kind"] if action is not None else None
             try:
-                references = resolve_skill_references(original_text, session.loaded_skills, params.get("skillReferences"))
+                references = resolve_skill_references(original_text, session.loaded_skills, submitted_context["skillReferences"])
                 for comment in comments:
                     references += resolve_skill_references(comment, session.loaded_skills)
                 for name in dict.fromkeys(reference["name"] for reference in references):
@@ -417,7 +413,7 @@ class _TurnOps:
                             render_local_command,
                             turn_id=turn_id,
                             retry=params["retry"],
-                            **context_options,
+                            submitted_context=submitted_context,
                         )
                     except SlashCommandError as exc:
                         raise DesktopServiceError(
@@ -459,7 +455,7 @@ class _TurnOps:
                 name in READ_ONLY_DOCUMENT_SKILLS
                 for name in (*(reference["name"] for reference in references), turn_skill_name)
             )
-            if submitted_context is not None and "writingSpec" in submitted_context:
+            if "writingSpec" in submitted_context:
                 owner.saved_requirements = submitted_context["writingSpec"]["text"]
                 owner.compares_requirements = owner.writing_action == "analyze"
                 header, instructions = (
@@ -477,12 +473,12 @@ class _TurnOps:
                     + json.dumps({"text": action["requirements"]}, ensure_ascii=False, sort_keys=True)
                     + WRITING_TRIAL_INSTRUCTIONS
                 )
-            if "documentContext" in params:
+            if document_source is not None:
                 document_context = self._documents.resolve_range(
-                    params["documentContext"], request_text, require_available=submitted_context is None,
+                    document_source, request_text, require_available=False,
                 )
                 owner.document_context = document_context
-                owner.author_range = names_author_range(params["documentContext"], request_text)
+                owner.author_range = names_author_range(document_source, request_text)
                 owner.editor_path = document_context["path"]
                 shown_context, instructions = document_context, _EDITABLE_SNAPSHOT_INSTRUCTIONS
                 if action is not None:
@@ -514,41 +510,30 @@ class _TurnOps:
                     + (_MATERIAL_REFERENCE_INSTRUCTIONS if action is not None
                        else _READ_ONLY_REFERENCE_INSTRUCTIONS if read_only_turn else _EDITABLE_REFERENCE_INSTRUCTIONS)
                 )
-            if original_turn is not None and original_turn.semantic_input is not None and (
-                submitted_context is not None or (params["retry"] and "documentContext" not in params)
-            ):
+            if original_turn is not None and original_turn.semantic_input is not None:
                 turn_text = original_turn.semantic_input
             if len(turn_text.encode("utf-8")) > MAX_INPUT_BYTES:
                 raise DocumentError("The prompt and frozen sources exceed the existing 1 MiB turn limit; remove references or use a smaller source. Your draft is retained.")
-            skill_options = {"skill_references": params["skillReferences"]} if "skillReferences" in params else {}
-            skill_options.update(context_options)
             document_turn = owner.document_context is not None
-            suggests = document_turn and submitted_context is not None and not read_only_turn
+            suggests = document_turn and not read_only_turn
             # Document and writing-button turns run in normal thinking without changing the user's selection.
-            skill_options["options"] = TurnOptions(
+            options = TurnOptions(
                 document_turn=document_turn,
                 thinking_mode="normal" if document_turn or action is not None else None,
                 permission_mode=owner.permission_mode,
                 **(writing_action_options(action, compares=owner.compares_requirements) if action is not None
                    else {"turn_tools": (SUGGEST_REQUIREMENT_TOOL,)} if suggests else {}),
             )
-            if turn_skill_name is None:
-                outcome = await session.turn_outcome(
-                    turn_text,
-                    display_input=original_text,
-                    turn_id=turn_id,
-                    retry=params["retry"],
-                    **skill_options,
-                )
-            else:
-                outcome = await session.turn_outcome(
-                    turn_text,
-                    display_input=original_text,
-                    turn_id=turn_id,
-                    skill_name=turn_skill_name,
-                    retry=params["retry"],
-                    **skill_options,
-                )
+            outcome = await session.turn_outcome(
+                turn_text,
+                display_input=original_text,
+                turn_id=turn_id,
+                skill_name=turn_skill_name,
+                retry=params["retry"],
+                skill_references=submitted_context["skillReferences"],
+                submitted_context=submitted_context,
+                options=options,
+            )
             if (
                 outcome.turn_id != turn_id
                 or not 1 <= outcome.turn_number <= 4_096

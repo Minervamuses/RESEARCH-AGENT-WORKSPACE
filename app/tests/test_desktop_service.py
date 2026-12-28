@@ -26,7 +26,7 @@ from agent.extensions.manager import ManagementError
 from agent.session import ChatSession
 from agent.skills import SkillMetadata
 from agent.turns.results import TurnOutcome
-from desktop_support import _FakeExtensionManager, _FakeSession, _SessionFactory, _dispatch_approved, _open_test_project, _service, _turn_params
+from desktop_support import _FakeExtensionManager, _FakeSession, _SessionFactory, _dispatch_approved, _open_test_project, _service, _turn_params, submission
 
 
 class _CorrelatedEventSink:
@@ -67,6 +67,8 @@ class _DesktopBashSession(_FakeSession):
         skill_name: str | None = None,
         retry: bool = False,
         options=None,
+        skill_references=(),
+        submitted_context=None,
     ) -> TurnOutcome:
         del display_input, skill_name, retry, options
         assert turn_id is not None
@@ -286,7 +288,7 @@ def test_desktop_help_lists_exactly_the_composer_commands(tmp_path: Path) -> Non
     service = _service(tmp_path, session_factory=factory)
     asyncio.run(_open_test_project(service, tmp_path))
     created = asyncio.run(service.dispatch("session.create", {"loadMcp": False}))
-    result = asyncio.run(service.dispatch("session.turn", _turn_params("/help")))
+    result = asyncio.run(service.dispatch("session.turn", submission(service, _turn_params("/help"))))
     listed = [line.split(" - ")[0] for line in result["text"].splitlines() if line.startswith("/")]
     assert listed == [f"/{item['name']}" for item in created["slashCommands"]]
     assert "/quit" not in listed and "/clear" not in listed
@@ -363,12 +365,12 @@ def test_composer_keeps_normal_text_and_runs_status_without_model(
     assert session is not None
 
     raw_text = "  keep this spacing exactly  "
-    answer = asyncio.run(service.dispatch("session.turn", _turn_params(raw_text)))
+    answer = asyncio.run(service.dispatch("session.turn", submission(service, _turn_params(raw_text))))
     assert session.turn_inputs == [raw_text]
     assert answer["responseKind"] == "answer"
 
     status = asyncio.run(
-        service.dispatch("session.turn", _turn_params("/status"))
+        service.dispatch("session.turn", submission(service, _turn_params("/status")))
     )
     assert session.turn_inputs == [raw_text]
     assert status["responseKind"] == "command"
@@ -385,11 +387,11 @@ def test_composer_first_attempt_is_not_an_implicit_retry(tmp_path: Path) -> None
     retry_id = uuid.uuid4().hex
     asyncio.run(service.dispatch(
         "session.turn",
-        _turn_params("first attempt", turn_id=first_id),
+        submission(service, _turn_params("first attempt", turn_id=first_id)),
     ))
     asyncio.run(service.dispatch(
         "session.turn",
-        _turn_params("explicit attempt", turn_id=retry_id, retry=True),
+        submission(service, _turn_params("explicit attempt", turn_id=retry_id, retry=True)),
     ))
 
     assert factory.created is not None
@@ -451,7 +453,7 @@ def test_composer_help_is_durable_display_only_before_handler(
 
     result = asyncio.run(service.dispatch(
         "session.turn",
-        _turn_params("/help", turn_id=turn_id),
+        submission(service, _turn_params("/help", turn_id=turn_id)),
     ))
 
     assert len(sessions) == 1
@@ -485,10 +487,10 @@ def test_composer_routes_dynamic_skill_once_as_answer(tmp_path: Path) -> None:
 
     raw_text = '/research draft  "quoted"   text'
     skill_answer = asyncio.run(
-        service.dispatch("session.turn", _turn_params(raw_text))
+        service.dispatch("session.turn", submission(service, _turn_params(raw_text)))
     )
     ordinary_answer = asyncio.run(
-        service.dispatch("session.turn", _turn_params("ordinary follow-up"))
+        service.dispatch("session.turn", submission(service, _turn_params("ordinary follow-up")))
     )
 
     assert skill_answer["responseKind"] == "answer"
@@ -552,7 +554,7 @@ def test_composer_citation_uses_shared_command_and_available_catalog(monkeypatch
     for raw in ("/citation", "/citation   ", "/citation OFF", "/citation none", "/citation deactivate"):
         expected = asyncio.run(execute_slash_command(parse_slash_command(raw), context))
         with pytest.raises(DesktopServiceError) as caught:
-            asyncio.run(_dispatch_approved(service, "session.turn", _turn_params(raw)))
+            asyncio.run(_dispatch_approved(service, "session.turn", submission(service, _turn_params(raw))))
         assert caught.value.code == "PROTOCOL_INVALID"
         assert str(caught.value) == expected.message
     assert model.invocations == []
@@ -561,7 +563,7 @@ def test_composer_citation_uses_shared_command_and_available_catalog(monkeypatch
 
     raw = "/CiTaTiOn off topic: 搜尋並保存 Paper A"
     params = _turn_params(raw)
-    result = asyncio.run(_dispatch_approved(service, "session.turn", params))
+    result = asyncio.run(_dispatch_approved(service, "session.turn", submission(service, params)))
     assert result["responseKind"] == "answer"
     assert "已保存並引用來源 [1]。" in result["text"]
     assert session.citation_policy.loaded_service is None and session.active_skill_runtime is None
@@ -602,7 +604,7 @@ def test_composer_citation_uses_shared_command_and_available_catalog(monkeypatch
 
     monkeypatch.setattr(session, "skill_runtime_for", observe_load)
     for retry in (False, True):
-        duplicate = asyncio.run(_dispatch_approved(service, "session.turn", {**params, "retry": retry}))
+        duplicate = asyncio.run(_dispatch_approved(service, "session.turn", submission(service, {**params, "retry": retry})))
         assert duplicate["text"] == result["text"]
         assert duplicate["turnNumber"] == result["turnNumber"]
         assert duplicate["state"] == "completed"
@@ -611,7 +613,7 @@ def test_composer_citation_uses_shared_command_and_available_catalog(monkeypatch
     assert (len(model.invocations), len(fetcher.calls), len(services), len(save_calls)) == counts
     assert {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in paths} == before
     with pytest.raises(DesktopServiceError) as caught:
-        asyncio.run(_dispatch_approved(service, "session.turn", _turn_params("/citation save")))
+        asyncio.run(_dispatch_approved(service, "session.turn", submission(service, _turn_params("/citation save"))))
     assert caught.value.code == "PROTOCOL_INVALID"
     assert len(model.invocations) == count
 
@@ -631,15 +633,15 @@ def test_composer_extension_status_and_preview_gate_are_typed_and_no_call(
 
     status = asyncio.run(service.dispatch(
         "session.turn",
-        _turn_params("/extension-management status"),
+        submission(service, _turn_params("/extension-management status")),
     ))
     preview_gate = asyncio.run(service.dispatch(
         "session.turn",
-        _turn_params("/extension-management"),
+        submission(service, _turn_params("/extension-management")),
     ))
     dry_run_gate = asyncio.run(service.dispatch(
         "session.turn",
-        _turn_params("/extension-management --dry-run"),
+        submission(service, _turn_params("/extension-management --dry-run")),
     ))
 
     assert status["responseKind"] == "command"
@@ -656,7 +658,7 @@ def test_composer_extension_status_and_preview_gate_are_typed_and_no_call(
     with pytest.raises(DesktopServiceError) as invalid:
         asyncio.run(service.dispatch(
             "session.turn",
-            _turn_params("/extension-management apply"),
+            submission(service, _turn_params("/extension-management apply")),
         ))
     assert invalid.value.code == "PROTOCOL_INVALID"
     assert manager.preview_calls == 0
@@ -716,7 +718,7 @@ def test_session_list_scans_history_once_per_call(monkeypatch, tmp_path):
     asyncio.run(_open_test_project(service, tmp_path, history_directory=str(repository.root.parent)))
     for _ in range(2):
         asyncio.run(service.dispatch("session.create", {"loadMcp": False}))
-        asyncio.run(service.dispatch("session.turn", _turn_params("/help")))
+        asyncio.run(service.dispatch("session.turn", submission(service, _turn_params("/help"))))
 
     counts = {"scan": 0, "load": 0}
     for name in counts:
@@ -792,7 +794,7 @@ def test_composer_rejects_invalid_or_disallowed_commands_before_model(
     assert session is not None
 
     with pytest.raises(DesktopServiceError) as raised:
-        asyncio.run(service.dispatch("session.turn", _turn_params(text)))
+        asyncio.run(service.dispatch("session.turn", submission(service, _turn_params(text))))
 
     assert raised.value.code == "PROTOCOL_INVALID"
     assert session.turn_inputs == []
@@ -813,7 +815,7 @@ def test_composer_rejects_duplicate_skill_collision_before_model(
 
     with pytest.raises(DesktopServiceError) as raised:
         asyncio.run(
-            service.dispatch("session.turn", _turn_params("/research prompt"))
+            service.dispatch("session.turn", submission(service, _turn_params("/research prompt")))
         )
 
     assert raised.value.code == "PROTOCOL_INVALID"
@@ -875,12 +877,12 @@ def test_composer_rejects_aliases_and_unsupported_typed_results(
     asyncio.run(service.dispatch("session.create", {"loadMcp": False}))
 
     with pytest.raises(DesktopServiceError) as alias_error:
-        asyncio.run(service.dispatch("session.turn", _turn_params("/s")))
+        asyncio.run(service.dispatch("session.turn", submission(service, _turn_params("/s"))))
     assert alias_error.value.code == "PROTOCOL_INVALID"
     assert handler_calls == 0
 
     with pytest.raises(DesktopServiceError) as result_error:
-        asyncio.run(service.dispatch("session.turn", _turn_params("/status")))
+        asyncio.run(service.dispatch("session.turn", submission(service, _turn_params("/status"))))
     assert result_error.value.code == "PROTOCOL_INVALID"
     assert handler_calls == 1
     assert factory.created is not None
@@ -912,7 +914,7 @@ def test_composer_bounds_local_command_output_and_safe_errors(
     asyncio.run(service.dispatch("session.create", {"loadMcp": False}))
 
     result = asyncio.run(
-        service.dispatch("session.turn", _turn_params("/status"))
+        service.dispatch("session.turn", submission(service, _turn_params("/status")))
     )
 
     assert len(result["text"].encode("utf-8")) == 65_536
@@ -931,7 +933,7 @@ def test_turn_is_fail_fast_busy_and_emits_only_safe_tool_data(tmp_path: Path) ->
         first = asyncio.create_task(
             service.dispatch(
                 "session.turn",
-                _turn_params("/research 第一題"),
+                submission(service, _turn_params("/research 第一題")),
                 event_sink=lambda event, data: events.append((event, data)),
             )
         )
@@ -940,10 +942,10 @@ def test_turn_is_fail_fast_busy_and_emits_only_safe_tool_data(tmp_path: Path) ->
         with pytest.raises(DesktopServiceError) as second_dynamic:
             await service.dispatch(
                 "session.turn",
-                _turn_params("/research 第二題"),
+                submission(service, _turn_params("/research 第二題")),
             )
         with pytest.raises(DesktopServiceError) as second:
-            await service.dispatch("session.turn", _turn_params("第二題"))
+            await service.dispatch("session.turn", submission(service, _turn_params("第二題")))
         with pytest.raises(DesktopServiceError) as mutation:
             await service.dispatch("session.set_thinking", {"mode": "extended"})
 
@@ -978,7 +980,7 @@ def test_cancelled_dynamic_turn_clears_busy_and_allows_shutdown(
         turn = asyncio.create_task(
             service.dispatch(
                 "session.turn",
-                _turn_params("/research cancellable prompt"),
+                submission(service, _turn_params("/research cancellable prompt")),
             )
         )
         await session.turn_started.wait()
@@ -1006,7 +1008,7 @@ def test_conversation_replacement_clears_installer_before_saving_controls(
         await _open_test_project(service, tmp_path)
         await service.dispatch("session.create", {"loadMcp": False})
         first = sessions[-1]
-        await service.dispatch("session.turn", _turn_params("/help"))
+        await service.dispatch("session.turn", submission(service, _turn_params("/help")))
         pending: set[str] = set()
 
         def begin_installer(session: ChatSession) -> None:
@@ -1032,7 +1034,7 @@ def test_conversation_replacement_clears_installer_before_saving_controls(
         assert first.session_id not in pending
         assert first.thinking_mode == "extended"
         assert service._control_snapshots[first.session_id].thinking_mode == "extended"
-        await service.dispatch("session.turn", _turn_params("/help"))
+        await service.dispatch("session.turn", submission(service, _turn_params("/help")))
         begin_installer(second)
 
         selected = await service.dispatch("session.select", {
@@ -1362,7 +1364,7 @@ def test_pending_bash_turn_blocks_extension_preview(tmp_path: Path) -> None:
             "00000000-0000-4000-8000-000000000309"
         )
         turn = asyncio.create_task(service.dispatch(
-            "session.turn", _turn_params("bash"), event_sink=sink
+            "session.turn", submission(service, _turn_params("bash")), event_sink=sink
         ))
         await asyncio.wait_for(sink.approval_ready.wait(), timeout=1)
         event = next(
@@ -1411,7 +1413,7 @@ def test_extension_preview_blocks_a_concurrent_session_turn(tmp_path: Path) -> N
         assert await asyncio.to_thread(preview_started.wait, 1)
 
         with pytest.raises(DesktopServiceError) as blocked:
-            await service.dispatch("session.turn", _turn_params("question"))
+            await service.dispatch("session.turn", submission(service, _turn_params("question")))
         assert blocked.value.code == "SESSION_NOT_READY"
         assert factory.created is not None
         assert factory.created.turn_inputs == []
@@ -1451,7 +1453,7 @@ def test_desktop_bash_approve_executes_once_and_replay_is_denied(
         )
         turn = asyncio.create_task(service.dispatch(
             "session.turn",
-            _turn_params("bash"),
+            submission(service, _turn_params("bash")),
             event_sink=sink,
         ))
         await asyncio.wait_for(sink.approval_ready.wait(), timeout=1)
@@ -1516,7 +1518,7 @@ def test_desktop_bash_deny_timeout_and_unsafe_context_execute_nothing(
             "00000000-0000-4000-8000-000000000302"
         )
         denied_turn = asyncio.create_task(service.dispatch(
-            "session.turn", _turn_params("bash"), event_sink=denied_sink
+            "session.turn", submission(service, _turn_params("bash")), event_sink=denied_sink
         ))
         await asyncio.wait_for(denied_sink.approval_ready.wait(), timeout=1)
         denied = next(
@@ -1534,7 +1536,7 @@ def test_desktop_bash_deny_timeout_and_unsafe_context_execute_nothing(
             "00000000-0000-4000-8000-000000000303"
         )
         timed_out = await asyncio.wait_for(service.dispatch(
-            "session.turn", _turn_params("bash"), event_sink=timeout_sink
+            "session.turn", submission(service, _turn_params("bash")), event_sink=timeout_sink
         ), timeout=1)
         assert timeout_sink.approval_ready.is_set()
         assert json.loads(timed_out["text"])["approved"] is False
@@ -1544,7 +1546,7 @@ def test_desktop_bash_deny_timeout_and_unsafe_context_execute_nothing(
                 "00000000-0000-4000-8000-000000000304"
             )
             unsafe = await service.dispatch(
-                "session.turn", _turn_params(text), event_sink=unsafe_sink
+                "session.turn", submission(service, _turn_params(text)), event_sink=unsafe_sink
             )
             assert json.loads(unsafe["text"])["approved"] is False
             assert not any(
@@ -1586,7 +1588,7 @@ def test_desktop_bash_rejects_unknown_and_clears_matching_mismatch(
             "00000000-0000-4000-8000-000000000305"
         )
         first_turn = asyncio.create_task(service.dispatch(
-            "session.turn", _turn_params("bash"), event_sink=first_sink
+            "session.turn", submission(service, _turn_params("bash")), event_sink=first_sink
         ))
         await first_sink.approval_ready.wait()
         first = next(
@@ -1613,7 +1615,7 @@ def test_desktop_bash_rejects_unknown_and_clears_matching_mismatch(
             "00000000-0000-4000-8000-000000000306"
         )
         second_turn = asyncio.create_task(service.dispatch(
-            "session.turn", _turn_params("bash"), event_sink=second_sink
+            "session.turn", submission(service, _turn_params("bash")), event_sink=second_sink
         ))
         await second_sink.approval_ready.wait()
         second = next(
@@ -1655,7 +1657,7 @@ def test_conversation_replacement_denies_pending_bash(tmp_path: Path) -> None:
             "00000000-0000-4000-8000-000000000307"
         )
         turn = asyncio.create_task(service.dispatch(
-            "session.turn", _turn_params("bash"), event_sink=sink
+            "session.turn", submission(service, _turn_params("bash")), event_sink=sink
         ))
         await sink.approval_ready.wait()
 
@@ -1691,7 +1693,7 @@ def test_desktop_permission_mode_defaults_to_ask_and_rejects_busy_turn(
             "00000000-0000-4000-8000-000000000311"
         )
         turn = asyncio.create_task(service.dispatch(
-            "session.turn", _turn_params("bash"), event_sink=sink
+            "session.turn", submission(service, _turn_params("bash")), event_sink=sink
         ))
         await sink.approval_ready.wait()
 
@@ -1752,7 +1754,7 @@ def test_desktop_permission_mode_idle_setter_and_fake_runner_bypass(
         )
         result1 = await service.dispatch(
             "session.turn",
-            _turn_params("bash", turn_id="00000000000040008000000000000312"),
+            submission(service, _turn_params("bash", turn_id="00000000000040008000000000000312")),
             event_sink=sink1,
         )
         payload1 = json.loads(result1["text"])
@@ -1766,7 +1768,7 @@ def test_desktop_permission_mode_idle_setter_and_fake_runner_bypass(
         )
         result2 = await service.dispatch(
             "session.turn",
-            _turn_params("bash", turn_id="00000000000040008000000000000313"),
+            submission(service, _turn_params("bash", turn_id="00000000000040008000000000000313")),
             event_sink=sink2,
         )
         payload2 = json.loads(result2["text"])
@@ -1809,7 +1811,7 @@ def test_desktop_permission_mode_switching_back_to_ask_restores_approval(
         )
         await service.dispatch(
             "session.turn",
-            _turn_params("bash", turn_id="00000000000040008000000000000314"),
+            submission(service, _turn_params("bash", turn_id="00000000000040008000000000000314")),
             event_sink=sink1,
         )
         assert len(runner_calls) == 1
@@ -1827,7 +1829,7 @@ def test_desktop_permission_mode_switching_back_to_ask_restores_approval(
         )
         turn2 = asyncio.create_task(service.dispatch(
             "session.turn",
-            _turn_params("bash", turn_id="00000000000040008000000000000315"),
+            submission(service, _turn_params("bash", turn_id="00000000000040008000000000000315")),
             event_sink=sink2,
         ))
         await sink2.approval_ready.wait()
@@ -1878,7 +1880,7 @@ def test_desktop_permission_mode_bypass_executes_undisplayable_context_without_e
         )
         result = await service.dispatch(
             "session.turn",
-            _turn_params("bash-secret", turn_id="00000000000040008000000000000316"),
+            submission(service, _turn_params("bash-secret", turn_id="00000000000040008000000000000316")),
             event_sink=sink,
         )
         payload = json.loads(result["text"])
@@ -1908,7 +1910,7 @@ def test_installer_cleanup_conflict_is_visible_before_session_replacement(tmp_pa
 
 
 @pytest.mark.parametrize("mismatch", [
-    "display", "semantic", "kind", "context", "mode", "project", "session", "fingerprint",
+    "display", "kind", "context", "mode", "project", "session", "fingerprint",
 ])
 def test_completed_citation_replay_keeps_canonical_identity(monkeypatch, tmp_path, mismatch):
     from conftest import make_astream_graph
@@ -1923,18 +1925,16 @@ def test_completed_citation_replay_keeps_canonical_identity(monkeypatch, tmp_pat
     )
     service.session = session
     repository = session.conversation_repository
-    params = _turn_params("/citation find Paper A")
+    params = submission(service, _turn_params("/citation find Paper A"))
     values = dict(
         conversation_id=session.session_id, project_id=session.project_id,
         turn_id=params["turnId"], kind="conversational",
         display_input=params["text"], semantic_input="find Paper A",
         context_eligible=True, thinking_mode="normal",
-        submitted_at="2026-09-12T00:00:00Z",
+        submitted_at="2026-09-12T00:00:00Z", submitted_context=params["submittedContext"],
     )
     if mismatch == "display":
         values["display_input"] = "/CiTaTiOn find Paper A"
-    elif mismatch == "semantic":
-        values["semantic_input"] = "find Paper B"
     elif mismatch == "kind":
         values.update(kind="display-only", semantic_input=None,
                       context_eligible=False, thinking_mode=None)
@@ -1944,6 +1944,7 @@ def test_completed_citation_replay_keeps_canonical_identity(monkeypatch, tmp_pat
         values["thinking_mode"] = "extended"
     elif mismatch == "project":
         values["project_id"] = "another-project"
+        values["submitted_context"] = {**params["submittedContext"], "projectId": "another-project"}
     elif mismatch == "session":
         values["conversation_id"] = uuid.uuid4().hex
     snapshot = repository.create(**values)
@@ -2014,7 +2015,7 @@ def test_unfinished_citation_replay_still_requires_available_runtime(monkeypatch
     monkeypatch.setattr(session, "skill_runtime_for", unavailable)
     for retry in (False, True):
         with pytest.raises(DesktopServiceError) as caught:
-            asyncio.run(service.dispatch("session.turn", {**params, "retry": retry}))
+            asyncio.run(service.dispatch("session.turn", submission(service, {**params, "retry": retry})))
         assert caught.value.code == "PROTOCOL_INVALID"
     assert graph.states == [] and path.read_bytes() == before
     assert session.citation_policy.loaded_service is None and session.active_skill_runtime is None

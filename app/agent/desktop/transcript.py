@@ -14,21 +14,6 @@ from agent.conversations import (
 from agent.desktop.errors import EventSink
 
 
-_MAX_TRANSCRIPT_TOOL_ACTIVITIES = 128
-
-
-_MAX_TRANSCRIPT_TOOL_CALL_ID_BYTES = 256
-
-
-_MAX_TRANSCRIPT_TOOL_NAME_BYTES = 256
-
-
-_MAX_TRANSCRIPT_TOOL_RESULT_BYTES = 65_536
-
-
-_TRANSCRIPT_TOOL_STATUSES = frozenset({"ok", "failed", "denied", "incomplete"})
-
-
 class _TranscriptOps:
     """DesktopService methods moved here unchanged; `self` is the DesktopService."""
 
@@ -68,24 +53,12 @@ class _TranscriptOps:
                 limit=limit,
                 total=0,
             )
-        page = turns[offset : offset + limit]
-        if any(not self._transcript_turn_is_bounded(turn) for turn in page):
-            return self._transcript_result(
-                project["projectId"],
-                session_id,
-                status="degraded",
-                issue="The requested transcript page contains an oversized turn.",
-                turns=[],
-                offset=offset,
-                limit=limit,
-                total=len(turns),
-            )
         return self._transcript_result(
             project["projectId"],
             session_id,
             status="ready",
             issue=None,
-            turns=page,
+            turns=turns[offset : offset + limit],
             offset=offset,
             limit=limit,
             total=len(turns),
@@ -123,40 +96,6 @@ class _TranscriptOps:
             "status": activity.status,
             "promptEligible": False,
         }
-
-    @classmethod
-    def _transcript_turn_is_bounded(cls, turn: ConversationTurn) -> bool:
-        if (
-            len(turn.submitted_at.encode("utf-8")) > 64
-            or (
-                turn.failure is not None
-                and len(turn.failure.message.encode("utf-8")) > 4_096
-            )
-            or len(turn.tool_activities) > _MAX_TRANSCRIPT_TOOL_ACTIVITIES
-        ):
-            return False
-        for activity in turn.tool_activities:
-            if not isinstance(activity, ToolActivitySummary):
-                return False
-            result = activity.summary or "(no summary)"
-            if (
-                activity.status not in _TRANSCRIPT_TOOL_STATUSES
-                or not activity.name
-                or len(activity.name.encode("utf-8"))
-                > _MAX_TRANSCRIPT_TOOL_NAME_BYTES
-                or len(result.encode("utf-8"))
-                > _MAX_TRANSCRIPT_TOOL_RESULT_BYTES
-                or (
-                    activity.call_id is not None
-                    and (
-                        not activity.call_id
-                        or len(activity.call_id.encode("utf-8"))
-                        > _MAX_TRANSCRIPT_TOOL_CALL_ID_BYTES
-                    )
-                )
-            ):
-                return False
-        return True
 
     @staticmethod
     def _transcript_result(

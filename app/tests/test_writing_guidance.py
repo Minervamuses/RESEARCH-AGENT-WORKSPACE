@@ -15,7 +15,7 @@ from agent.session import SYSTEM_PROMPT, ChatSession
 from agent.skills import DEFAULT_SKILLS_DIR
 from agent.skills.runtime import load_skill_runtime, resolve_skill_references
 from agent.skills.writing_guidance import shared_writing_guidance, without_repeated_guidance
-from desktop_support import _service, _Sink
+from desktop_support import _service, _Sink, submission
 
 SKILL = "research-writting"
 GUIDANCE = shared_writing_guidance()
@@ -84,10 +84,10 @@ async def _desktop(tmp_path, monkeypatch, text="第一段。\n\n第二段。\n")
 
 async def _send(service, text, context=None, **extra):
     sink = _Sink(service, context)
-    result = await service.dispatch("session.turn", {
+    result = await service.dispatch("session.turn", submission(service, {
         "text": text, "turnId": uuid.uuid4().hex, "retry": False,
         **({"documentContext": context} if context is not None else {}), **extra,
-    }, event_sink=sink)
+    }), event_sink=sink)
     await asyncio.gather(*sink.tasks)
     return result, sink
 

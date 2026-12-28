@@ -585,12 +585,10 @@ export interface MethodParams {
   "session.rename": { projectId: string; sessionId: string; title: string };
   "session.transcript": { projectId: string; sessionId: string; offset?: number; limit?: number };
   "session.turn": {
-    submittedContext?: SubmittedContext;
-    skillReferences?: SkillReferenceDto[];
+    submittedContext: SubmittedContext;
     text: string;
     turnId: string;
     retry: boolean;
-    documentContext?: DocumentContextDto;
   };
   "session.set_thinking": { mode: "normal" | "extended" };
   "session.set_permission": { permissionMode: PermissionMode };
@@ -1042,12 +1040,9 @@ function validateParams(method: ProtocolMethod, params: JsonObject): void {
   validateObjectSchema(params, METHOD_PARAMS.get(method) ?? {}, "params");
   if (method === "session.turn") {
     validateTurnText(params.text as string, params.submittedContext as SubmittedContext | undefined);
-    validateSkillReferences(params);
-    if (params.submittedContext !== undefined) {
-      const context = params.submittedContext as SubmittedContext;
-      validateSkillReferences({ text: params.text, skillReferences: context.skillReferences });
-      validateSubmissionSize(params.text as string, context);
-    }
+    const context = params.submittedContext as unknown as SubmittedContext;
+    validateSkillReferences({ text: params.text, skillReferences: context.skillReferences as unknown as JsonObject[] });
+    validateSubmissionSize(params.text as string, context);
   }
   if (params.documentContext !== undefined) validateDocumentRange(params.documentContext as JsonObject, "params.documentContext", true);
   if (params.expectedSnapshot !== undefined) validateDocumentRange(params.expectedSnapshot as JsonObject, "params.expectedSnapshot", true);

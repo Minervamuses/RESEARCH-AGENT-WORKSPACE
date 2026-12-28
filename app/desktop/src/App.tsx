@@ -1615,14 +1615,14 @@ export default function App() {
           references,
         };
       }
+      if (submittedContext === null) throw new Error("This turn was not sent from the message box. Send it as a new turn.");
       checkSubmissionSize(draft, submittedContext);
       if (!ownsOperation(owner, workspaceOperation.current)) return;
       tracked = api.sessionTurnTracked({
-        text: draft, turnId, retry: submission.retry,
-        ...(submittedContext === null ? {} : { submittedContext }),
+        text: draft, turnId, retry: submission.retry, submittedContext,
       });
       submittedDocumentRef.current = submittedDocumentSource(submittedContext) ?? null;
-      workingDocumentSourcesRef.current = submittedContext === null ? null : structuredClone({
+      workingDocumentSourcesRef.current = structuredClone({
         documentContext: submittedContext.documentContext, references: submittedContext.references,
       });
       setReferenceIssue(null);

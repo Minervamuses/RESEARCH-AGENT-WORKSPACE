@@ -11,6 +11,7 @@ import pytest
 from agent.config import AgentConfig
 from agent.desktop.service import DesktopService, DesktopServiceError
 from agent.turns.results import TurnOutcome
+from desktop_support import submission
 from writing_support import _desk
 
 
@@ -35,6 +36,8 @@ class _AnswerSession:
         skill_name: str | None = None,
         retry: bool = False,
         options=None,
+        skill_references=(),
+        submitted_context=None,
     ) -> TurnOutcome:
         del display_input, skill_name, retry, options
         assert turn_id is not None
@@ -91,7 +94,7 @@ def test_answer_is_delivered_only_by_the_final_terminal_result(tmp_path: Path) -
         task = asyncio.create_task(
             service.dispatch(
                 "session.turn",
-                _turn_params("question"),
+                submission(service, _turn_params("question")),
                 event_sink=lambda name, data: events.append((name, data)),
             )
         )
@@ -116,7 +119,7 @@ def test_unicode_answer_is_returned_whole_without_answer_events(tmp_path: Path) 
     result = asyncio.run(
         service.dispatch(
             "session.turn",
-            _turn_params("question"),
+            submission(service, _turn_params("question")),
             event_sink=lambda name, data: events.append((name, data)),
         )
     )
@@ -136,7 +139,7 @@ def test_answer_past_the_old_single_item_limit_is_returned_whole(
     result = asyncio.run(
         service.dispatch(
             "session.turn",
-            _turn_params("question"),
+            submission(service, _turn_params("question")),
             event_sink=lambda name, data: events.append((name, data)),
         )
     )
@@ -155,7 +158,7 @@ def test_failed_answer_emits_no_answer_events(tmp_path: Path) -> None:
         asyncio.run(
             failing_service.dispatch(
                 "session.turn",
-                _turn_params("question"),
+                submission(failing_service, _turn_params("question")),
                 event_sink=lambda name, data: failed_events.append((name, data)),
             )
         )
@@ -185,7 +188,7 @@ def test_complete_success_preserves_escaped_text_and_bounded_metadata(
     result = asyncio.run(
         service.dispatch(
             "session.turn",
-            _turn_params("question"),
+            submission(service, _turn_params("question")),
             event_sink=lambda name, data: events.append((name, data)),
         )
     )
@@ -210,7 +213,7 @@ def test_answer_does_not_call_the_event_sink(
     result = asyncio.run(
         service.dispatch(
             "session.turn",
-            _turn_params("question"),
+            submission(service, _turn_params("question")),
             event_sink=broken_sink,
         )
     )
@@ -229,7 +232,7 @@ def test_cancelled_turn_emits_no_answer_events(tmp_path: Path) -> None:
         task = asyncio.create_task(
             service.dispatch(
                 "session.turn",
-                _turn_params("question"),
+                submission(service, _turn_params("question")),
                 event_sink=lambda name, data: events.append((name, data)),
             )
         )
@@ -278,7 +281,7 @@ def test_provider_http_failures_are_safe_and_bounded(
         asyncio.run(
             service.dispatch(
                 "session.turn",
-                _turn_params("preserve this draft"),
+                submission(service, _turn_params("preserve this draft")),
                 event_sink=lambda name, data: events.append((name, data)),
             )
         )
@@ -308,7 +311,7 @@ def test_unexpected_turn_failure_reports_a_logged_incident(
         with caplog.at_level(logging.ERROR, logger="agent.desktop.service"):
             with pytest.raises(DesktopServiceError) as raised:
                 asyncio.run(service.dispatch(
-                    "session.turn", _turn_params("question"), event_sink=None,
+                    "session.turn", submission(service, _turn_params("question")), event_sink=None,
                 ))
         for handler in logging.getLogger().handlers:
             handler.flush()
@@ -345,7 +348,7 @@ def test_desktop_reuses_an_incident_the_session_already_logged(
     with caplog.at_level(logging.WARNING, logger="agent.desktop.service"):
         with pytest.raises(DesktopServiceError) as raised:
             asyncio.run(service.dispatch(
-                "session.turn", _turn_params("question"), event_sink=None,
+                "session.turn", submission(service, _turn_params("question")), event_sink=None,
             ))
 
     assert f"(incident {incident}; RuntimeError)" in str(raised.value)
@@ -360,7 +363,7 @@ def test_self_explanatory_failures_carry_no_incident(tmp_path: Path) -> None:
 
     with pytest.raises(DesktopServiceError) as raised:
         asyncio.run(service.dispatch(
-            "session.turn", _turn_params("question"), event_sink=None,
+            "session.turn", submission(service, _turn_params("question")), event_sink=None,
         ))
 
     assert raised.value.code == "OPENROUTER_NOT_CONFIGURED"

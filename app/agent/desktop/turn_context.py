@@ -7,7 +7,6 @@ from typing import Any
 from langchain_core.messages import SystemMessage
 from agent.conversations import ConversationTurn
 from agent.conversations.models import validate_submitted_context
-from agent.document_context import SNAPSHOT_HEADER
 from agent.local_work import run_local_work
 from agent.session import ChatSession
 from agent.desktop.errors import DesktopServiceError
@@ -182,28 +181,19 @@ class _TurnContextOps:
 
     async def _submitted_turn_context(
         self, session: ChatSession, params: dict[str, Any],
-    ) -> tuple[dict[str, Any] | None, ConversationTurn | None]:
+    ) -> tuple[dict[str, Any], ConversationTurn | None]:
         """Check the project boundary and restore an existing immutable submission."""
         await self._refresh_project_rules(session)
         snapshot = await run_local_work(self._load_conversation, session.session_id, self._selected_project_id)
-        existing = next((turn for turn in snapshot.document.turns if turn.turn_id == params["turnId"]), None) if snapshot else None
-        supplied = validate_submitted_context(params.get("submittedContext"))
+        existing = snapshot.document.turn(params["turnId"]) if snapshot else None
+        context = validate_submitted_context(params["submittedContext"])
         if existing is not None:
+            if existing.submitted_context is None:
+                raise DesktopServiceError("PROTOCOL_INVALID", "This turn was not sent from the message box and cannot be retried there. Send it as a new turn.")
             if params["text"] != existing.display_input:
                 raise DesktopServiceError("PROTOCOL_INVALID", "The original turn text cannot change; send a new turn instead.")
-            context = validate_submitted_context(existing.submitted_context)
-            if supplied is not None and supplied != context:
+            if context != existing.submitted_context:
                 raise DesktopServiceError("PROTOCOL_INVALID", "The original submitted context cannot change; send a new turn instead.")
-            if context is None and supplied is not None:
-                raise DesktopServiceError("PROTOCOL_INVALID", "Legacy turns cannot acquire a new submitted context on retry.")
-        else:
-            context = supplied
-        if context is None:
-            if existing is not None and params.get("retry") and existing.semantic_input and SNAPSHOT_HEADER in existing.semantic_input:
-                known_candidate = any(candidate.turn_id == existing.turn_id for candidate in self._document_candidates.values())
-                if "documentContext" not in params or not known_candidate:
-                    raise DesktopServiceError("PROTOCOL_INVALID", "This legacy document turn has no saved writable snapshot. Keep its history and submit a new turn from the intended document.")
-            return None, existing
         project = self._require_project()
         if context["projectId"] != project["projectId"] or context["rootPath"] != project["rootPath"]:
             raise DesktopServiceError("PROTOCOL_INVALID", "Submitted context belongs to another project.")
@@ -218,8 +208,5 @@ class _TurnContextOps:
                 WritingSpecStore(project).in_force, Path(spec["path"]), spec["version"], spec["text"],
             ):
                 raise DesktopServiceError("PROTOCOL_INVALID", "The saved writing requirements changed after submission was prepared. Check them in Writing and submit again; your draft is retained.")
-        for key in ("documentContext", "skillReferences"):
-            if key in params and params[key] != context.get(key):
-                raise DesktopServiceError("PROTOCOL_INVALID", f"{key} differs from the frozen submitted context.")
         session.system_prompt_message = SystemMessage(content=self._project_system_prompt({**project, "rulesText": context["projectRules"]["text"]}))
         return context, existing

@@ -130,6 +130,7 @@ class FakeChatSession:
         turn_id,
         retry=False,
         failure_retryable=True,
+        submitted_context=None,
     ):
         del retry, failure_retryable
         result = await action()

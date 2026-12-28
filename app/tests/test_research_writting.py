@@ -72,7 +72,7 @@ def test_system_prompt_carries_the_writing_rules_before_the_language_policy():
 def test_cli_and_desktop_sessions_send_the_writing_rules_every_turn(tmp_path, monkeypatch):
     from langchain_core.messages import AIMessage, SystemMessage
 
-    from desktop_support import _open_test_project, _service
+    from desktop_support import _open_test_project, _service, submission
 
     class Model:
         def __init__(self):
@@ -110,7 +110,7 @@ def test_cli_and_desktop_sessions_send_the_writing_rules_every_turn(tmp_path, mo
         await _open_test_project(service, project)
         await service.dispatch("session.create", {"loadMcp": False})
         for text in ("第一回合", "第二回合"):
-            await service.dispatch("session.turn", {"text": text, "turnId": __import__("uuid").uuid4().hex, "retry": False})
+            await service.dispatch("session.turn", submission(service, {"text": text, "turnId": __import__("uuid").uuid4().hex, "retry": False}))
 
     asyncio.run(desktop())
     assert len(model.calls) == 2
@@ -127,7 +127,7 @@ def test_old_conversations_keep_their_text_and_old_skill_retries_say_it_is_gone(
 
     from agent.desktop.service import DesktopServiceError
     from agent.turns.results import TurnOutcome
-    from desktop_support import _open_test_project, _service
+    from desktop_support import _open_test_project, _service, submission
 
     async def run():
         calls = []
@@ -149,10 +149,12 @@ def test_old_conversations_keep_their_text_and_old_skill_retries_say_it_is_gone(
         params = {"text": text, "turnId": uuid.uuid4().hex, "retry": False,
                   "skillReferences": resolve_skill_references(text, session.loaded_skills)}
         with pytest.raises(DesktopServiceError):
-            await service.dispatch("session.turn", params)
+            await service.dispatch("session.turn", submission(service, params))
         # The same record as an older version saved it, with the retired skill name.
         path = session.conversation_repository.path_for(session.session_id)
         old = json.loads(path.read_text(encoding="utf-8").replace("@citation", "@academic-paper-writing"))
+        old_references = [{"name": "academic-paper-writing", "startUtf16": 3, "endUtf16": 26}]
+        old["turns"][0]["submittedContext"]["skillReferences"] = old_references
         path.write_text(json.dumps(old, ensure_ascii=False), encoding="utf-8")
         saved = path.read_bytes()
         old_text = text.replace("@citation", "@academic-paper-writing")
@@ -163,14 +165,14 @@ def test_old_conversations_keep_their_text_and_old_skill_retries_say_it_is_gone(
 
         session._run_turn = answer
         with pytest.raises(DesktopServiceError, match="unavailable or was removed: academic-paper-writing"):
-            await service.dispatch("session.turn", {
+            await service.dispatch("session.turn", submission(service, {
                 **params, "text": old_text, "retry": True,
-                "skillReferences": [{"name": "academic-paper-writing", "startUtf16": 3, "endUtf16": 26}],
-            })
+                "skillReferences": old_references,
+            }))
         with pytest.raises(DesktopServiceError, match="Unknown slash command: /writing-genres"):
-            await service.dispatch("session.turn", {
+            await service.dispatch("session.turn", submission(service, {
                 "text": "/writing-genres 寫摘要", "turnId": uuid.uuid4().hex, "retry": False,
-            })
+            }))
         assert len(calls) == 1 and path.read_bytes() == saved
         assert session.reload_and_recover().document.turns[0].display_input == old_text
 

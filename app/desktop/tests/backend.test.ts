@@ -18,6 +18,7 @@ import {
   type InvokeCommand,
 } from "../src/backend.ts";
 import type { RuntimeDiagnosticsDto, SessionCreatedDto } from "../src/protocol.ts";
+import { plainContext } from "./support.ts";
 
 const requestId = "123e4567-e89b-42d3-a456-426614174000";
 
@@ -190,14 +191,14 @@ test("request builder creates a canonical protocol-v1 request and validates para
   assert.deepEqual(
     buildProtocolRequest(
       "session.turn",
-      { text: "question", turnId: "123e4567e89b42d3a456426614174001", retry: false },
+      { submittedContext: plainContext, text: "question", turnId: "123e4567e89b42d3a456426614174001", retry: false },
       () => requestId,
     ).params,
-    { text: "question", turnId: "123e4567e89b42d3a456426614174001", retry: false },
+    { submittedContext: plainContext, text: "question", turnId: "123e4567e89b42d3a456426614174001", retry: false },
   );
   assert.throws(() => buildProtocolRequest(
     "session.turn",
-    { text: "question", turnId: "123e4567e89b42d3a456426614174001", retry: "false" },
+    { submittedContext: plainContext, text: "question", turnId: "123e4567e89b42d3a456426614174001", retry: "false" },
     () => requestId,
   ));
   assert.throws(() => buildProtocolRequest("runtime.diagnostics", {}, () => "not-a-uuid"));
@@ -362,7 +363,7 @@ test("backend client preserves validated session-turn lifecycle details", async 
   });
 
   await assert.rejects(
-    client.request("session.turn", { text: "question", turnId, retry: false }),
+    client.request("session.turn", { submittedContext: plainContext, text: "question", turnId, retry: false }),
     (error) => {
       assert.ok(error instanceof BackendClientError);
       assert.equal(error.uiError.source, "business");
@@ -451,7 +452,7 @@ function rejectsAsProtocol(error: unknown): boolean {
 test("echo: turn failures compare error.details.turnId", async () => {
   const lifecycle = { state: "failed", accepted: true, persisted: true };
   const cases = [
-    ["session.turn", { text: "question", turnId: echoTurnId, retry: false }],
+    ["session.turn", { submittedContext: plainContext, text: "question", turnId: echoTurnId, retry: false }],
     ["extensions.apply", { previewId: "preview-1", approvedBindingHashes: [], turnId: echoTurnId, retry: false }],
   ] as const;
   for (const [method, params] of cases) {

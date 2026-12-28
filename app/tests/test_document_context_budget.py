@@ -18,7 +18,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from agent.desktop.documents import utf16_length
 from agent.observability import measure_document_context
-from desktop_support import _Sink, _setup
+from desktop_support import _Sink, _setup, submission
 
 SECTION_COUNT = 12
 SNAPSHOT_KEYS = ("rootPath", "path", "editorRevision", "sourceText", "diskFingerprint")
@@ -134,7 +134,7 @@ async def run_budget_scenario(tmp_path: Path, monkeypatch) -> dict:
 
         sink = _Sink(service, context, on_saved=follow_save)
         first_call = len(model.calls)
-        result = await service.dispatch("session.turn", params, event_sink=sink)
+        result = await service.dispatch("session.turn", submission(service, params), event_sink=sink)
         await asyncio.gather(*sink.tasks)
         saved = [receipt for receipt in sink.results if receipt["status"] == "saved"]
         assert len(saved) == len(replacements), (number, sink.results)
@@ -248,9 +248,9 @@ def test_closed_document_keeps_only_the_last_submitted_snapshot(tmp_path, monkey
             }
 
         # Turn 1: analysis of A.
-        await service.dispatch("session.turn", {
+        await service.dispatch("session.turn", submission(service, {
             "text": "分析 A 版", "turnId": uuid.uuid4().hex, "retry": False, "documentContext": opened,
-        }, event_sink=_Sink(service, opened))
+        }), event_sink=_Sink(service, opened))
         # Turn 2: a failed analysis, then its retry with the saved input.
         retry_turn = uuid.uuid4().hex
         model.fail_before_answer = True
@@ -271,15 +271,15 @@ def test_closed_document_keeps_only_the_last_submitted_snapshot(tmp_path, monkey
         model.replacement = "B 版全文已存檔✅\n"
         model.edit_args = {"original_text": version_a, "whole_document": True}
         sink = _Sink(service, opened)
-        await service.dispatch("session.turn", {
+        await service.dispatch("session.turn", submission(service, {
             "text": "改寫全文", "turnId": uuid.uuid4().hex, "retry": False, "documentContext": opened,
-        }, event_sink=sink)
+        }), event_sink=sink)
         await asyncio.gather(*sink.tasks)
         assert sink.results[-1]["status"] == "saved"
         version_b = path.read_text(encoding="utf-8")
         assert version_b == "B 版全文已存檔✅\n" != version_a
         # Turn 4: the document is closed; a plain question follows.
-        await service.dispatch("session.turn", {"text": "分析先前的討論", "turnId": uuid.uuid4().hex, "retry": False})
+        await service.dispatch("session.turn", submission(service, {"text": "分析先前的討論", "turnId": uuid.uuid4().hex, "retry": False}))
         closed = model.calls[-1]
         history = [message.content for message in closed[:-1] if isinstance(message, HumanMessage)]
         assert len(history) == 3

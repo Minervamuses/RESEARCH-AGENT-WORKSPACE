@@ -486,7 +486,19 @@
             "raw": "not text"
           },
           "turnId": "00000000000040008000000000000033",
-          "retry": false
+          "retry": false,
+          "submittedContext": {
+            "projectId": "local",
+            "rootPath": "/project",
+            "permissionMode": "ask",
+            "requestedThinkingMode": "normal",
+            "skillReferences": [],
+            "projectRules": {
+              "text": "",
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "references": []
+          }
         }
       }
     },
@@ -502,7 +514,19 @@
         "params": {
           "text": "請摘要",
           "turnId": "00000000-0000-3000-8000-000000000091",
-          "retry": false
+          "retry": false,
+          "submittedContext": {
+            "projectId": "local",
+            "rootPath": "/project",
+            "permissionMode": "ask",
+            "requestedThinkingMode": "normal",
+            "skillReferences": [],
+            "projectRules": {
+              "text": "",
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "references": []
+          }
         }
       }
     },
@@ -517,7 +541,19 @@
         "params": {
           "text": "請重試已接受的 turn",
           "turnId": "00000000000040008000000000000092",
-          "retry": true
+          "retry": true,
+          "submittedContext": {
+            "projectId": "local",
+            "rootPath": "/project",
+            "permissionMode": "ask",
+            "requestedThinkingMode": "normal",
+            "skillReferences": [],
+            "projectRules": {
+              "text": "",
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "references": []
+          }
         }
       }
     },
@@ -532,7 +568,19 @@
         "method": "session.turn",
         "params": {
           "text": "缺少 retry",
-          "turnId": "00000000000040008000000000000093"
+          "turnId": "00000000000040008000000000000093",
+          "submittedContext": {
+            "projectId": "local",
+            "rootPath": "/project",
+            "permissionMode": "ask",
+            "requestedThinkingMode": "normal",
+            "skillReferences": [],
+            "projectRules": {
+              "text": "",
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "references": []
+          }
         }
       }
     },
@@ -548,7 +596,19 @@
         "params": {
           "text": "錯誤 retry 型別",
           "turnId": "00000000000040008000000000000099",
-          "retry": "true"
+          "retry": "true",
+          "submittedContext": {
+            "projectId": "local",
+            "rootPath": "/project",
+            "permissionMode": "ask",
+            "requestedThinkingMode": "normal",
+            "skillReferences": [],
+            "projectRules": {
+              "text": "",
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "references": []
+          }
         }
       }
     },
@@ -858,14 +918,26 @@
           "text": "只分析第二段",
           "turnId": "123e4567e89b42d3a456426614174000",
           "retry": false,
-          "documentContext": {
+          "submittedContext": {
+            "projectId": "local",
             "rootPath": "/tmp/research",
-            "path": "/tmp/research/稿.md",
-            "editorRevision": 3,
-            "sourceText": "中文🙂\t\r\n\n相同\n相同\n",
-            "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
-            "rangeStartUtf16": 10,
-            "rangeEndUtf16": 12
+            "permissionMode": "ask",
+            "requestedThinkingMode": "normal",
+            "skillReferences": [],
+            "projectRules": {
+              "text": "",
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "references": [],
+            "documentContext": {
+              "rootPath": "/tmp/research",
+              "path": "/tmp/research/稿.md",
+              "editorRevision": 3,
+              "sourceText": "中文🙂\t\r\n\n相同\n相同\n",
+              "diskFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+              "rangeStartUtf16": 10,
+              "rangeEndUtf16": 12
+            }
           }
         }
       }
@@ -1992,23 +2064,34 @@
           "text": "使用@research-writting 先整理🙂，再用 @citation，最後 @research-writting",
           "turnId": "123e4567e89b42d3a456426614174000",
           "retry": false,
-          "skillReferences": [
-            {
-              "name": "research-writting",
-              "startUtf16": 2,
-              "endUtf16": 20
+          "submittedContext": {
+            "projectId": "local",
+            "rootPath": "/project",
+            "permissionMode": "ask",
+            "requestedThinkingMode": "normal",
+            "skillReferences": [
+              {
+                "name": "research-writting",
+                "startUtf16": 2,
+                "endUtf16": 20
+              },
+              {
+                "name": "citation",
+                "startUtf16": 30,
+                "endUtf16": 39
+              },
+              {
+                "name": "research-writting",
+                "startUtf16": 43,
+                "endUtf16": 61
+              }
+            ],
+            "projectRules": {
+              "text": "",
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
             },
-            {
-              "name": "citation",
-              "startUtf16": 30,
-              "endUtf16": 39
-            },
-            {
-              "name": "research-writting",
-              "startUtf16": 43,
-              "endUtf16": 61
-            }
-          ]
+            "references": []
+          }
         }
       }
     },
@@ -2024,13 +2107,24 @@
           "text": "@citation查詢文獻",
           "turnId": "123e4567e89b42d3a456426614174000",
           "retry": false,
-          "skillReferences": [
-            {
-              "name": "citation",
-              "startUtf16": 0,
-              "endUtf16": 9
-            }
-          ]
+          "submittedContext": {
+            "projectId": "local",
+            "rootPath": "/project",
+            "permissionMode": "ask",
+            "requestedThinkingMode": "normal",
+            "skillReferences": [
+              {
+                "name": "citation",
+                "startUtf16": 0,
+                "endUtf16": 9
+              }
+            ],
+            "projectRules": {
+              "text": "",
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "references": []
+          }
         }
       }
     },
@@ -2046,13 +2140,24 @@
           "text": "使用@research-writting 先整理🙂，再用 @citation，最後 @research-writting",
           "turnId": "123e4567e89b42d3a456426614174000",
           "retry": false,
-          "skillReferences": [
-            {
-              "name": "research-writting",
-              "startUtf16": 0,
-              "endUtf16": 20
-            }
-          ]
+          "submittedContext": {
+            "projectId": "local",
+            "rootPath": "/project",
+            "permissionMode": "ask",
+            "requestedThinkingMode": "normal",
+            "skillReferences": [
+              {
+                "name": "research-writting",
+                "startUtf16": 0,
+                "endUtf16": 20
+              }
+            ],
+            "projectRules": {
+              "text": "",
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "references": []
+          }
         }
       },
       "errorCode": "PROTOCOL_INVALID"
@@ -2069,13 +2174,24 @@
           "text": "author@citation",
           "turnId": "123e4567e89b42d3a456426614174000",
           "retry": false,
-          "skillReferences": [
-            {
-              "name": "citation",
-              "startUtf16": 6,
-              "endUtf16": 15
-            }
-          ]
+          "submittedContext": {
+            "projectId": "local",
+            "rootPath": "/project",
+            "permissionMode": "ask",
+            "requestedThinkingMode": "normal",
+            "skillReferences": [
+              {
+                "name": "citation",
+                "startUtf16": 6,
+                "endUtf16": 15
+              }
+            ],
+            "projectRules": {
+              "text": "",
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "references": []
+          }
         }
       },
       "errorCode": "PROTOCOL_INVALID"
@@ -2092,13 +2208,24 @@
           "text": "@citation.org",
           "turnId": "123e4567e89b42d3a456426614174000",
           "retry": false,
-          "skillReferences": [
-            {
-              "name": "citation",
-              "startUtf16": 0,
-              "endUtf16": 9
-            }
-          ]
+          "submittedContext": {
+            "projectId": "local",
+            "rootPath": "/project",
+            "permissionMode": "ask",
+            "requestedThinkingMode": "normal",
+            "skillReferences": [
+              {
+                "name": "citation",
+                "startUtf16": 0,
+                "endUtf16": 9
+              }
+            ],
+            "projectRules": {
+              "text": "",
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "references": []
+          }
         }
       },
       "errorCode": "PROTOCOL_INVALID"
@@ -2115,13 +2242,24 @@
           "text": "@citation-extra",
           "turnId": "123e4567e89b42d3a456426614174000",
           "retry": false,
-          "skillReferences": [
-            {
-              "name": "citation",
-              "startUtf16": 0,
-              "endUtf16": 9
-            }
-          ]
+          "submittedContext": {
+            "projectId": "local",
+            "rootPath": "/project",
+            "permissionMode": "ask",
+            "requestedThinkingMode": "normal",
+            "skillReferences": [
+              {
+                "name": "citation",
+                "startUtf16": 0,
+                "endUtf16": 9
+              }
+            ],
+            "projectRules": {
+              "text": "",
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "references": []
+          }
         }
       },
       "errorCode": "PROTOCOL_INVALID"
@@ -2138,13 +2276,24 @@
           "text": "🙂 @citation",
           "turnId": "123e4567e89b42d3a456426614174000",
           "retry": false,
-          "skillReferences": [
-            {
-              "name": "citation",
-              "startUtf16": 1,
-              "endUtf16": 12
-            }
-          ]
+          "submittedContext": {
+            "projectId": "local",
+            "rootPath": "/project",
+            "permissionMode": "ask",
+            "requestedThinkingMode": "normal",
+            "skillReferences": [
+              {
+                "name": "citation",
+                "startUtf16": 1,
+                "endUtf16": 12
+              }
+            ],
+            "projectRules": {
+              "text": "",
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "references": []
+          }
         }
       },
       "errorCode": "PROTOCOL_INVALID"
@@ -2161,14 +2310,25 @@
           "text": "@citation",
           "turnId": "123e4567e89b42d3a456426614174000",
           "retry": false,
-          "skillReferences": [
-            {
-              "name": "citation",
-              "startUtf16": 0,
-              "endUtf16": 9,
-              "label": "no"
-            }
-          ]
+          "submittedContext": {
+            "projectId": "local",
+            "rootPath": "/project",
+            "permissionMode": "ask",
+            "requestedThinkingMode": "normal",
+            "skillReferences": [
+              {
+                "name": "citation",
+                "startUtf16": 0,
+                "endUtf16": 9,
+                "label": "no"
+              }
+            ],
+            "projectRules": {
+              "text": "",
+              "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "references": []
+          }
         }
       },
       "errorCode": "PROTOCOL_INVALID"
@@ -2964,7 +3124,10 @@
         "messageType": "request",
         "requestId": "00000000-0000-4000-8000-000000000721",
         "method": "research.status",
-        "params": {"projectId": "p-thesis", "refresh": true}
+        "params": {
+          "projectId": "p-thesis",
+          "refresh": true
+        }
       }
     },
     {
@@ -2976,7 +3139,9 @@
         "messageType": "request",
         "requestId": "00000000-0000-4000-8000-000000000722",
         "method": "research.status",
-        "params": {"projectId": "p-thesis"}
+        "params": {
+          "projectId": "p-thesis"
+        }
       }
     },
     {
@@ -3203,7 +3368,19 @@
           "params": {
             "text": "請摘要",
             "turnId": "00000000000040008000000000000012",
-            "retry": false
+            "retry": false,
+            "submittedContext": {
+              "projectId": "local",
+              "rootPath": "/project",
+              "permissionMode": "ask",
+              "requestedThinkingMode": "normal",
+              "skillReferences": [],
+              "projectRules": {
+                "text": "",
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "references": []
+            }
           }
         },
         {
@@ -3435,7 +3612,19 @@
           "params": {
             "text": "請摘要",
             "turnId": "0000000000004000800000000000007c",
-            "retry": false
+            "retry": false,
+            "submittedContext": {
+              "projectId": "local",
+              "rootPath": "/project",
+              "permissionMode": "ask",
+              "requestedThinkingMode": "normal",
+              "skillReferences": [],
+              "projectRules": {
+                "text": "",
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "references": []
+            }
           }
         },
         {
@@ -3677,7 +3866,19 @@
           "params": {
             "text": "/extensions",
             "turnId": "00000000000040008000000000000062",
-            "retry": false
+            "retry": false,
+            "submittedContext": {
+              "projectId": "local",
+              "rootPath": "/project",
+              "permissionMode": "ask",
+              "requestedThinkingMode": "normal",
+              "skillReferences": [],
+              "projectRules": {
+                "text": "",
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "references": []
+            }
           }
         },
         {
@@ -3713,7 +3914,19 @@
           "params": {
             "text": "/extensions",
             "turnId": "00000000000040008000000000000062",
-            "retry": false
+            "retry": false,
+            "submittedContext": {
+              "projectId": "local",
+              "rootPath": "/project",
+              "permissionMode": "ask",
+              "requestedThinkingMode": "normal",
+              "skillReferences": [],
+              "projectRules": {
+                "text": "",
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "references": []
+            }
           }
         },
         {
@@ -3754,7 +3967,19 @@
           "params": {
             "text": "/extensions",
             "turnId": "00000000000040008000000000000062",
-            "retry": false
+            "retry": false,
+            "submittedContext": {
+              "projectId": "local",
+              "rootPath": "/project",
+              "permissionMode": "ask",
+              "requestedThinkingMode": "normal",
+              "skillReferences": [],
+              "projectRules": {
+                "text": "",
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "references": []
+            }
           }
         },
         {
@@ -3795,7 +4020,19 @@
           "params": {
             "text": "/extensions",
             "turnId": "00000000000040008000000000000062",
-            "retry": false
+            "retry": false,
+            "submittedContext": {
+              "projectId": "local",
+              "rootPath": "/project",
+              "permissionMode": "ask",
+              "requestedThinkingMode": "normal",
+              "skillReferences": [],
+              "projectRules": {
+                "text": "",
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "references": []
+            }
           }
         },
         {
@@ -3851,7 +4088,19 @@
           "params": {
             "text": "/extensions",
             "turnId": "00000000000040008000000000000062",
-            "retry": false
+            "retry": false,
+            "submittedContext": {
+              "projectId": "local",
+              "rootPath": "/project",
+              "permissionMode": "ask",
+              "requestedThinkingMode": "normal",
+              "skillReferences": [],
+              "projectRules": {
+                "text": "",
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "references": []
+            }
           }
         },
         {
@@ -3907,7 +4156,19 @@
           "params": {
             "text": "/extensions",
             "turnId": "00000000000040008000000000000062",
-            "retry": false
+            "retry": false,
+            "submittedContext": {
+              "projectId": "local",
+              "rootPath": "/project",
+              "permissionMode": "ask",
+              "requestedThinkingMode": "normal",
+              "skillReferences": [],
+              "projectRules": {
+                "text": "",
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "references": []
+            }
           }
         },
         {
@@ -3952,7 +4213,19 @@
           "params": {
             "text": "/extensions",
             "turnId": "00000000000040008000000000000062",
-            "retry": false
+            "retry": false,
+            "submittedContext": {
+              "projectId": "local",
+              "rootPath": "/project",
+              "permissionMode": "ask",
+              "requestedThinkingMode": "normal",
+              "skillReferences": [],
+              "projectRules": {
+                "text": "",
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "references": []
+            }
           }
         },
         {
@@ -3997,7 +4270,19 @@
           "params": {
             "text": "/extensions",
             "turnId": "00000000000040008000000000000062",
-            "retry": false
+            "retry": false,
+            "submittedContext": {
+              "projectId": "local",
+              "rootPath": "/project",
+              "permissionMode": "ask",
+              "requestedThinkingMode": "normal",
+              "skillReferences": [],
+              "projectRules": {
+                "text": "",
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "references": []
+            }
           }
         },
         {
@@ -4037,7 +4322,19 @@
           "params": {
             "text": "/extensions",
             "turnId": "00000000000040008000000000000062",
-            "retry": false
+            "retry": false,
+            "submittedContext": {
+              "projectId": "local",
+              "rootPath": "/project",
+              "permissionMode": "ask",
+              "requestedThinkingMode": "normal",
+              "skillReferences": [],
+              "projectRules": {
+                "text": "",
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "references": []
+            }
           }
         },
         {
@@ -4077,7 +4374,19 @@
           "params": {
             "text": "請摘要",
             "turnId": "00000000000040008000000000000063",
-            "retry": false
+            "retry": false,
+            "submittedContext": {
+              "projectId": "local",
+              "rootPath": "/project",
+              "permissionMode": "ask",
+              "requestedThinkingMode": "normal",
+              "skillReferences": [],
+              "projectRules": {
+                "text": "",
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "references": []
+            }
           }
         },
         {
@@ -4113,7 +4422,19 @@
           "params": {
             "text": "請摘要",
             "turnId": "00000000000040008000000000000066",
-            "retry": false
+            "retry": false,
+            "submittedContext": {
+              "projectId": "local",
+              "rootPath": "/project",
+              "permissionMode": "ask",
+              "requestedThinkingMode": "normal",
+              "skillReferences": [],
+              "projectRules": {
+                "text": "",
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "references": []
+            }
           }
         },
         {
@@ -4147,7 +4468,19 @@
           "params": {
             "text": "請執行",
             "turnId": "0000000000004000800000000000009a",
-            "retry": false
+            "retry": false,
+            "submittedContext": {
+              "projectId": "local",
+              "rootPath": "/project",
+              "permissionMode": "ask",
+              "requestedThinkingMode": "normal",
+              "skillReferences": [],
+              "projectRules": {
+                "text": "",
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "references": []
+            }
           }
         },
         {
@@ -4182,7 +4515,19 @@
           "params": {
             "text": "請執行",
             "turnId": "0000000000004000800000000000009b",
-            "retry": false
+            "retry": false,
+            "submittedContext": {
+              "projectId": "local",
+              "rootPath": "/project",
+              "permissionMode": "ask",
+              "requestedThinkingMode": "normal",
+              "skillReferences": [],
+              "projectRules": {
+                "text": "",
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "references": []
+            }
           }
         },
         {
@@ -4212,7 +4557,19 @@
           "params": {
             "text": "請執行",
             "turnId": "0000000000004000800000000000009c",
-            "retry": false
+            "retry": false,
+            "submittedContext": {
+              "projectId": "local",
+              "rootPath": "/project",
+              "permissionMode": "ask",
+              "requestedThinkingMode": "normal",
+              "skillReferences": [],
+              "projectRules": {
+                "text": "",
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "references": []
+            }
           }
         },
         {
@@ -4817,7 +5174,19 @@
           "params": {
             "text": "改寫",
             "turnId": "123e4567e89b42d3a456426614174000",
-            "retry": false
+            "retry": false,
+            "submittedContext": {
+              "projectId": "local",
+              "rootPath": "/project",
+              "permissionMode": "ask",
+              "requestedThinkingMode": "normal",
+              "skillReferences": [],
+              "projectRules": {
+                "text": "",
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "references": []
+            }
           }
         },
         {
@@ -4873,7 +5242,19 @@
           "params": {
             "text": "Wait for local work.",
             "turnId": "123e4567e89b42d3a456426614174000",
-            "retry": false
+            "retry": false,
+            "submittedContext": {
+              "projectId": "local",
+              "rootPath": "/project",
+              "permissionMode": "ask",
+              "requestedThinkingMode": "normal",
+              "skillReferences": [],
+              "projectRules": {
+                "text": "",
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "references": []
+            }
           }
         },
         {
@@ -4931,7 +5312,19 @@
           "params": {
             "text": "Wait for local work.",
             "turnId": "123e4567e89b42d3a456426614174000",
-            "retry": false
+            "retry": false,
+            "submittedContext": {
+              "projectId": "local",
+              "rootPath": "/project",
+              "permissionMode": "ask",
+              "requestedThinkingMode": "normal",
+              "skillReferences": [],
+              "projectRules": {
+                "text": "",
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "references": []
+            }
           }
         },
         {
@@ -5019,7 +5412,19 @@
           "params": {
             "text": "Wait for local work.",
             "turnId": "123e4567e89b42d3a456426614174000",
-            "retry": false
+            "retry": false,
+            "submittedContext": {
+              "projectId": "local",
+              "rootPath": "/project",
+              "permissionMode": "ask",
+              "requestedThinkingMode": "normal",
+              "skillReferences": [],
+              "projectRules": {
+                "text": "",
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "references": []
+            }
           }
         },
         {
@@ -5200,7 +5605,19 @@
           "params": {
             "text": "Wait for local work.",
             "turnId": "123e4567e89b42d3a456426614174000",
-            "retry": false
+            "retry": false,
+            "submittedContext": {
+              "projectId": "local",
+              "rootPath": "/project",
+              "permissionMode": "ask",
+              "requestedThinkingMode": "normal",
+              "skillReferences": [],
+              "projectRules": {
+                "text": "",
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "references": []
+            }
           }
         },
         {
@@ -5276,7 +5693,19 @@
           "params": {
             "text": "Explain the references",
             "turnId": "123e4567e89b42d3a456426614174000",
-            "retry": false
+            "retry": false,
+            "submittedContext": {
+              "projectId": "local",
+              "rootPath": "/project",
+              "permissionMode": "ask",
+              "requestedThinkingMode": "normal",
+              "skillReferences": [],
+              "projectRules": {
+                "text": "",
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "references": []
+            }
           }
         },
         {
@@ -5332,7 +5761,19 @@
           "params": {
             "text": "Explain the references",
             "turnId": "123e4567e89b42d3a456426614174000",
-            "retry": false
+            "retry": false,
+            "submittedContext": {
+              "projectId": "local",
+              "rootPath": "/project",
+              "permissionMode": "ask",
+              "requestedThinkingMode": "normal",
+              "skillReferences": [],
+              "projectRules": {
+                "text": "",
+                "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "references": []
+            }
           }
         },
         {

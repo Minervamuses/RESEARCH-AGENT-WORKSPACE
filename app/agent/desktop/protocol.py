@@ -461,11 +461,9 @@ def validate_message(value: Any) -> dict[str, Any]:
         _validate_document_params(method, params)
         if method == "session.turn":
             _validate_turn_text(params["text"], params.get("submittedContext"))
-            _validate_skill_references(params)
-            if "submittedContext" in params:
-                context = params["submittedContext"]
-                _validate_skill_references({"text": params["text"], "skillReferences": context["skillReferences"]})
-                _validate_submission_size(params["text"], context)
+            context = params["submittedContext"]
+            _validate_skill_references({"text": params["text"], "skillReferences": context["skillReferences"]})
+            _validate_submission_size(params["text"], context)
         return message
 
     if message_type == "event":

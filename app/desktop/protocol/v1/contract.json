@@ -1023,47 +1023,10 @@
     {
       "name": "session.turn",
       "params": {
-        "submittedContext": {"type": "submittedContext", "required": false},
-        "skillReferences": {
-          "type": "objectArray",
-          "required": false,
-          "maxItems": 128,
-          "items": {
-            "name": {
-              "type": "string",
-              "required": true,
-              "maxBytes": 256
-            },
-            "startUtf16": {
-              "type": "integer",
-              "required": true,
-              "minimum": 0,
-              "maximum": 9007199254740991
-            },
-            "endUtf16": {
-              "type": "integer",
-              "required": true,
-              "minimum": 0,
-              "maximum": 9007199254740991
-            }
-          }
-        },
+        "submittedContext": {"type": "submittedContext", "required": true},
         "text": {"type": "string", "required": true, "maxBytes": 1048576, "allowEmpty": true},
         "turnId": {"type": "turnId", "required": true},
-        "retry": {"type": "boolean", "required": true},
-        "documentContext": {
-          "type": "object",
-          "required": false,
-          "items": {
-            "rootPath": {"type": "string", "required": true, "maxBytes": 8192},
-            "path": {"type": "string", "required": true, "maxBytes": 8192},
-            "editorRevision": {"type": "integer", "required": true, "minimum": 0, "maximum": 9007199254740991},
-            "sourceText": {"type": "string", "required": true, "maxBytes": 1048576, "allowEmpty": true},
-            "diskFingerprint": {"type": "string", "required": true, "maxBytes": 64, "pattern": "^[0-9a-f]{64}$"},
-            "rangeStartUtf16": {"type": "integer", "required": false, "minimum": 0, "maximum": 9007199254740991},
-            "rangeEndUtf16": {"type": "integer", "required": false, "minimum": 0, "maximum": 9007199254740991}
-          }
-        }
+        "retry": {"type": "boolean", "required": true}
       }
     },
     {

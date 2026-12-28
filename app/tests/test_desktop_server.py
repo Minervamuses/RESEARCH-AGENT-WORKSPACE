@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from desktop_support import submitted_context
 from agent.desktop.protocol import PROTOCOL_VERSION, ProtocolError, parse_line
 from agent.desktop.server import DesktopServer, ProtocolWriter
 from agent.desktop.service import DesktopService
@@ -63,6 +64,7 @@ def _turn_params(text: str, request_id: str) -> dict[str, Any]:
         "text": text,
         "turnId": request_id.replace("-", ""),
         "retry": False,
+        "submittedContext": submitted_context(),
     }
 
 

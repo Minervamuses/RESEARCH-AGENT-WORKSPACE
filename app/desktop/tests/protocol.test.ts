@@ -126,7 +126,7 @@ test("session turn carries one canonical logical identity and durable lifecycle"
   const turn = contract.methods.find(({ name }) => name === "session.turn")!;
   assert.deepEqual(
     Object.entries(turn.params).filter(([, rule]) => rule.required).map(([field]) => field),
-    ["text", "turnId", "retry"],
+    ["submittedContext", "text", "turnId", "retry"],
   );
   assert.deepEqual(turn.params.turnId, { type: "turnId", required: true });
   assert.deepEqual(turn.params.retry, { type: "boolean", required: true });

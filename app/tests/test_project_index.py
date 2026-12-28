@@ -16,6 +16,7 @@ from agent.desktop.errors import DesktopServiceError
 from agent.session import ChatSession
 from agent.tools.inventory import INDEX_TOOL_NAMES
 from rag import has_index, search
+from desktop_support import submission
 from tests.test_desktop_service import _canonical_session_factory, _open_test_project, _service, _turn_params
 from tests.test_project_permissions import _ApprovalSink
 
@@ -61,7 +62,7 @@ async def _opened(monkeypatch, tmp_path, files):
 async def _index(service, *, approve=True, **turn):
     sink = _ApprovalSink(service, approve=approve)
     try:
-        return await service.dispatch("session.turn", _turn_params("/index", **turn), event_sink=sink), sink
+        return await service.dispatch("session.turn", submission(service, _turn_params("/index", **turn)), event_sink=sink), sink
     finally:
         await asyncio.gather(*sink.tasks)
 
@@ -143,7 +144,7 @@ def test_index_takes_no_arguments(monkeypatch, tmp_path):
     async def run():
         _root, service, _sessions = await _opened(monkeypatch, tmp_path, {"a.md": "text"})
         with pytest.raises(DesktopServiceError, match="takes no arguments"):
-            await service.dispatch("session.turn", _turn_params("/index notes"))
+            await service.dispatch("session.turn", submission(service, _turn_params("/index notes")))
     asyncio.run(run())
 
 

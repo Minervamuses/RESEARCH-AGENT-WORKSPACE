@@ -11,7 +11,7 @@ from agent.desktop.protocol import request_event
 from agent.paths import find_app_root
 from agent.desktop.service import DesktopServiceError, _TurnWork
 from agent.local_work import LocalWorkScope, run_local_work
-from desktop_support import _FakeExtensionManager, _FakeSession, _SessionFactory, _open_test_project, _service, _turn_params
+from desktop_support import _FakeExtensionManager, _FakeSession, _SessionFactory, _open_test_project, _service, _turn_params, submission
 
 
 class _ApprovalSink:
@@ -83,7 +83,7 @@ def test_tool_operations_receive_frozen_single_operation_consent(tmp_path, tool,
             assert raised.value.code == "BUSY_TURN"
 
         sink = _ApprovalSink(service, approve=approved, before_resolve=assert_mode_is_frozen)
-        await service.dispatch("session.turn", _turn_params("Perform the selected operation."), event_sink=sink)
+        await service.dispatch("session.turn", submission(service, _turn_params("Perform the selected operation.")), event_sink=sink)
         await asyncio.gather(*sink.tasks)
         assert len(performed) == effects
         assert installer_flags == [mode == "bypass"]
@@ -132,9 +132,9 @@ def test_bypass_document_edit_still_reports_editor_and_disk_conflicts(tmp_path, 
         await service.dispatch("session.set_permission", {"permissionMode": "bypass"})
         path.write_text("outside edit\n", encoding="utf-8")
         sink = _Sink(service, {**context, "editorRevision": 1, "sourceText": "editor edit\n"})
-        result = await service.dispatch("session.turn", {
+        result = await service.dispatch("session.turn", submission(service, {
             **_turn_params("改寫稿件"), "documentContext": _select_all(context),
-        }, event_sink=sink)
+        }), event_sink=sink)
         await asyncio.gather(*sink.tasks)
         assert result["text"] == "Document operation: conflict."
         assert path.read_text() == "outside edit\n"

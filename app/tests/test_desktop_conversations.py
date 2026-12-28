@@ -14,6 +14,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from conftest import make_astream_graph, tool_then_answer_updates
 
+from desktop_support import submission
 from agent.config import AgentConfig
 from agent.conversations import (
     ConversationRepository,
@@ -110,6 +111,8 @@ class _CoordinatorSession:
         skill_name=None,
         retry=False,
         options=None,
+        skill_references=(),
+        submitted_context=None,
     ):
         assert skill_name is None
         assert isinstance(turn_id, str)
@@ -124,6 +127,7 @@ class _CoordinatorSession:
             "semantic_input": text,
             "context_eligible": True,
             "thinking_mode": self.thinking_mode,
+            "submitted_context": submitted_context,
         }
         next_number = len(snapshot.document.turns) + 1 if snapshot else 1
         timestamp = f"2026-08-29T00:{next_number:02d}:00Z"
@@ -206,6 +210,7 @@ class _CoordinatorSession:
         turn_id,
         retry=False,
         failure_retryable=True,
+        submitted_context=None,
     ):
         del failure_retryable
         snapshot = self._snapshot
@@ -216,6 +221,7 @@ class _CoordinatorSession:
             "semantic_input": None,
             "context_eligible": False,
             "thinking_mode": None,
+            "submitted_context": submitted_context,
         }
         next_number = len(snapshot.document.turns) + 1 if snapshot else 1
         timestamp = f"2026-08-29T00:{next_number:02d}:00Z"
@@ -868,9 +874,9 @@ def test_rename_survives_selection_restart_and_next_real_session_turn(tmp_path, 
         assert saved.created_at == before.created_at
         assert repository.path_for(SESSION_B).read_bytes() == other_bytes
 
-        outcome = await service.dispatch("session.turn", {
+        outcome = await service.dispatch("session.turn", submission(service, {
             "text": "continue after renaming", "turnId": _logical_turn_id(260), "retry": False,
-        })
+        }))
         assert outcome["text"] == "answer after rename"
         assert service.session is selected
         saved = repository.load(SESSION_A).document
@@ -958,9 +964,9 @@ def test_delete_stopped_conversation_does_not_revive_or_remove_other_files(tmp_p
 
         sink.request_id = str(uuid.uuid4())
         turn_id = _logical_turn_id(450)
-        turn = asyncio.create_task(service.dispatch("session.turn", {
+        turn = asyncio.create_task(service.dispatch("session.turn", submission(service, {
             "text": "Stop this turn before deleting.", "turnId": turn_id, "retry": False,
-        }, event_sink=sink))
+        }), event_sink=sink))
         try:
             await asyncio.wait_for(entered.wait(), 3)
             with pytest.raises(DesktopServiceError) as busy:
@@ -1428,26 +1434,26 @@ def test_new_session_is_listed_only_after_its_first_saved_prompt(tmp_path):
     assert "registered" not in created
     assert listed_ids() == [SESSION_A, SESSION_B]
 
-    local = asyncio.run(service.dispatch("session.turn", {
+    local = asyncio.run(service.dispatch("session.turn", submission(service, {
         "text": "/status",
         "turnId": _logical_turn_id(211),
         "retry": False,
-    }))
+    })))
     _assert_result("session.turn", local, 212)
     assert local["responseKind"] == "command"
     assert factory.sessions[-1].turn_inputs == []
     assert listed_ids() == [SESSION_A, SESSION_B, SESSION_D]
 
-    first = asyncio.run(service.dispatch("session.turn", {
+    first = asyncio.run(service.dispatch("session.turn", submission(service, {
         "text": "first",
         "turnId": _logical_turn_id(212),
         "retry": False,
-    }))
-    second = asyncio.run(service.dispatch("session.turn", {
+    })))
+    second = asyncio.run(service.dispatch("session.turn", submission(service, {
         "text": "second",
         "turnId": _logical_turn_id(213),
         "retry": False,
-    }))
+    })))
     _assert_result("session.turn", first, 213)
     _assert_result("session.turn", second, 214)
     assert first["turnId"] == _logical_turn_id(212)
@@ -1532,11 +1538,11 @@ def test_first_prompt_is_listed_before_provider_failure(
     turn_id = _logical_turn_id(214)
 
     with pytest.raises(DesktopServiceError) as raised:
-        asyncio.run(service.dispatch("session.turn", {
+        asyncio.run(service.dispatch("session.turn", submission(service, {
             "text": "persist before provider",
             "turnId": turn_id,
             "retry": False,
-        }))
+        })))
 
     assert observed == {"state": "pending", "listed": [created_id]}
     assert raised.value.details == {
@@ -1564,29 +1570,29 @@ def test_select_a_b_a_isolates_canonical_context_without_flushing(tmp_path):
         "session.set_thinking",
         {"mode": "extended"},
     ))
-    a_second = asyncio.run(service.dispatch("session.turn", {
+    a_second = asyncio.run(service.dispatch("session.turn", submission(service, {
         "text": "A second",
         "turnId": _logical_turn_id(221),
         "retry": False,
-    }))
+    })))
     selected_b = asyncio.run(service.dispatch(
         "session.select",
         {"projectId": _project_id(tmp_path), "sessionId": SESSION_B},
     ))
-    b_second = asyncio.run(service.dispatch("session.turn", {
+    b_second = asyncio.run(service.dispatch("session.turn", submission(service, {
         "text": "B second",
         "turnId": _logical_turn_id(222),
         "retry": False,
-    }))
+    })))
     returned_a = asyncio.run(service.dispatch(
         "session.select",
         {"projectId": _project_id(tmp_path), "sessionId": SESSION_A},
     ))
-    a_third = asyncio.run(service.dispatch("session.turn", {
+    a_third = asyncio.run(service.dispatch("session.turn", submission(service, {
         "text": "A third",
         "turnId": _logical_turn_id(223),
         "retry": False,
-    }))
+    })))
 
     for suffix, method, result in (
         (221, "session.select", selected_a),
@@ -1713,11 +1719,11 @@ def test_canonical_tool_summary_restore_never_replays_raw_tool_payload(
         )
         answer = await first.dispatch(
             "session.turn",
-            {
+            submission(first, {
                 "text": "persist this tool turn",
                 "turnId": _logical_turn_id(251),
                 "retry": False,
-            },
+            }),
         )
         await first.close()
         return created, answer
@@ -1781,11 +1787,11 @@ def test_canonical_tool_summary_restore_never_replays_raw_tool_payload(
         )
         continued = await second.dispatch(
             "session.turn",
-            {
+            submission(second, {
                 "text": "continue without replay",
                 "turnId": _logical_turn_id(252),
                 "retry": False,
-            },
+            }),
         )
         return transcript, selected, continued
 
@@ -1802,7 +1808,7 @@ def test_canonical_tool_summary_restore_never_replays_raw_tool_payload(
         "state": "completed",
         "timestamp": transcript["items"][0]["timestamp"],
         "userText": "persist this tool turn",
-        "submittedContext": None,
+        "submittedContext": submission(second, {"text": "", "turnId": "", "retry": False})["submittedContext"],
         "assistantText": "persisted final answer",
         "failureCode": None,
         "failureMessage": None,
@@ -1913,16 +1919,16 @@ def test_duplicate_caller_turn_id_returns_saved_answer_without_model_replay(tmp_
         {"projectId": _project_id(tmp_path), "sessionId": SESSION_A},
     ))
     turn_id = _logical_turn_id(311)
-    first = asyncio.run(service.dispatch("session.turn", {
+    first = asyncio.run(service.dispatch("session.turn", submission(service, {
         "text": "record exactly once",
         "turnId": turn_id,
         "retry": False,
-    }))
-    duplicate = asyncio.run(service.dispatch("session.turn", {
+    })))
+    duplicate = asyncio.run(service.dispatch("session.turn", submission(service, {
         "text": "record exactly once",
         "turnId": turn_id,
         "retry": False,
-    }))
+    })))
     _assert_result("session.select", selected, 241)
     _assert_result("session.turn", first, 242)
     _assert_result("session.turn", duplicate, 243)
@@ -2085,11 +2091,11 @@ def test_conversation_change_blocks_turn_during_read(tmp_path, monkeypatch, oper
         try:
             await asyncio.wait_for(read_started.wait(), timeout=5)
             with pytest.raises(DesktopServiceError) as raised:
-                await service.dispatch("session.turn", {
+                await service.dispatch("session.turn", submission(service, {
                     "text": "prompt while selecting",
                     "turnId": _logical_turn_id(99),
                     "retry": False,
-                })
+                }))
             assert raised.value.code == "SESSION_NOT_READY"
             assert original_session.turn_inputs == []
         finally:
@@ -2128,7 +2134,7 @@ async def _dispatch_citation_approved(service, params, events=None):
                 })))
 
     try:
-        return await service.dispatch("session.turn", params, event_sink=Sink())
+        return await service.dispatch("session.turn", submission(service, params), event_sink=Sink())
     finally:
         await asyncio.gather(*tasks)
 
@@ -2177,7 +2183,7 @@ def test_citation_desktop_restore_switch_restart_and_duplicate_do_not_replay(mon
     _assert_result("session.turn", result, 280)
     counts = (len(model.invocations), len(fetcher.calls), len(services))
 
-    duplicate = asyncio.run(service.dispatch("session.turn", params))
+    duplicate = asyncio.run(service.dispatch("session.turn", submission(service, params)))
     assert duplicate["text"] == result["text"]
     assert (len(model.invocations), len(fetcher.calls), len(services)) == counts
     transcript = asyncio.run(service.dispatch("session.transcript", {**selected, "offset": 0, "limit": 20}))
@@ -2206,13 +2212,13 @@ def test_citation_desktop_restore_switch_restart_and_duplicate_do_not_replay(mon
     asyncio.run(restarted.dispatch("session.select", selected))
     restored = asyncio.run(restarted.dispatch("session.transcript", {**selected, "offset": 0, "limit": 20}))
     assert restored == transcript
-    assert asyncio.run(restarted.dispatch("session.turn", params))["text"] == result["text"]
+    assert asyncio.run(restarted.dispatch("session.turn", submission(restarted, params)))["text"] == result["text"]
     assert (len(model.invocations), len(fetcher.calls), len(services)) == counts
     assert restarted.session.active_skill_runtime is None and restarted.session.citation_policy.loaded_service is None
     assert all(session.citation_policy.loaded_service is None for session in sessions)
     assert model.receipt.doi in (tmp_path.resolve() / "references.json").read_text(encoding="utf-8")
 
-    ordinary = asyncio.run(restarted.dispatch("session.turn", _turn_params("ordinary question")))
+    ordinary = asyncio.run(restarted.dispatch("session.turn", submission(restarted, _turn_params("ordinary question"))))
     assert ordinary["text"] == "ordinary answer"
     assert "citation_workflow" not in model.invoked_tool_names[-1]
     assert len(services) == 1
@@ -2312,8 +2318,9 @@ def test_citation_desktop_failure_cancel_busy_and_explicit_retry(monkeypatch, tm
         assert transcript["items"][-1]["assistantText"] is None
         assert (len(model.invocations), len(fetcher.calls), len(services)) == counts
         with pytest.raises(DesktopServiceError):
-            await restarted.dispatch("session.turn", params)
+            await restarted.dispatch("session.turn", submission(restarted, params))
         assert (len(model.invocations), len(fetcher.calls), len(services)) == counts
+        await restarted.dispatch("session.set_thinking", {"mode": "extended"})
         retried = await _dispatch_citation_approved(restarted, {**params, "retry": True})
         assert "已保存並引用來源 [1]。" in retried["text"]
         assert retried["turnNumber"] == 1

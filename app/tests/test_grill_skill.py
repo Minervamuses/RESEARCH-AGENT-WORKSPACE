@@ -36,7 +36,7 @@ from agent.desktop.turn_context import (
 )
 from agent.document_context import SNAPSHOT_HEADER, iter_document_blocks
 from agent.session import ChatSession
-from desktop_support import _Sink
+from desktop_support import _Sink, submission
 from desktop_support import _service
 
 PASSAGE = "因為樣本平均提升 5%，所以此方法對所有學生都有效😀。"
@@ -127,10 +127,10 @@ def test_grill_document_turn_reads_the_snapshot_but_cannot_edit(tmp_path, monkey
         references = resolve_skill_references(text, session.loaded_skills)
         model.try_edit = True  # Even a model that insists on editing cannot.
         sink = _Sink(service, context)
-        result = await service.dispatch("session.turn", {
+        result = await service.dispatch("session.turn", submission(service, {
             "text": text, "turnId": uuid.uuid4().hex, "retry": False,
             "documentContext": context, "skillReferences": references,
-        }, event_sink=sink)
+        }), event_sink=sink)
         await asyncio.gather(*sink.tasks)
 
         first = model.calls[0]
@@ -159,14 +159,14 @@ def test_grill_document_turn_reads_the_snapshot_but_cannot_edit(tmp_path, monkey
         # The next document turn without @grill can edit again: grill lived one turn.
         model.try_edit = True
         sink = _Sink(service, context)
-        await service.dispatch("session.turn", {
+        await service.dispatch("session.turn", submission(service, {
             "text": "改寫這段", "turnId": uuid.uuid4().hex, "retry": False, "documentContext": context,
-        }, event_sink=sink)
+        }), event_sink=sink)
         await asyncio.gather(*sink.tasks)
         later = model.calls[2]
         assert "document_edit" in model.call_tools[2]
-        # Apart from document_edit, the grill turn kept the document turn's tools.
-        assert set(model.call_tools[0]) == set(model.call_tools[2]) - {"document_edit"}
+        # Apart from the two tools that change or suggest something, the grill turn kept the document turn's tools.
+        assert set(model.call_tools[0]) == set(model.call_tools[2]) - {"document_edit", "suggest_writing_requirement"}
         assert "bibliography_lookup" in model.call_tools[0]
         restored = _availability(later)
         assert "MCP family: desktop_document" in restored["available_tools"]  # Both document tools.

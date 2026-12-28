@@ -20,6 +20,7 @@ from typing import Any, Callable
 
 import pytest
 
+from desktop_support import submitted_context
 from agent.conversations import ConversationRepository
 from agent.desktop.protocol import PROTOCOL_VERSION, parse_line
 
@@ -100,6 +101,7 @@ class Backend:
                 "historyDirectory": opened["historyDirectory"],
                 "expectedFingerprint": opened["researchFingerprint"],
             })
+        self.opened = opened
         self.project_id = opened["projectId"]
         self.repository = ConversationRepository(opened["historyDirectory"])
         if session_id is None:
@@ -110,8 +112,16 @@ class Backend:
         self.session_id = selected["sessionId"]
         return self.session_id
 
+    def send_turn(self, text: str, turn_id: str, *, retry: bool = False, permission: str = "ask") -> str:
+        return self.send("session.turn", {
+            "text": text, "turnId": turn_id, "retry": retry,
+            "submittedContext": submitted_context(self.opened, permission=permission),
+        })
+
     def turn(self, text: str, turn_id: str, *, retry: bool = False) -> dict[str, Any]:
-        return self.request("session.turn", {"text": text, "turnId": turn_id, "retry": retry})
+        reply = self.reply(self.send_turn(text, turn_id, retry=retry))
+        assert reply["ok"] is True, reply
+        return reply["data"]
 
     def shown(self, turn_id: str) -> list[dict[str, Any]]:
         page = self.request("session.transcript", {
@@ -167,7 +177,7 @@ def _crash_turn(start, tmp_path: Path, text: str, checkpoint: str) -> tuple[str,
     """Send one turn, kill the backend at ``checkpoint``; the dead child stays readable."""
     first = start(checkpoint)
     session_id, turn_id = first.open(), uuid.uuid4().hex
-    first.send("session.turn", {"text": text, "turnId": turn_id, "retry": False})
+    first.send_turn(text, turn_id)
     first.kill_when((tmp_path / "reached").exists)
     return session_id, turn_id, first
 
@@ -176,7 +186,7 @@ def test_kill_before_the_prompt_is_saved_leaves_nothing_and_can_be_resent(start,
     first = start("before_prompt_temp")
     first.open()
     turn_id = uuid.uuid4().hex
-    first.send("session.turn", {"text": "draft", "turnId": turn_id, "retry": False})
+    first.send_turn("draft", turn_id)
     first.kill_when((tmp_path / "reached").exists)
     assert list(first.repository.root.glob("*.json")) == [] and _effects(tmp_path) == []
 
@@ -203,7 +213,7 @@ def test_kill_during_a_tool_never_repeats_its_effect(start, tmp_path):
     first = start()
     session_id, turn_id = first.open(), uuid.uuid4().hex
     first.request("session.set_permission", {"permissionMode": "bypass"})
-    first.send("session.turn", {"text": "run the tool", "turnId": turn_id, "retry": False})
+    first.send_turn("run the tool", turn_id, permission="bypass")
     first.kill_when(lambda: _effects(tmp_path) == ["provider", "tool"])
     assert first.saved(turn_id).state == "pending"
 
@@ -303,7 +313,7 @@ def test_closing_the_app_during_a_command_stops_it_and_saves_interrupted(start, 
     first = start()
     session_id, turn_id = first.open(), uuid.uuid4().hex
     first.request("session.set_permission", {"permissionMode": "bypass"})
-    first.send("session.turn", {"text": "run the tool", "turnId": turn_id, "retry": False})
+    first.send_turn("run the tool", turn_id, permission="bypass")
     deadline = time.monotonic() + TIMEOUT_SECONDS
     while _effects(tmp_path) != ["provider", "tool"]:
         assert time.monotonic() < deadline
@@ -323,7 +333,7 @@ def test_closing_the_app_with_an_unanswered_approval_runs_nothing(start, tmp_pat
     first = start()
     first.open()
     turn_id = uuid.uuid4().hex
-    first.send("session.turn", {"text": "run the tool", "turnId": turn_id, "retry": False})
+    first.send_turn("run the tool", turn_id)
     first.wait_for(lambda message: message.get("event") == "approval.required")
     first.close_app()
     assert first.saved(turn_id).state == "interrupted" and _effects(tmp_path) == ["provider"]

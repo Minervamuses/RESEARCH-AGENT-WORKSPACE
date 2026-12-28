@@ -17,7 +17,7 @@ from agent.desktop.protocol import ProtocolError, validate_message, validate_res
 from agent.desktop.service import DesktopServiceError
 from skills.citation import csl_render
 from skills.citation.hub import CitationProviderHub
-from desktop_support import _setup, _Sink
+from desktop_support import _setup, _Sink, submission
 from desktop_support import _open_test_project, _service
 from tests.test_citation_doi_first_save import JOURNAL_DOI, PREPRINT_DOI, Fetcher
 
@@ -151,9 +151,9 @@ def test_a_turn_still_submits_after_set_style(tmp_path, monkeypatch):
         service, model, _path, context = await _setup(tmp_path, monkeypatch)
         await _call(service, "bibliography.set_style", {"styleId": "ieee"})
         sink = _Sink(service, context)
-        result = await service.dispatch("session.turn", {
+        result = await service.dispatch("session.turn", submission(service, {
             "text": "分析這份稿件", "turnId": uuid.uuid4().hex, "retry": False, "documentContext": context,
-        }, event_sink=sink)
+        }), event_sink=sink)
         assert result["text"] == "分析完成，沒有修改稿件。"
     asyncio.run(run())
 

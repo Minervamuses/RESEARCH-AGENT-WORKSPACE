@@ -111,8 +111,8 @@ export function handleComposerKey(
   }
 }
 
-export function checkSubmissionSize(text: string, submittedContext: SubmittedContext | null): void {
-  const input = submittedContext === null ? text : JSON.stringify({ text, submittedContext });
+export function checkSubmissionSize(text: string, submittedContext: SubmittedContext): void {
+  const input = JSON.stringify({ text, submittedContext });
   if (new TextEncoder().encode(input).byteLength > 1024 * 1024) {
     throw new Error("This submission exceeds the 1 MiB input limit. Remove references or use a smaller source document; your draft is retained.");
   }

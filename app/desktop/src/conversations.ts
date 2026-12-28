@@ -795,7 +795,8 @@ export function latestRetryableTranscriptTurn(
     (latest, item) => {
       if (
         (item.state !== "failed" && item.state !== "interrupted") ||
-        item.failureRetryable !== true || item.failureCode === "cancelled"
+        item.failureRetryable !== true || item.failureCode === "cancelled" ||
+        item.submittedContext == null // Not sent from the message box, so it cannot be sent again from there.
       ) {
         return latest;
       }

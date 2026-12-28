@@ -66,7 +66,7 @@ def _required_params(method: str) -> list[str]:
 
 def test_session_turn_carries_canonical_lifecycle_identity_end_to_end() -> None:
     method = METHODS["session.turn"]
-    assert _required_params("session.turn") == ["text", "turnId", "retry"]
+    assert _required_params("session.turn") == ["submittedContext", "text", "turnId", "retry"]
     assert method["params"]["turnId"] == {
         "type": "turnId",
         "required": True,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import uuid
 from dataclasses import replace
@@ -12,6 +13,7 @@ from types import SimpleNamespace
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from agent.config import AgentConfig
+from agent.conversations import ConversationError
 from agent.desktop.protocol import request_event, success_result
 from agent.desktop.service import DesktopService
 from agent.extensions.manager import ApplyItemResult, ApplyReport, ExtensionStatus
@@ -65,6 +67,8 @@ class _FakeSession:
         skill_name: str | None = None,
         retry: bool = False,
         options=None,
+        skill_references=(),
+        submitted_context=None,
     ) -> TurnOutcome:
         assert turn_id is not None
         assert uuid.UUID(hex=turn_id).hex == turn_id
@@ -126,6 +130,7 @@ class _FakeSession:
         turn_id,
         retry=False,
         failure_retryable=True,
+        submitted_context=None,
     ):
         del retry, failure_retryable
         if self._prompt_persisted_callback is not None:
@@ -302,6 +307,44 @@ def _turn_params(
         "turnId": turn_id or uuid.uuid4().hex,
         "retry": retry,
     }
+
+
+def submitted_context(project=None, *, permission="ask", thinking="normal", **parts) -> dict[str, object]:
+    """What the desktop app freezes with one message; ``project`` is a workspace.select result."""
+    rules = project["rulesText"] if project else ""
+    return {
+        "projectId": project["projectId"] if project else "project",
+        "rootPath": project["rootPath"] if project else "/project",
+        "permissionMode": permission, "requestedThinkingMode": thinking,
+        "skillReferences": [], "references": [],
+        "projectRules": {"text": rules, "fingerprint": hashlib.sha256(rules.encode("utf-8")).hexdigest()},
+        **parts,
+    }
+
+
+def submission(service, params: dict[str, object]) -> dict[str, object]:
+    """session.turn params as the desktop app sends them.
+
+    Tests write only what matters to them: ``documentContext`` and
+    ``skillReferences`` go into the submitted context, and sending a saved turn
+    again without them sends its saved context.
+    """
+    if "submittedContext" in params:
+        return params
+    parts = {key: params[key] for key in ("documentContext", "skillReferences") if key in params}
+    params = {key: value for key, value in params.items() if key not in parts}
+    saved = None
+    if not parts and service.session is not None and service._conversation_repository is not None:
+        try:
+            snapshot = service._conversation_repository.load_optional(service.session.session_id)
+        except ConversationError:
+            snapshot = None
+        saved = snapshot.document.turn(params["turnId"]) if snapshot is not None else None
+    context = saved.submitted_context if saved is not None else None
+    return {**params, "submittedContext": context or submitted_context(
+        service._project, permission=service.permission_mode,
+        thinking=getattr(service.session, "thinking_mode", "normal"), **parts,
+    )}
 
 
 async def _dispatch_approved(service, method, params):

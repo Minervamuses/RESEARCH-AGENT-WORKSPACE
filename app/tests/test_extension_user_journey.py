@@ -18,6 +18,7 @@ from unittest.mock import patch
 import yaml
 from langchain_core.messages import AIMessage
 
+from desktop_support import submission
 from agent.cli.slash_commands import (
     SlashCommandContext,
     build_default_registry,
@@ -461,9 +462,9 @@ def test_conversational_zip_acceptance(entry, tmp_path, monkeypatch, capsys):
                             })
                         approval_tasks.append(asyncio.create_task(approve()))
             async def turn(text):
-                return await service.dispatch("session.turn", {
+                return await service.dispatch("session.turn", submission(service, {
                     "text": text, "turnId": uuid.uuid4().hex, "retry": False,
-                }, event_sink=Sink())
+                }), event_sink=Sink())
             first = await turn(f'請用 skill-installer 安裝 "{archive}"')
             assert "pdf" in first["text"] and service.session._skill_installer.pending
             result = await turn("pdf")

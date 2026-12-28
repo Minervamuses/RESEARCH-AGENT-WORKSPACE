@@ -6,7 +6,7 @@ import uuid
 
 from langchain_core.messages import AIMessage, ToolMessage
 
-from desktop_support import _DocumentModel, _select_all, _setup, _Sink
+from desktop_support import _DocumentModel, _select_all, _setup, _Sink, submission
 
 LIBRARY = [
     {"id": "ng2021journal", "type": "article-journal", "title": "A Journal Article",
@@ -43,7 +43,7 @@ class _LookupModel(_DocumentModel):
 async def _turn(service, context, text="改寫選取段落"):
     sink = _Sink(service, context)
     params = {"text": text, "turnId": uuid.uuid4().hex, "retry": False, "documentContext": context}
-    result = await service.dispatch("session.turn", params, event_sink=sink)
+    result = await service.dispatch("session.turn", submission(service, params), event_sink=sink)
     await asyncio.gather(*sink.tasks)
     return result, sink
 
@@ -228,7 +228,7 @@ def test_unreadable_bibliography_only_blocks_new_keys(tmp_path, monkeypatch):
         context = _select_all(await service.dispatch("document.open", {"path": str(path)}))
         sink = _Sink(service, context)
         params = {"text": "再改", "turnId": uuid.uuid4().hex, "retry": False, "documentContext": context}
-        result = await service.dispatch("session.turn", params, event_sink=sink)
+        result = await service.dispatch("session.turn", submission(service, params), event_sink=sink)
         await asyncio.gather(*sink.tasks)
         assert result["text"] == "Document operation: failed."
         payload = _tool_message(model, "document_edit")

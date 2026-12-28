@@ -6,6 +6,7 @@ import test from "node:test";
 import { createApi, type ApiBackend } from "../src/api.ts";
 import { BackendClientError } from "../src/backend.ts";
 import type { JsonObject } from "../src/protocol.ts";
+import { plainContext } from "./support.ts";
 
 const requestId = "123e4567-e89b-42d3-a456-426614174000";
 const turnId = "123e4567e89b42d3a456426614174001";
@@ -82,7 +83,7 @@ test("session.stop compares the session and turn; session.turn compares the turn
   await assert.rejects(apiReturning({ ...stopped, turnId: otherTurnId }).api.sessionStop(params), rejectsAsProtocol("data.turnId must match params.turnId"));
   await assert.rejects(apiReturning({ ...stopped, sessionId: otherSessionId }).api.sessionStop(params), rejectsAsProtocol("data.sessionId must match params.sessionId"));
   await assert.rejects(
-    apiReturning({ sessionId, turnId: otherTurnId }).api.sessionTurnTracked({ text: "q", turnId, retry: false }).result,
+    apiReturning({ sessionId, turnId: otherTurnId }).api.sessionTurnTracked({ submittedContext: plainContext, text: "q", turnId, retry: false }).result,
     rejectsAsProtocol("data.turnId must match params.turnId"),
   );
 });

@@ -23,6 +23,7 @@ import {
   type LiveTurn,
 } from "../src/conversations.ts";
 import type { TranscriptTurnDto } from "../src/protocol.ts";
+import { plainContext } from "./support.ts";
 
 const projectId = "local";
 const sessionId = "123e4567e89b42d3a456426614174000";
@@ -361,6 +362,7 @@ test("a later completed display-only turn does not hide a retryable restored tur
       state: "failed",
       timestamp: "2026-09-04T00:00:00Z",
       userText: "question",
+      submittedContext: plainContext,
       assistantText: null,
       failureCode: "execution_failed",
       failureMessage: "failed",
@@ -398,6 +400,7 @@ function transcriptTurn(
     state,
     timestamp: `2026-09-04T00:00:0${number}Z`,
     userText: `question ${number}`,
+    submittedContext: plainContext,
     assistantText: state === "completed" ? `answer ${number}` : null,
     failureCode: state === "failed" ? "execution_failed" : state === "interrupted" ? "interrupted" : null,
     failureMessage: state === "completed" || state === "pending" ? null : `${state} turn`,
@@ -683,7 +686,9 @@ test("explicit cancellation preserves saved history but starts the next prompt w
   }
   const cancelled = { ...transcriptTurn(2, otherTurnId, "interrupted"), failureCode: "cancelled" as const };
   assert.equal(latestRetryableTranscriptTurn([cancelled]), null);
-  assert.equal(latestRetryableTranscriptTurn([transcriptTurn(1, turnId, "failed"), cancelled])?.turnId, turnId);
+  const failed = transcriptTurn(1, turnId, "failed");
+  assert.equal(latestRetryableTranscriptTurn([failed, cancelled])?.turnId, turnId);
+  assert.equal(latestRetryableTranscriptTurn([{ ...failed, submittedContext: null }]), null, "a terminal chat turn is not resent from the message box");
 });
 
 test("only the current accepted event clears annotation drafts while the model remains active", () => {
