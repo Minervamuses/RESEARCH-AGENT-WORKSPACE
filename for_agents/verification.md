@@ -50,5 +50,5 @@ Run all commands on Linux/WSL inside the Conda `app` environment (`conda activat
 
 - **Conda + Poetry (`INV-001`).** Always run inside Conda env `app`; `app/poetry.toml` sets `virtualenvs.create = false`. Never run `pip install`, `python -m venv`, or system `python3` for `app/` packages.
 - **No linter, formatter, or CI.** None is configured (`AGENTS.md`); `npm run build` runs `tsc` on both `tsconfig.json` and `tsconfig.test.json`.
-- **Sandbox `/tmp` requirement.** `app/tests/support/fixture_session.py` (`test_desktop_fixture.py`, `test_desktop_server.py`) and `web-search-mcp` Chromium tests require a writable `/tmp` (`phase02` fixture directories check UID ownership under `/tmp`). Read-only `/tmp` sandboxes fail those tests.
+- **Crash tests.** `app/tests/test_desktop_crash_recovery.py` kills and restarts the real backend (`tests/support/crash_server.py` scripts only the model). `web-search-mcp` Chromium tests need a writable `/tmp`.
 - **User data & paid APIs.** Never point tests at `app/store/`, `cite/`, or real research folders, and never invoke the Gemini API or OpenRouter (including via first project open, Refresh or `grill_eval.py --live`) without explicit user consent.

@@ -919,42 +919,26 @@ def test_restart_lists_conversations_already_saved_in_project_history(
     assert factory.calls == []
 
 
-def test_session_list_scans_history_once_per_call(monkeypatch):
-    import tempfile
-    from support.fixture_session import FIXTURE_ROOT_PREFIX
-    from test_desktop_fixture import _service as fixture_service
+def test_session_list_scans_history_once_per_call(monkeypatch, tmp_path):
+    repository = ConversationRepository(tmp_path / "history")
+    factory, _sessions = _canonical_session_factory(monkeypatch)
+    service = _service(tmp_path, session_factory=factory, conversation_repository=repository)
+    asyncio.run(_open_test_project(service, tmp_path, history_directory=str(repository.root.parent)))
+    for _ in range(2):
+        asyncio.run(service.dispatch("session.create", {"loadMcp": False}))
+        asyncio.run(service.dispatch("session.turn", _turn_params("/help")))
 
-    with tempfile.TemporaryDirectory(prefix=FIXTURE_ROOT_PREFIX, dir="/tmp") as temporary_root:
-        service = fixture_service(Path(temporary_root), open_project=True)
-        repository = service._conversation_repository
-        scan, load = ConversationRepository.scan, ConversationRepository.load
-        counts = {"scan": 0, "load": 0}
-
-        def count_scan(current):
-            assert current.root == repository.root
-            counts["scan"] += 1
-            return scan(current)
-
-        def count_load(current, conversation_id):
-            counts["load"] += 1
-            return load(current, conversation_id)
-
-        monkeypatch.setattr(ConversationRepository, "scan", count_scan)
-        monkeypatch.setattr(ConversationRepository, "load", count_load)
-
-        async def refresh():
-            return await service.dispatch(
-                "session.list",
-                {"projectId": service._selected_project_id, "offset": 0, "limit": 50},
-            )
-
-        # One scan per list call; the scan reads each of the two saved files once.
-        before = asyncio.run(refresh())
-        assert counts == {"scan": 1, "load": 2}
-        counts.update(scan=0, load=0)
-        after = asyncio.run(refresh())
-        assert counts == {"scan": 1, "load": 2}
-        assert after == before
+    counts = {"scan": 0, "load": 0}
+    for name in counts:
+        def counted(current, *args, name=name, original=getattr(ConversationRepository, name)):
+            counts[name] += 1
+            return original(current, *args)
+        monkeypatch.setattr(ConversationRepository, name, counted)
+    listed = asyncio.run(service.dispatch(
+        "session.list", {"projectId": service._selected_project_id, "offset": 0, "limit": 50},
+    ))
+    # One scan per list call; the scan reads each of the two saved files once.
+    assert len(listed["items"]) == 2 and counts == {"scan": 1, "load": 2}
 
 
 def test_session_list_shows_json_created_after_project_open(

@@ -800,53 +800,6 @@ def test_late_progress_cannot_follow_terminal_result() -> None:
     )
 
 
-def test_production_service_ignores_the_retired_fixture_environment_switch(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from agent.desktop import server
-
-    sentinel = object()
-    calls: list[Path] = []
-
-    def production_service(*, original_cwd: Path):
-        calls.append(original_cwd)
-        return sentinel
-
-    monkeypatch.setattr("agent.desktop.service.DesktopService", production_service)
-    monkeypatch.setenv("RESEARCH_AGENT_DESKTOP_FIXTURE", "phase02")
-    assert server._build_production_service(tmp_path) is sentinel
-    assert calls == [tmp_path]
-
-
-def test_main_forwards_only_an_explicit_service_builder(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from agent.desktop import server
-
-    forwarded = []
-
-    async def fake_run_backend(_stdout, _stdin, original_cwd, build_service=None):
-        forwarded.append((original_cwd, build_service))
-        return 0
-
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(server, "install_diagnostic_log", lambda *_args, **_kwargs: None)
-    monkeypatch.setattr(server, "require_conda_runtime", lambda _name: None)
-    monkeypatch.setattr(server, "find_app_root", lambda: tmp_path)
-    monkeypatch.setattr(server, "run_backend", fake_run_backend)
-
-    def builder(_cwd):
-        return object()
-
-    for passed in (None, builder):
-        with pytest.raises(SystemExit) as exited:
-            server.main() if passed is None else server.main(build_service=passed)
-        assert exited.value.code == 0
-    assert forwarded == [(tmp_path.resolve(), None), (tmp_path.resolve(), builder)]
-
-
 def test_bootstrap_failure_is_recorded_in_the_diagnostic_log(
     monkeypatch, tmp_path, capsys,
 ):

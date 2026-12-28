@@ -66,7 +66,6 @@ from agent.skills.writing_guidance import shared_writing_guidance, without_repea
 from agent.state import skill_runtime_to_agent_state
 from agent.tools.access import READ_ONLY_TOOLS, ToolAccessResolution, resolve_tool_access
 from agent.tools import inventory as tool_inventory
-from agent.thinking import FusionCandidateTrace
 from agent.turns.journal import TurnJournal
 from agent.turns.memory import CanonicalTurnView
 from agent.paths import find_app_root
