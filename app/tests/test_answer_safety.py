@@ -7,6 +7,9 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from agent.config import AgentConfig
 from agent.graph import build_graph
+from agent.desktop.approvals import _parameters_summary
+from agent.tools.bash import _run_bash
+from agent.tools.policy_node import ApprovalNotOffered
 from agent.tools.read_file import _is_sensitive_path
 from agent.turns.safety import find_tool_protocol_artifact, finish_problem
 from agent.turns.trace import tool_status
@@ -124,3 +127,20 @@ def test_one_status_for_the_live_event_and_the_saved_turn(content, status, expec
 ])
 def test_only_credential_file_names_are_blocked(tmp_path, name, blocked):
     assert _is_sensitive_path(tmp_path / name) is blocked
+
+
+def test_a_long_list_is_counted_in_the_approval_instead_of_being_refused():
+    works = [{"path": f"notes/{'x' * 90}-{index}.md"} for index in range(300)]
+    summary = _parameters_summary({"remove": works})
+    assert len(summary.encode("utf-8")) <= 8192
+    assert "300 in total" in summary and works[0]["path"] in summary
+    assert json.loads(_parameters_summary({"a": 1})) == {"a": 1}
+
+
+def test_a_command_that_was_never_offered_is_not_called_a_user_denial():
+    def handler(*_args):
+        raise ApprovalNotOffered("approval was not requested")
+
+    result = json.loads(_run_bash("echo hi", "say hi", 5, approval_handler=handler))
+    assert result["approved"] is False
+    assert result["error"] == "approval was not requested"

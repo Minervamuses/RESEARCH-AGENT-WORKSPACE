@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field
 from agent.config import AgentConfig
 from agent.ingest import current_local_work, run_local_work
 from agent.paths import find_app_root
+from agent.tools.policy_node import ApprovalNotOffered
 from rag.types import check_cancelled
 
 TOOL_NAME = "bash"
@@ -190,6 +191,8 @@ def _run_bash(
             approved = bool(
                 approval_handler(command, description, capped_timeout)
             )
+        except ApprovalNotOffered as exc:
+            return _denied(str(exc), command)
         except Exception:
             approved = False
 

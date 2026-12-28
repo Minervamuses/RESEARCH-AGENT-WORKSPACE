@@ -9,6 +9,10 @@ from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.prebuilt import ToolNode
 
 
+class ApprovalNotOffered(Exception):
+    """The user was never asked; the message says why."""
+
+
 class PolicyToolNode(ToolNode):
     """Delegate to ToolNode, denying calls outside the effective tool set.
 
@@ -68,6 +72,9 @@ class PolicyToolNode(ToolNode):
                     approved = await self._operation_approval_handler(
                         call["name"], dict(call.get("args") or {}),
                     )
+                except ApprovalNotOffered as exc:
+                    denied_messages.append(_denied_message(call, str(exc)))
+                    continue
                 except Exception:
                     denied_messages.append(_denied_message(call, "operation approval failed"))
                     continue

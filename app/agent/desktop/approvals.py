@@ -14,12 +14,16 @@ from agent.desktop.documents import utf16_length, utf16_to_index
 from agent.extensions.paths import resolve_extension_paths
 from agent.ingest import current_local_work
 from agent.desktop.errors import DesktopServiceError, EventSink
+from agent.tools.policy_node import ApprovalNotOffered
 
 
 _MAX_APPROVAL_COMMAND_BYTES = 65_536
 
 
 _MAX_APPROVAL_DESCRIPTION_BYTES = 4_096
+
+
+_MAX_PARAMETERS_BYTES = 8_192
 
 
 _SECRET_APPROVAL_CONTEXT = re.compile(
@@ -33,6 +37,34 @@ _SECRET_FLAG_VALUE = re.compile(
 
 
 _CREDENTIAL_URL = re.compile(r"(?i)https?://[^\s/:@]+:[^\s/@]+@")
+
+
+_NOT_OFFERED = (
+    "approval was not requested, because the details cannot be shown safely "
+    "(they look like they contain a credential, or are too long)"
+)
+
+
+def _parameters_summary(parameters: Any) -> str:
+    """The parameters as JSON that fits the dialog; what is left out is counted, never hidden."""
+    def shortened(value: Any, items: int, characters: int) -> Any:
+        if isinstance(value, dict):
+            return {key: shortened(item, items, characters) for key, item in value.items()}
+        if isinstance(value, (list, tuple)):
+            kept = [shortened(item, items, characters) for item in value[:items]]
+            return kept if len(value) <= items else [*kept, f"… {len(value) - items} more, {len(value)} in total"]
+        if isinstance(value, str) and len(value) > characters:
+            return f"{value[:characters]}… ({len(value)} characters)"
+        return value
+
+    summary = json.dumps(parameters, ensure_ascii=False, sort_keys=True, default=str)
+    for items, characters in ((40, 1_000), (20, 300), (10, 100), (5, 50)):
+        if len(summary.encode("utf-8")) <= _MAX_PARAMETERS_BYTES:
+            return summary
+        summary = json.dumps(shortened(parameters, items, characters), ensure_ascii=False, sort_keys=True, default=str)
+    if len(summary.encode("utf-8")) > _MAX_PARAMETERS_BYTES:
+        raise ApprovalNotOffered(_NOT_OFFERED)
+    return summary
 
 
 @dataclass(frozen=True)
@@ -119,11 +151,14 @@ class _ApprovalOps:
         mode = turn.permission_mode if turn is not None else self._permission_mode
         if mode == "bypass":
             return True
-        summary = json.dumps(parameters, ensure_ascii=False, sort_keys=True, default=str) if parameters is not None else None
-        if (summary is not None and len(summary.encode("utf-8")) > 8192) or not self._approval_context_is_safe(target, description):
-            return False
-        if summary is not None and not self._approval_context_is_safe(summary, description):
-            return False
+        if parameters is not None:
+            # Checked in full: a credential in the part the dialog leaves out counts too.
+            full = json.dumps(parameters, ensure_ascii=False, sort_keys=True, default=str)
+            if any(pattern.search(full) for pattern in (_SECRET_APPROVAL_CONTEXT, _SECRET_FLAG_VALUE, _CREDENTIAL_URL)):
+                raise ApprovalNotOffered(_NOT_OFFERED)
+        summary = _parameters_summary(parameters) if parameters is not None else None
+        if not self._approval_context_is_safe(target, description):
+            raise ApprovalNotOffered(_NOT_OFFERED)
         payload = {"operation": operation, "targetPath": target, "description": description}
         if summary is not None:
             payload["parametersSummary"] = summary
@@ -136,9 +171,13 @@ class _ApprovalOps:
         self, operation: str, target: str, description: str, *,
         parameters: Any = None, event_sink: EventSink | None = None,
     ) -> None:
-        if not await self._operation_approval(
-            operation, target, description, parameters=parameters, event_sink=event_sink,
-        ):
+        try:
+            approved = await self._operation_approval(
+                operation, target, description, parameters=parameters, event_sink=event_sink,
+            )
+        except ApprovalNotOffered as exc:
+            raise DesktopServiceError("APPROVAL_DENIED", f"Nothing was written: {exc}.") from exc
+        if not approved:
             raise DesktopServiceError("APPROVAL_DENIED", "The operation was denied or its approval expired; no write occurred.")
 
     async def _desktop_operation_approval(self, name: str, args: dict[str, Any]) -> bool:
@@ -259,9 +298,10 @@ class _ApprovalOps:
     ) -> bool:
         turn = self._running_turn
         if (not self._turn_active or turn is None or turn.event_sink is None
-                or turn.parent_request_id is None
-                or not self._approval_context_is_safe(command, description)):
+                or turn.parent_request_id is None):
             return False
+        if not self._approval_context_is_safe(command, description):
+            raise ApprovalNotOffered(_NOT_OFFERED)
         approved, _context = await self._single_operation_approval({
             "command": command, "description": description,
             "executionTimeoutSeconds": execution_timeout_seconds,
