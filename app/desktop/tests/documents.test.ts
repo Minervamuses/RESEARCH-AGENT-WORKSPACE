@@ -235,8 +235,9 @@ test("document result: conflict and failure keep the editor and pick the right b
 test("conflict resolution: agent operations resend, a manual save needs the editor unchanged since the conflict", () => {
   const result = { path: "a.md", status: "conflict" as const, expectedSnapshot: { ...snap, diskFingerprint: "fp9" } };
   const action = { turnId: "t" };
-  assert.deepEqual(planConflictResolution({ action, result, base: snap }, "keep", snap),
+  assert.deepEqual(planConflictResolution({ action, result, base: snap }, "use", snap),
     { kind: "apply", action, expectedSnapshot: result.expectedSnapshot });
+  assert.deepEqual(planConflictResolution({ action, result, base: snap }, "keep", snap), { kind: "dismiss" });
   const manual = { action: null, result, base: snap };
   assert.deepEqual(planConflictResolution(manual, "use", snap), { kind: "save-again", diskFingerprint: "fp9" });
   assert.deepEqual(planConflictResolution(manual, "use", null), { kind: "no-document" });

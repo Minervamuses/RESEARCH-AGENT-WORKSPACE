@@ -156,7 +156,7 @@ export function createDocumentSession(api: DocumentApi, options: DocumentSession
     }
   };
 
-  const apply = async (action: DocumentAction, resolution?: ConflictChoice, expectedSnapshot?: DocumentContextDto): Promise<void> => {
+  const apply = async (action: DocumentAction, resolution?: "use", expectedSnapshot?: DocumentContextDto): Promise<void> => {
     const { document } = getState();
     if (document === null || running !== null || !options.ready()) return;
     const captured = documentOperationContext(document, action.sourceSnapshot);
@@ -219,7 +219,7 @@ export function createDocumentSession(api: DocumentApi, options: DocumentSession
       const { conflict, document } = getState();
       if (conflict === null) return;
       const plan = planConflictResolution(conflict, choice, document);
-      if (plan.kind === "apply") await apply(plan.action, choice, plan.expectedSnapshot);
+      if (plan.kind === "apply") await apply(plan.action, "use", plan.expectedSnapshot);
       else if (plan.kind === "editor-changed") update({ notice: plan.notice });
       else if (plan.kind === "dismiss") update({ conflict: null, notice: null });
       else if (plan.kind === "save-again" && document !== null) {

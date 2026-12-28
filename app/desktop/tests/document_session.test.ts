@@ -46,10 +46,10 @@ class Backend {
   };
   documentApplyTracked = (params: MethodParams["document.apply"]) => {
     this.applied.push(params);
-    const { documentContext, undoOfCallId, expectedSnapshot, resolution } = params;
+    const { documentContext, undoOfCallId, expectedSnapshot } = params;
     const result = async (): Promise<DocumentResultDto> => {
       await this.wait(undoOfCallId === undefined ? "apply" : "undo");
-      if (this.answer === "cancelled" || resolution === "cancel") return { path: documentContext.path, status: "cancelled" };
+      if (this.answer === "cancelled") return { path: documentContext.path, status: "cancelled" };
       const text = undoOfCallId === undefined ? `AGENT ${documentContext.sourceText}` : documentContext.sourceText.replace("AGENT ", "");
       return this.write(expectedSnapshot ?? documentContext, text, documentContext.editorRevision + 1);
     };
@@ -202,6 +202,22 @@ test("an edit over a changed file asks, and the choice is sent with the text it 
   assert.equal(backend.applied.at(-1)?.resolution, "use");
   assert.equal(backend.applied.at(-1)?.expectedSnapshot?.diskFingerprint, print("theirs\n"));
   assert.deepEqual([backend.disk.get(A), session.getState().conflict], ["AGENT alpha\n", null]);
+});
+
+test("a conflict can be left after its turn was stopped", async () => {
+  for (const choice of ["keep", "cancel"] as const) {
+    const { backend, session, state } = setup();
+    await open(session);
+    session.beginTurn(context(session));
+    backend.disk.set(A, "theirs\n");
+    await session.propose(edit("e1"), () => true);
+    backend.failNext = "The owning turn was stopped";
+    await session.resolveConflict("use");
+    assert.ok(session.getState().conflict);
+    state.ready = false;
+    await session.resolveConflict(choice);
+    assert.deepEqual([session.getState().conflict, session.getState().notice, backend.disk.get(A)], [null, null, "theirs\n"]);
+  }
 });
 
 test("a created file is shown unless the author went on writing", async () => {

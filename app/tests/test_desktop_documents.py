@@ -181,14 +181,6 @@ def test_conflict_keeps_both_versions_and_requires_fresh_acceptance(tmp_path, ch
     assert path.read_bytes() == b"candidate\n"
 
 
-@pytest.mark.parametrize("resolution", ["current", "cancel"])
-def test_keep_or_cancel_does_not_write(tmp_path, resolution):
-    documents, path, base = workspace(tmp_path)
-    candidate = documents.prepare(base, "candidate", turn_id="turn", call_id="call")
-    assert documents.apply(candidate, base, resolution=resolution)["status"] == "cancelled"
-    assert path.read_text() == "原稿\n"
-
-
 def test_write_failure_preserves_candidate_and_editor(tmp_path, monkeypatch):
     documents, path, base = workspace(tmp_path)
     current = {**base, "sourceText": "unsaved", "editorRevision": 1}

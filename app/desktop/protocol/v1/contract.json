@@ -961,7 +961,7 @@
         "callId": {"type": "string", "required": false, "maxBytes": 256},
         "parentRequestId": {"type": "requestId", "required": false},
         "undoOfCallId": {"type": "string", "required": false, "maxBytes": 256},
-        "resolution": {"type": "string", "required": false, "enum": ["keep", "use", "cancel"]},
+        "resolution": {"type": "string", "required": false, "enum": ["use"]},
         "expectedSnapshot": {
           "type": "object",
           "required": false,

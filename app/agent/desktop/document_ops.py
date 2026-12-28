@@ -411,50 +411,44 @@ class _DocumentOps:
             resolution = params.get("resolution")
             if undo_of and resolution is not None:
                 raise DocumentError("Undo does not adopt an arbitrary conflict candidate.")
-            if resolution in {"keep", "cancel"}:
+            # In a turn, approval shares session.turn's live event stream. A later
+            # conflict choice or Undo uses its own document.apply request stream.
+            running = self._running_turn
+            approval_sink = (running.event_sink if running is not None else None) if self._turn_active else event_sink
+            approval_parent = (
+                (running.parent_request_id if running is not None else None)
+                if self._turn_active else getattr(event_sink, "request_id", None)
+            )
+            if not isinstance(approval_parent, str):
+                raise DocumentError("Document operation requires a correlated desktop request.")
+            mode = self._permission_mode if undo_of else candidate.permission_mode
+            approved, context = await self._document_operation_approval(
+                event_sink=approval_sink, parent_request_id=approval_parent,
+                turn_id=turn_id, operation="document.undo" if undo_of else "document.apply",
+                context=context, permission_mode=mode,
+                target_range=None if undo_of or context["sourceText"] != candidate.context["sourceText"] else (
+                    candidate.value["rangeStartUtf16"], candidate.value["rangeEndUtf16"],
+                ),
+            )
+            if not approved:
+                result = {
+                    "path": context["path"], "status": "cancelled",
+                    "candidateText": candidate.value["candidateText"],
+                    "issue": "The document operation was denied or its approval expired; no write occurred.",
+                }
+            elif undo_of:
+                request_id = getattr(event_sink, "request_id", None)
+                if not isinstance(request_id, str):
+                    raise DocumentError("Undo requires a new correlated requestId.")
                 result = await await_sync_work(
-                    self._documents.apply, candidate.value, context,
-                    resolution="current" if resolution == "keep" else "cancel",
+                    self._documents.undo, undo_of, context, request_id=request_id, turn_id=turn_id,
                 )
             else:
-                # In a turn, approval shares session.turn's live event stream. A later
-                # conflict choice or Undo uses its own document.apply request stream.
-                running = self._running_turn
-                approval_sink = (running.event_sink if running is not None else None) if self._turn_active else event_sink
-                approval_parent = (
-                    (running.parent_request_id if running is not None else None)
-                    if self._turn_active else getattr(event_sink, "request_id", None)
+                result = await await_sync_work(
+                    self._documents.apply, candidate.value, context,
+                    resolution="candidate" if resolution == "use" else None,
+                    expected_snapshot=params.get("expectedSnapshot"),
                 )
-                if not isinstance(approval_parent, str):
-                    raise DocumentError("Document operation requires a correlated desktop request.")
-                mode = self._permission_mode if undo_of else candidate.permission_mode
-                approved, context = await self._document_operation_approval(
-                    event_sink=approval_sink, parent_request_id=approval_parent,
-                    turn_id=turn_id, operation="document.undo" if undo_of else "document.apply",
-                    context=context, permission_mode=mode,
-                    target_range=None if undo_of or context["sourceText"] != candidate.context["sourceText"] else (
-                        candidate.value["rangeStartUtf16"], candidate.value["rangeEndUtf16"],
-                    ),
-                )
-                if not approved:
-                    result = {
-                        "path": context["path"], "status": "cancelled",
-                        "candidateText": candidate.value["candidateText"],
-                        "issue": "The document operation was denied or its approval expired; no write occurred.",
-                    }
-                elif undo_of:
-                    request_id = getattr(event_sink, "request_id", None)
-                    if not isinstance(request_id, str):
-                        raise DocumentError("Undo requires a new correlated requestId.")
-                    result = await await_sync_work(
-                        self._documents.undo, undo_of, context, request_id=request_id, turn_id=turn_id,
-                    )
-                else:
-                    result = await await_sync_work(
-                        self._documents.apply, candidate.value, context,
-                        resolution="candidate" if resolution == "use" else None,
-                        expected_snapshot=params.get("expectedSnapshot"),
-                    )
             result = {**result, "callId": call_id}
             if not undo_of:
                 self._advance_document_working_context(candidate, result)

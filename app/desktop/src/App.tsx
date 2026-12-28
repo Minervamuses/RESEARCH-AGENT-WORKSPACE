@@ -229,7 +229,8 @@ export default function App() {
   const selectedSkillNamesRef = useRef(new Set<string>());
   useEffect(() => { selectedSkillNamesRef.current.clear(); }, [conversation.selected?.projectId, conversation.selected?.sessionId]);
   const [documentSession] = useState(() => createDocumentSession(api, {
-    ready: () => bindingGenerationRef.current === generationRef.current && workspaceOperation.current === null,
+    // Saving may run beside every other operation; the backend decides what else it can take.
+    ready: () => bindingGenerationRef.current === generationRef.current,
     onRequest: (requestId, running) => commitApproval(running
       ? registerApprovalRequest(approvalRef.current, "document", requestId)
       : finishApprovalRequest(approvalRef.current, "document", requestId)),
@@ -1068,6 +1069,7 @@ export default function App() {
         setChatSelection(null);
         setReferenceIssue(null);
       }
+      setWritingProposal((proposal) => proposal?.sessionId === target.sessionId ? null : proposal);
       await loadHistory(owner.generation);
       if (!isCurrent()) return;
       setDeleteDialog(null);
@@ -1097,7 +1099,9 @@ export default function App() {
       approved,
       ...(documentContext === undefined ? {} : { documentContext }),
     }).catch((error: unknown) => {
-      if (isCurrent()) setWorkspaceIssue(workspaceError(error));
+      // When the time is up the backend has already refused by itself.
+      const timedOut = !approved && approvalExpiry(resolving.expiresAt, Date.now()).kind === "expired";
+      if (isCurrent() && !timedOut) setWorkspaceIssue(workspaceError(error));
     }).finally(() => {
       if (!isCurrent()) return;
       commitApproval(clearApproval(approvalRef.current, true));

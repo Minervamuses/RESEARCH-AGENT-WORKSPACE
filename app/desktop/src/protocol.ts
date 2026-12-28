@@ -592,7 +592,7 @@ export interface MethodParams {
     callId?: string;
     parentRequestId?: string;
     undoOfCallId?: string;
-    resolution?: "keep" | "use" | "cancel";
+    resolution?: "use";
     expectedSnapshot?: DocumentContextDto;
   };
   "document.get_writing": { path: string };

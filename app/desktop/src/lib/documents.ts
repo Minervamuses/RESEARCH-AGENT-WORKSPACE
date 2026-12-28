@@ -163,7 +163,7 @@ export function planDocumentResult(
 }
 
 export type ConflictResolutionPlan =
-  /** Re-send the agent operation with the user's choice. */
+  /** Send the agent operation again, now for the versions the author saw. */
   | { kind: "apply"; action: DocumentAction; expectedSnapshot: DocumentContextDto | undefined }
   /** Adopt the disk fingerprint the backend expected, then save again. */
   | { kind: "save-again"; diskFingerprint: string }
@@ -177,8 +177,10 @@ export function planConflictResolution(
   current: DocumentContextDto | null,
 ): ConflictResolutionPlan {
   const { action, result } = conflict;
+  // Neither writes anything, and the agent already has its answer.
+  if (resolution !== "use") return { kind: "dismiss" };
   if (action !== null) return { kind: "apply", action, expectedSnapshot: result.expectedSnapshot };
-  if (resolution === "use" && result.expectedSnapshot !== undefined) {
+  if (result.expectedSnapshot !== undefined) {
     if (current === null) return { kind: "no-document" };
     if (current.editorRevision !== result.expectedSnapshot.editorRevision ||
         current.sourceText !== result.expectedSnapshot.sourceText) {

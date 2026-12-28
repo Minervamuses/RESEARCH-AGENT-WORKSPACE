@@ -477,8 +477,6 @@ class DocumentWorkspace:
                 raise DocumentError("current editor belongs to another document")
             if key in self._saved:
                 return self._duplicate_result(self._saved[key]["result"], current, self._saved[key]["before"])
-            if resolution in {"current", "cancel"}:
-                return {"path": known["path"], "status": "cancelled", "candidateText": known["candidateText"]}
             if resolution not in {None, "candidate"}:
                 raise DocumentError("unknown conflict resolution")
             expected = known["documentContext"]
