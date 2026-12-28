@@ -7,6 +7,7 @@ so no provider, Ollama, Chroma, or user store is involved.
 import asyncio
 import threading
 import uuid
+from datetime import datetime, timezone
 
 import pytest
 
@@ -65,6 +66,30 @@ class FailingGraph:
         if False:
             yield {}
         raise RuntimeError("provider unavailable")
+
+
+def test_a_clock_set_back_between_turns_does_not_lose_a_turn(monkeypatch, tmp_path):
+    repository = ConversationRepository(tmp_path / "conversations")
+    session = _session(
+        monkeypatch, tmp_path, repository=repository, graph=make_astream_graph(answer="ok"), session_id=_id(),
+    )
+    clock = [datetime(2026, 12, 28, 12, 0, second, tzinfo=timezone.utc) for second in (30, 31, 5, 6)]
+
+    class SteppedClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock.pop(0)
+
+    monkeypatch.setattr("agent.session.datetime", SteppedClock)
+
+    async def run():
+        await session.turn("first")
+        await session.turn("second")
+
+    asyncio.run(run())
+    turns = repository.load(session.session_id).document.turns
+    assert [turn.state for turn in turns] == ["completed", "completed"]
+    assert turns[1].submitted_at == turns[0].finished_at == "2026-12-28T12:00:31Z"
 
 
 def test_prompt_is_durable_before_the_graph_starts(monkeypatch, tmp_path):

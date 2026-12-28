@@ -293,9 +293,16 @@ class ChatSession:
         self._document_turn_active = False
         self._turn_options = TurnOptions()
 
-    @staticmethod
-    def _now_timestamp() -> str:
-        return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    def _now_timestamp(self) -> str:
+        """Return the time, never earlier than this conversation's last save.
+
+        WSL sets the system clock back after it drifts, and the store rejects a
+        turn that is older than the conversation it belongs to.
+        """
+        now = datetime.now(timezone.utc)
+        if self._conversation_snapshot is not None:
+            now = max(now, datetime.fromisoformat(self._conversation_snapshot.document.updated_at))
+        return now.isoformat().replace("+00:00", "Z")
 
     def _validate_snapshot_project(
         self,
