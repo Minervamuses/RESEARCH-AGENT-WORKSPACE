@@ -22,11 +22,9 @@ import {
   MAX_SIDEBAR_WIDTH,
   MIN_DOCUMENT_RATIO,
   MIN_SIDEBAR_WIDTH,
-  MIN_WORKSPACE_PANE_WIDTH,
   readDocumentRatio,
   readSidebarWidth,
   RESIZER_WIDTH,
-  resolveLayoutWidths,
   SIDEBAR_WIDTH_KEY,
   writeDocumentRatio,
   writeSidebarWidth,
@@ -110,35 +108,6 @@ test("minimum pane widths and ratio clamping stay bounded across workspace sizes
   assert.equal(clampDocumentRatio(0.2, 806, RESIZER_WIDTH), 0.375);
   assert.equal(clampDocumentRatio(0.8, 806, RESIZER_WIDTH), 0.625);
   assert.deepEqual(documentSplitFrValues(0.6), { documentFr: "0.6fr", conversationFr: "0.4fr" });
-});
-
-test("stored 420px sidebar + 0.8 ratio never overflows at 1051px or 800px and keeps document/conversation >= 300px", () => {
-  const stored = { sidebarWidthPx: 420, documentRatio: 0.8 };
-
-  const wide = resolveLayoutWidths(1051, stored, { activityBarWidth: ACTIVITY_BAR_WIDTH, resizerWidth: RESIZER_WIDTH });
-  assert.equal(wide.stackedWorkspace, false);
-  assert.ok(wide.totalUsedPx <= 1051, `total ${wide.totalUsedPx} > 1051`);
-  assert.ok(wide.sidebarPx >= MIN_SIDEBAR_WIDTH && wide.sidebarPx <= MAX_SIDEBAR_WIDTH);
-  assert.ok(wide.documentPx >= MIN_WORKSPACE_PANE_WIDTH, `doc ${wide.documentPx} < 300`);
-  assert.ok(wide.conversationPx >= MIN_WORKSPACE_PANE_WIDTH, `conv ${wide.conversationPx} < 300`);
-
-  // Also verify without activity bar (D3 pre-D4 state).
-  const wideNoBar = resolveLayoutWidths(1051, stored, { activityBarWidth: 0, resizerWidth: RESIZER_WIDTH });
-  assert.ok(wideNoBar.totalUsedPx <= 1051);
-  assert.ok(wideNoBar.documentPx >= MIN_WORKSPACE_PANE_WIDTH);
-  assert.ok(wideNoBar.conversationPx >= MIN_WORKSPACE_PANE_WIDTH);
-
-  const medium = resolveLayoutWidths(800, stored, { activityBarWidth: ACTIVITY_BAR_WIDTH, resizerWidth: RESIZER_WIDTH });
-  assert.equal(medium.stackedWorkspace, true);
-  assert.ok(medium.totalUsedPx <= 800, `total ${medium.totalUsedPx} > 800`);
-  assert.ok(medium.documentPx >= MIN_WORKSPACE_PANE_WIDTH, `doc ${medium.documentPx} < 300`);
-  assert.ok(medium.conversationPx >= MIN_WORKSPACE_PANE_WIDTH, `conv ${medium.conversationPx} < 300`);
-
-  // Tightest non-stacked-sidebar breakpoint: 761 px.
-  const tight = resolveLayoutWidths(761, stored, { activityBarWidth: ACTIVITY_BAR_WIDTH, resizerWidth: RESIZER_WIDTH });
-  assert.ok(tight.totalUsedPx <= 761);
-  assert.ok(tight.documentPx >= MIN_WORKSPACE_PANE_WIDTH);
-  assert.ok(tight.sidebarPx >= MIN_SIDEBAR_WIDTH);
 });
 
 test("drag delta calculations clamp out-of-range pointer movement", () => {

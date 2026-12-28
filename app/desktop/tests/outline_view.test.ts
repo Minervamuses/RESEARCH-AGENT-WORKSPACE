@@ -15,6 +15,9 @@ type OutlineViewModule = typeof import("../src/components/OutlineView.tsx");
 type ActivityBarModule = typeof import("../src/components/ActivityBar.tsx");
 type SidebarModule = typeof import("../src/components/Sidebar.tsx");
 
+/** Props of a view that no cursor or viewport has reported to. */
+const still = { tracker: createOutlineTracker(), onSetCollapsed: () => {} };
+
 let server: Promise<ViteDevServer> | undefined;
 function getServer(): Promise<ViteDevServer> {
   server ??= createServer({
@@ -42,6 +45,7 @@ test("OutlineView renders nested hierarchy with aria-level, depth indentation an
   const chapter1Id = outline.roots[0].id;
 
   const expandedHtml = renderToStaticMarkup(createElement(OutlineView, {
+    ...still,
     documentPath: "chapters/paper.md",
     outline,
     collapsedIds: new Set<string>(),
@@ -59,6 +63,7 @@ test("OutlineView renders nested hierarchy with aria-level, depth indentation an
   assert.match(expandedHtml, /Deep Leaf/);
 
   const collapsedHtml = renderToStaticMarkup(createElement(OutlineView, {
+    ...still,
     documentPath: "chapters/paper.md",
     outline,
     collapsedIds: new Set([chapter1Id]),
@@ -75,6 +80,7 @@ test("OutlineView renders empty states and safely escapes HTML special character
   const { OutlineView } = await loadOutlineView();
 
   const noDocHtml = renderToStaticMarkup(createElement(OutlineView, {
+    ...still,
     documentPath: null,
     outline: emptyOutlineDocument(),
     collapsedIds: new Set<string>(),
@@ -84,6 +90,7 @@ test("OutlineView renders empty states and safely escapes HTML special character
   assert.match(noDocHtml, /Open a document to see its outline/);
 
   const noHeadingsHtml = renderToStaticMarkup(createElement(OutlineView, {
+    ...still,
     documentPath: "draft.md",
     outline: parseOutline("draft.md", "Just plain paragraph text without headings."),
     collapsedIds: new Set<string>(),
@@ -94,6 +101,7 @@ test("OutlineView renders empty states and safely escapes HTML special character
 
   const xssOutline = parseOutline("xss.md", "# <script>alert(1)</script> & A < B\n");
   const escapedHtml = renderToStaticMarkup(createElement(OutlineView, {
+    ...still,
     documentPath: "xss.md",
     outline: xssOutline,
     collapsedIds: new Set<string>(),
@@ -189,6 +197,7 @@ test("ActivityBar and Sidebar SSR preserve brand, backend controls, conversation
     ...baseSidebarProps,
     view: "outline",
     outlineContent: createElement(OutlineView, {
+    ...still,
       documentPath: "thesis.md",
       outline: parseOutline("thesis.md", "# Chapter 1\n"),
       collapsedIds: new Set<string>(),
@@ -212,6 +221,7 @@ test("OutlineView SSR reflects tracker active item and collapsed-ancestor highli
   tracker.reportCursorLine(leaf.lineNumber);
 
   const expandedHtml = renderToStaticMarkup(createElement(OutlineView, {
+    ...still,
     documentPath: "paper.md",
     outline,
     collapsedIds: new Set<string>(),
@@ -224,6 +234,7 @@ test("OutlineView SSR reflects tracker active item and collapsed-ancestor highli
   assert.doesNotMatch(expandedHtml, /is-active-ancestor/);
 
   const collapsedHtml = renderToStaticMarkup(createElement(OutlineView, {
+    ...still,
     documentPath: "paper.md",
     outline,
     collapsedIds: new Set<string>([secA.id]),
@@ -244,6 +255,7 @@ test("OutlineView SSR enforces roving tabindex with exactly one tabIndex=0 and v
   const [, secA] = outline.flat;
 
   const html = renderToStaticMarkup(createElement(OutlineView, {
+    ...still,
     documentPath: "paper.md",
     outline,
     collapsedIds: new Set<string>([secA.id]),

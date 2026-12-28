@@ -79,7 +79,7 @@ export type UiLifecycle =
   | "shutting-down"
   | "stopped";
 
-export type BackendActionName = "start" | "restart" | "shutdown" | "diagnostics" | "session";
+export type BackendActionName = "start" | "restart" | "shutdown" | "diagnostics";
 
 export interface BackendUiState {
   phase: UiLifecycle;
@@ -167,8 +167,6 @@ export function normalizeUiError(
     if (typeof value.retryable === "boolean") {
       retryable = value.retryable;
     }
-  } else if (value instanceof Error) {
-    message = value.message;
   } else if (typeof value === "string") {
     message = value;
   }
@@ -181,7 +179,7 @@ export function normalizeUiError(
 
 function phaseForSnapshot(state: BackendUiState, snapshot: BackendSnapshot): UiLifecycle {
   if (snapshot.lifecycle === "ready") {
-    if (state.activeAction === "diagnostics" || state.activeAction === "session") {
+    if (state.activeAction === "diagnostics") {
       return "busy";
     }
     return state.session === null ? "backend-ready" : "session-ready";
@@ -381,7 +379,6 @@ export interface BackendClient {
   initialize(onStarting: () => void): Promise<BackendSnapshot>;
   start(): Promise<BackendSnapshot>;
   snapshot(): Promise<BackendSnapshot>;
-  request(method: ProtocolMethod, params: JsonObject): Promise<JsonObject>;
   requestTracked(method: ProtocolMethod, params: JsonObject): TrackedBackendRequest;
   shutdown(): Promise<BackendSnapshot>;
   restart(): Promise<BackendSnapshot>;
@@ -507,9 +504,6 @@ export function createBackendClient(options: {
     },
     start: () => lifecycleCommand("backend_start"),
     snapshot,
-    async request(method, params) {
-      return requestTracked(method, params).result;
-    },
     requestTracked,
     shutdown,
     restart: () => lifecycleCommand("backend_restart"),

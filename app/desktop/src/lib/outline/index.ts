@@ -12,7 +12,6 @@ export {
   OUTLINE_DEBOUNCE_MS,
   planOutlineUpdate,
   pruneCollapsedIds,
-  recomputeOutline,
   toggleCollapsedId,
   type OutlineSourceInput,
   type OutlineUpdatePlan,

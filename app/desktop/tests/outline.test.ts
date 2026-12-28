@@ -9,7 +9,6 @@ import {
   parseOutline,
   planOutlineUpdate,
   pruneCollapsedIds,
-  recomputeOutline,
   stripMarkdownInline,
   toggleCollapsedId,
   type RawHeading,
@@ -416,30 +415,13 @@ test("outline update planner distinguishes file switches, same-file edits, null 
   assert.equal(planOutlineUpdate(docA, docB), "immediate");
   assert.equal(planOutlineUpdate(docA, null), "clear");
 
-  // Re-parsing keeps still-existing collapsed IDs and drops removed ones; switching files resets collapse.
-  const first = recomputeOutline(docA, new Set(), true);
-  const introId = first.outline.flat[0].id;
-  const scopeId = first.outline.flat[1].id;
-  let collapsed = toggleCollapsedId(first.collapsedIds, introId);
-  collapsed = toggleCollapsedId(collapsed, scopeId);
-  assert.ok(collapsed.has(introId) && collapsed.has(scopeId));
-
-  const edited = recomputeOutline(
-    { rootPath: "/p", path: "a.md", sourceText: "# Intro\n## Methods\n" },
-    collapsed,
-    false,
-  );
-  assert.ok(edited.collapsedIds.has(introId), "existing heading stays collapsed across re-parse");
-  assert.ok(!edited.collapsedIds.has(scopeId), "removed heading is pruned from collapsed set");
-
-  const switched = recomputeOutline(docB, edited.collapsedIds, true);
-  assert.equal(switched.collapsedIds.size, 0, "file switch resets collapsed state");
-  assert.deepEqual(switched.outline.flat.map((n) => n.title), ["Other"]);
-
-  const cleared = recomputeOutline(null, edited.collapsedIds, true);
-  assert.equal(cleared.outline.flat.length, 0);
-  assert.equal(cleared.collapsedIds.size, 0);
+  // Re-parsing keeps still-existing collapsed IDs and drops removed ones.
+  const first = parseOutline(docA.path, docA.sourceText);
+  const [introId, scopeId] = first.flat.map((node) => node.id);
+  const collapsed = toggleCollapsedId(toggleCollapsedId(new Set(), introId), scopeId);
+  assert.deepEqual([...collapsed], [introId, scopeId]);
+  assert.deepEqual([...pruneCollapsedIds(collapsed, parseOutline("a.md", "# Intro\n## Methods\n"))], [introId]);
 
   // Direct prune check with empty set.
-  assert.equal(pruneCollapsedIds(new Set(), first.outline).size, 0);
+  assert.equal(pruneCollapsedIds(new Set(), first).size, 0);
 });

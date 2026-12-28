@@ -18,7 +18,6 @@ export const ACTIVITY_BAR_WIDTH = 44;
 export const KEYBOARD_RESIZE_STEP = 16;
 
 export const WIDE_WORKSPACE_BREAKPOINT = 1050;
-export const STACKED_SIDEBAR_BREAKPOINT = 760;
 
 export interface LayoutStorage {
   getItem(key: string): string | null;
@@ -32,14 +31,6 @@ export interface SidebarClampOptions {
 }
 
 export type ResizerKeyboardAction = "decrease" | "increase" | "min" | "max";
-
-export interface ResolvedLayoutWidths {
-  sidebarPx: number;
-  documentPx: number;
-  conversationPx: number;
-  totalUsedPx: number;
-  stackedWorkspace: boolean;
-}
 
 function browserStorage(): LayoutStorage | null {
   try {
@@ -106,46 +97,6 @@ export function documentSplitFrValues(ratio: number): { documentFr: string; conv
   const clamped = clampDocumentRatio(ratio);
   const conv = roundRatio(1 - clamped);
   return { documentFr: `${clamped}fr`, conversationFr: `${conv}fr` };
-}
-
-/** Compute effective pixel column widths for a viewport width without rewriting stored values. */
-export function resolveLayoutWidths(
-  containerWidth: number,
-  stored: { sidebarWidthPx: number | null; documentRatio: number | null },
-  options: SidebarClampOptions & { sidebarCollapsed?: boolean } = {},
-): ResolvedLayoutWidths {
-  const activityBarWidth = options.activityBarWidth ?? ACTIVITY_BAR_WIDTH;
-  const resizerWidth = options.resizerWidth ?? RESIZER_WIDTH;
-  const sidebarCollapsed = options.sidebarCollapsed ?? false;
-  const stackedWorkspace = containerWidth <= WIDE_WORKSPACE_BREAKPOINT;
-
-  const sidebarPx = sidebarCollapsed
-    ? 0
-    : clampSidebarWidth(stored.sidebarWidthPx ?? DEFAULT_SIDEBAR_WIDTH, containerWidth, { activityBarWidth, resizerWidth });
-  const sidebarResizer = sidebarCollapsed ? 0 : resizerWidth;
-  const mainWidth = Math.max(0, containerWidth - activityBarWidth - sidebarPx - sidebarResizer);
-
-  if (stackedWorkspace) {
-    return {
-      sidebarPx,
-      documentPx: mainWidth,
-      conversationPx: mainWidth,
-      totalUsedPx: activityBarWidth + sidebarPx + sidebarResizer + mainWidth,
-      stackedWorkspace: true,
-    };
-  }
-
-  const paneArea = Math.max(0, mainWidth - resizerWidth);
-  const ratio = clampDocumentRatio(stored.documentRatio ?? DEFAULT_DOCUMENT_RATIO, mainWidth, resizerWidth);
-  const documentPx = Math.round(paneArea * ratio);
-  const conversationPx = paneArea - documentPx;
-  return {
-    sidebarPx,
-    documentPx,
-    conversationPx,
-    totalUsedPx: activityBarWidth + sidebarPx + sidebarResizer + documentPx + resizerWidth + conversationPx,
-    stackedWorkspace: false,
-  };
 }
 
 /** Pure drag/keyboard calculation for the sidebar resizer. */

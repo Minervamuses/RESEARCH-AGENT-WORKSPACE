@@ -78,11 +78,11 @@ export function TransitionState({ label }: { label: string }) {
   </section>;
 }
 
-export function LocalRequestState({ creatingSession }: { creatingSession: boolean }) {
+export function LocalRequestState() {
   return <section className="empty-state" aria-labelledby="busy-title">
     <div className="spinner" aria-hidden="true" />
     <p className="section-kicker">LOCAL REQUEST</p>
-    <h3 id="busy-title">{creatingSession ? "Creating your session" : "Checking the local runtime"}</h3>
+    <h3 id="busy-title">Checking the local runtime</h3>
     <p>This check stays on your device and does not call a model provider.</p>
   </section>;
 }

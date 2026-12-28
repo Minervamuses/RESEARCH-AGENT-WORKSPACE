@@ -300,7 +300,7 @@ export default function App() {
   // One suggested requirement of the last turn; gone with the next message, document or conversation.
   const [writingSuggestion, setWritingSuggestion] = useState<WritingSuggestion | null>(null);
   const suggestedRef = useRef(new Set<string>());
-  // Bumped after open, save, and applied operations so the citation panel re-checks.
+  // Bumped when the document is saved or a turn ends, so the citation panel checks again.
   const [citationRefresh, setCitationRefresh] = useState(0);
   const [citationEntries, setCitationEntries] = useState<readonly BibliographyEntryDto[]>([]);
   const inFlight = useRef(false);
@@ -1901,7 +1901,7 @@ export default function App() {
     mode: "normal" | "extended",
   ) => {
     const selected = conversationRef.current.selected;
-    if (selected === null || conversationRef.current.activeTurn !== null) return;
+    if (selected === null || state.session === null) return;
     const operation = beginWorkspaceOperation("Updating session controls");
     if (operation === null) return;
     const isCurrent = () => ownsOperation(operation, workspaceOperation.current);
@@ -1913,9 +1913,7 @@ export default function App() {
       }
       dispatch({
         type: "session-created",
-        session: state.session === null
-          ? data
-          : { ...state.session, ...data },
+        session: { ...state.session, ...data },
       });
       focusComposer(operation);
     } catch (error) {
@@ -1931,7 +1929,7 @@ export default function App() {
     mode: PermissionMode,
   ) => {
     const selected = conversationRef.current.selected;
-    if (selected === null || conversationRef.current.activeTurn !== null) return;
+    if (selected === null || state.session === null) return;
     const operation = beginWorkspaceOperation("Updating session controls");
     if (operation === null) return;
     const generation = operation.generation;
@@ -1951,20 +1949,7 @@ export default function App() {
       }
       dispatch({
         type: "session-created",
-        session: state.session === null
-          ? {
-              sessionId: selected.sessionId,
-              turnCount: 0,
-              graphRecursionLimit: 64,
-              thinkingMode: "normal",
-              permissionMode: updatedMode,
-              slashCommands: [],
-              loadedSkills: [],
-              mcpFamilies: [],
-              startupDiagnostics: [],
-              extensionRevision: 0,
-            }
-          : { ...state.session, permissionMode: updatedMode },
+        session: { ...state.session, permissionMode: updatedMode },
       });
       focusComposer(operation);
     } catch (error) {
@@ -1989,6 +1974,8 @@ export default function App() {
     action: state.activeAction !== null, workspace: workspaceBusy !== null, document: documentBusy,
     citation: citationBusy, approval: pendingApproval !== null, turn: interaction.turnActive,
   });
+  // A turn can change the bibliography through its tools.
+  useEffect(() => { if (!interaction.turnActive) setCitationRefresh((value) => value + 1); }, [interaction.turnActive]);
   const annotationControls = useMemo<AnnotationControls>(() => ({
     annotations: conversation.annotations, references: conversation.draftReferences, disabled: !idle || chooserOpen,
     onChange: (referenceId, comment) => applyConversation({ type: "annotation-changed", referenceId, comment,
@@ -2393,7 +2380,7 @@ export default function App() {
           {state.phase === "stopped" && state.snapshot !== null && state.error === null && <StoppedState
             canStart={canStart} shutdownMessage={shutdownMessage} onStart={() => runLifecycle("start")} />}
           {(state.phase === "starting" || state.phase === "restarting" || state.phase === "shutting-down") && <TransitionState label={phaseLabels[state.phase]} />}
-          {state.phase === "busy" && <LocalRequestState creatingSession={state.activeAction === "session"} />}
+          {state.phase === "busy" && <LocalRequestState />}
           {selectionPreview === null && activeProjectId !== null && state.phase === "backend-ready" && state.diagnostics !== null && <BackendReadyCard
             diagnostics={state.diagnostics} canCreate={canCreateSession} canShutdown={canShutdown}
             onCreate={createSession} onShutdown={() => runLifecycle("shutdown")} />}

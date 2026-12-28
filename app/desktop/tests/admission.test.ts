@@ -14,7 +14,7 @@ test("Restart works whenever a backend exists and asks before it ends a turn", (
   const backend = { activeAction: null, backendExists: true, turnRunning: false };
   assert.equal(restartChoice(backend), "restart");
   assert.equal(restartChoice({ ...backend, turnRunning: true }), "confirm");
-  assert.equal(restartChoice({ ...backend, activeAction: "session" }), "restart");
+  assert.equal(restartChoice({ ...backend, activeAction: "diagnostics" }), "restart");
   assert.equal(restartChoice({ ...backend, activeAction: "diagnostics" }), "restart");
   assert.equal(restartChoice({ ...backend, backendExists: false }), "unavailable");
   for (const activeAction of ["start", "restart", "shutdown"] as const) {

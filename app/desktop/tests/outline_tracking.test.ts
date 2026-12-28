@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
+  emptyOutlineDocument,
+  pruneCollapsedIds,
   createOutlineTracker,
   findActiveHeadingId,
   jumpEditorToOffset,
@@ -9,7 +11,6 @@ import {
   parseOutline,
   performOutlineClick,
   planOutlineUpdate,
-  recomputeOutline,
   resolveActiveOutlineDisplay,
   toggleCollapsedId,
   type EditorOutlineHandle,
@@ -347,11 +348,11 @@ test("live update simulation covers add, delete, rename, re-level, large paste, 
     assert.equal(plan, expectedPlan);
     const resetCollapse = plan === "immediate" || plan === "clear";
     if (resetCollapse) tracker.reset();
-    const result = recomputeOutline(next, collapsed, resetCollapse);
-    collapsed = result.collapsedIds;
-    tracker.setOutline(result.outline);
+    const outline = next === null ? emptyOutlineDocument() : parseOutline(next.path, next.sourceText);
+    collapsed = resetCollapse ? new Set() : pruneCollapsedIds(collapsed, outline);
+    tracker.setOutline(outline);
     prev = next;
-    return result.outline;
+    return outline;
   };
 
   // 1. Open Markdown file.

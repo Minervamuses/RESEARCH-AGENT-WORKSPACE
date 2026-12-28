@@ -137,16 +137,11 @@ export function CitationPanel({
   const documentRef = useRef(document);
   documentRef.current = document;
   const sequence = useRef(0);
+  // The panel starts collapsed with each opened document; its first check decides whether to expand (A7).
   const [expanded, setExpanded] = useState(false);
   /** Problems found by the previous check of this document; null until its first check. */
   const problemsRef = useRef<number | null>(null);
   const bodyId = useId();
-
-  // Each opened document starts collapsed; its first check decides whether to expand (A7).
-  useEffect(() => {
-    setExpanded(false);
-    problemsRef.current = null;
-  }, [document.path]);
 
   const refresh = useCallback(async () => {
     const snapshot = documentRef.current;
@@ -170,7 +165,10 @@ export function CitationPanel({
     }
   }, [api, contextPayload, onEntries]);
 
-  useEffect(() => { void refresh(); }, [refresh, refreshToken, document.path]);
+  useEffect(() => {
+    void refresh();
+    return () => { sequence.current += 1; }; // A check that is still running no longer reports.
+  }, [refresh, refreshToken]);
 
   const jump = useCallback((use: UseLocation) => {
     const selected = selectUse(documentRef.current, inspectedText, use);

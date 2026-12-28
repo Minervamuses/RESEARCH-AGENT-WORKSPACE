@@ -137,8 +137,6 @@ test("lifecycle reducer keeps backend readiness, session readiness, and recovery
   });
   assert.equal(state.phase, "backend-ready");
 
-  state = backendReducer(state, { type: "action-started", action: "session" });
-  assert.equal(state.phase, "busy");
   state = backendReducer(state, { type: "session-created", session });
   assert.equal(state.phase, "session-ready");
 
@@ -217,7 +215,7 @@ test("backend client correlates results by request ID", async () => {
     } as T;
   };
   const client = createBackendClient({ invoke, idFactory: () => requestId });
-  const result = await client.request("runtime.diagnostics", {});
+  const result = await client.requestTracked("runtime.diagnostics", {}).result;
   assert.equal(result.backendVersion, "0.1.0");
   assert.equal(calls.length, 1);
   assert.equal(calls[0].command, "backend_request");
@@ -240,7 +238,7 @@ test("backend client correlates results by request ID", async () => {
     }) as T,
   });
   await assert.rejects(
-    uncorrelatedClient.request("runtime.diagnostics", {}),
+    uncorrelatedClient.requestTracked("runtime.diagnostics", {}).result,
     (error) => error instanceof BackendClientError && error.uiError.source === "protocol",
   );
 });
@@ -329,7 +327,7 @@ test("backend client maps protocol business failures into safe UI errors without
       },
     }) as T,
   });
-  await assert.rejects(client.request("session.create", { loadMcp: false }), (error) => {
+  await assert.rejects(client.requestTracked("session.create", { loadMcp: false }).result, (error) => {
     assert.ok(error instanceof BackendClientError);
     assert.equal(error.uiError.code, "OPENROUTER_NOT_CONFIGURED");
     assert.equal(error.uiError.source, "business");
@@ -363,7 +361,7 @@ test("backend client preserves validated session-turn lifecycle details", async 
   });
 
   await assert.rejects(
-    client.request("session.turn", { submittedContext: packedPlainContext, text: "question", turnId, retry: false }),
+    client.requestTracked("session.turn", { submittedContext: packedPlainContext, text: "question", turnId, retry: false }).result,
     (error) => {
       assert.ok(error instanceof BackendClientError);
       assert.equal(error.uiError.source, "business");
@@ -399,12 +397,12 @@ test("backend client preserves validated extension-apply lifecycle details", asy
   });
 
   await assert.rejects(
-    client.request("extensions.apply", {
+    client.requestTracked("extensions.apply", {
       previewId: "preview-1",
       approvedBindingHashes: [],
       turnId,
       retry: false,
-    }),
+    }).result,
     (error) => {
       assert.ok(error instanceof BackendClientError);
       assert.equal(error.uiError.source, "business");
@@ -461,19 +459,19 @@ test("echo: turn failures compare error.details.turnId", async () => {
       error: { code: "PROVIDER_REQUEST_FAILED", message: "The provider request failed.", retryable: true, details },
     });
     await assert.rejects(
-      resultClient(failure({ ...lifecycle, turnId: echoTurnId })).request(method, params),
+      resultClient(failure({ ...lifecycle, turnId: echoTurnId })).requestTracked(method, params).result,
       (error) => error instanceof BackendClientError && error.uiError.source === "business" &&
         error.uiError.turnLifecycle?.turnId === echoTurnId,
       method,
     );
     await assert.rejects(
-      resultClient(failure({ ...lifecycle, turnId: otherTurnId })).request(method, params),
+      resultClient(failure({ ...lifecycle, turnId: otherTurnId })).requestTracked(method, params).result,
       rejectsAsProtocol,
       method,
     );
     // A request refused before its turn was read shows its own reason.
     await assert.rejects(
-      resultClient(failure({})).request(method, params),
+      resultClient(failure({})).requestTracked(method, params).result,
       (error) => error instanceof BackendClientError && error.uiError.message === "The provider request failed." &&
         error.uiError.turnLifecycle === undefined,
       method,

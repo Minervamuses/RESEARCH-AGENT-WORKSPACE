@@ -114,7 +114,7 @@ export function DocumentPane({ document, dirty, busy, notice, header, writing, e
     <DocumentEditor key={editor.loadId} value={document} onChange={editor.onChange} annotationControls={editor.annotationControls}
       onAddReference={editor.onAddReference} onSave={header.onSave} saveDisabled={busy} citationEntries={editor.citationEntries}
       onCursorLine={editor.onCursorLine} onViewport={editor.onViewport} onHandle={editor.onHandle} />
-    {document !== null && citation !== null && <CitationPanel document={document} onSelect={editor.onChange} {...citation} />}
+    {document !== null && citation !== null && <CitationPanel key={`${document.rootPath}\0${document.path}`} document={document} onSelect={editor.onChange} {...citation} />}
     {conflict !== null && <DocumentConflictPanel conflict={conflict} document={document} busy={busy} onResolve={onResolveConflict} />}
   </section>;
 }

@@ -15,18 +15,11 @@ export interface OutlineViewProps {
   outline: OutlineDocument;
   collapsedIds: ReadonlySet<string>;
   /** External active-section tracker (subscribes without re-rendering App on scroll). */
-  tracker?: OutlineTracker | null;
-  /** Static active heading ID override (used when no tracker is attached, e.g. isolated SSR). */
-  activeId?: string | null;
-  /** Static collapsed ancestor ID override (used when no tracker is attached). */
-  activeAncestorId?: string | null;
+  tracker: OutlineTracker;
   onToggleCollapse: (id: string) => void;
-  onSetCollapsed?: (id: string, collapsed: boolean) => void;
+  onSetCollapsed: (id: string, collapsed: boolean) => void;
   onSelect: (node: OutlineNode) => void;
 }
-
-const subscribeNoop = () => () => {};
-const getNullSnapshot = () => null;
 
 export function documentBasename(path: string): string {
   const normalized = path.replace(/\\/g, "/");
@@ -138,24 +131,15 @@ export function OutlineView({
   documentPath,
   outline,
   collapsedIds,
-  tracker = null,
-  activeId = null,
-  activeAncestorId = null,
+  tracker,
   onToggleCollapse,
   onSetCollapsed,
   onSelect,
 }: OutlineViewProps) {
   const treeRef = useRef<HTMLUListElement>(null);
   const [focusedId, setFocusedId] = useState<string | null>(null);
-  const trackedId = useSyncExternalStore(
-    tracker ? tracker.subscribe : subscribeNoop,
-    tracker ? tracker.getSnapshot : getNullSnapshot,
-    tracker ? tracker.getSnapshot : getNullSnapshot,
-  );
-
-  const display = tracker
-    ? resolveActiveOutlineDisplay(outline, trackedId, collapsedIds)
-    : { activeId, activeAncestorId };
+  const trackedId = useSyncExternalStore(tracker.subscribe, tracker.getSnapshot, tracker.getSnapshot);
+  const display = resolveActiveOutlineDisplay(outline, trackedId, collapsedIds);
 
   const visibleNodes = useMemo(
     () => visibleOutlineNodes(outline.roots, collapsedIds),
@@ -189,13 +173,7 @@ export function OutlineView({
     });
     if (!outcome.handled) return;
     event.preventDefault();
-    if (outcome.collapseChange) {
-      if (onSetCollapsed) {
-        onSetCollapsed(outcome.collapseChange.id, outcome.collapseChange.collapsed);
-      } else if (outcome.collapseChange.collapsed !== collapsedIds.has(outcome.collapseChange.id)) {
-        onToggleCollapse(outcome.collapseChange.id);
-      }
-    }
+    if (outcome.collapseChange) onSetCollapsed(outcome.collapseChange.id, outcome.collapseChange.collapsed);
     if (outcome.nextFocusId !== null && outcome.nextFocusId !== rovingFocusId) {
       setFocusedId(outcome.nextFocusId);
       focusNodeButton(outcome.nextFocusId);
@@ -203,7 +181,7 @@ export function OutlineView({
     if (outcome.activateNode) {
       onSelect(outcome.activateNode);
     }
-  }, [visibleNodes, collapsedIds, rovingFocusId, onSetCollapsed, onToggleCollapse, focusNodeButton, onSelect]);
+  }, [visibleNodes, collapsedIds, rovingFocusId, onSetCollapsed, focusNodeButton, onSelect]);
 
   useEffect(() => {
     const list = treeRef.current;

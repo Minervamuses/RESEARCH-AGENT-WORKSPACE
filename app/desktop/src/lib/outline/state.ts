@@ -1,6 +1,5 @@
 // Pure scheduling and collapse-state helpers for useDocumentOutline.
 
-import { parseOutline } from "./index.ts";
 import type { OutlineDocument } from "./types.ts";
 
 export const OUTLINE_DEBOUNCE_MS = 180;
@@ -57,18 +56,4 @@ export function toggleCollapsedId(collapsedIds: ReadonlySet<string>, id: string)
   if (next.has(id)) next.delete(id);
   else next.add(id);
   return next;
-}
-
-/** Parse and reconcile collapse state synchronously (used on file open or stale-click refresh). */
-export function recomputeOutline(
-  input: OutlineSourceInput | null,
-  previousCollapsed: ReadonlySet<string>,
-  resetCollapse: boolean,
-): { outline: OutlineDocument; collapsedIds: Set<string> } {
-  if (input === null) {
-    return { outline: emptyOutlineDocument(), collapsedIds: new Set() };
-  }
-  const outline = parseOutline(input.path, input.sourceText);
-  const collapsedIds = resetCollapse ? new Set<string>() : pruneCollapsedIds(previousCollapsed, outline);
-  return { outline, collapsedIds };
 }
