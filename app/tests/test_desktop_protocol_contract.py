@@ -32,11 +32,6 @@ FIXTURES = json.loads((PROTOCOL_DIR / "fixtures.json").read_text(encoding="utf-8
 
 def test_protocol_manifest_safety_invariants() -> None:
     assert CONTRACT["protocolVersion"] == 1
-    assert CONTRACT["maxLineBytes"] == 2 * 1024 * 1024
-    assert CONTRACT["fullTextResultMethods"] == [
-        "session.turn",
-        "session.transcript",
-    ]
     assert set(CONTRACT["processEventOrigins"]) == set(CONTRACT["processEvents"])
     assert all(
         set(origins) <= {"python", "rust"}
@@ -410,13 +405,14 @@ def test_shared_trace_fixture(case: dict) -> None:
         assert raised.value.code == case["errorCode"]
 
 
-def test_protocol_line_limit_is_measured_in_utf8_bytes() -> None:
+def test_protocol_line_limit_is_measured_in_utf8_bytes(monkeypatch) -> None:
+    monkeypatch.setattr("agent.desktop.protocol.MAX_PROTOCOL_LINE_BYTES", 3_000)
     oversized = json.dumps(
-        {"padding": "界" * CONTRACT["maxLineBytes"]},
+        {"padding": "界" * 1_000},
         ensure_ascii=False,
         separators=(",", ":"),
     )
-    with pytest.raises(ProtocolError, match="2 MiB"):
+    with pytest.raises(ProtocolError, match="too large"):
         parse_line(oversized)
 
 

@@ -233,7 +233,12 @@ export function backendReducer(state: BackendUiState, action: BackendUiAction): 
         ...state,
         phase: "degraded",
         error: normalizeUiError(
-          { code: "PROTOCOL_INVALID", message: "The backend reported a protocol error.", retryable: true },
+          {
+            code: "PROTOCOL_INVALID",
+            message: "The backend reported a protocol error.",
+            ...action.message.data,
+            retryable: true,
+          },
           "protocol",
         ),
         activeAction: null,
@@ -417,6 +422,8 @@ function normalizeBusinessError(
   if (!carriesTurnLifecycle(request.method)) {
     return normalized;
   }
+  // A request refused before its turn was read has no turn to describe.
+  if (Object.keys(error.details).length === 0) return normalized;
   const turnLifecycle = parseTurnLifecycleDetails(error.details);
   if (turnLifecycle.turnId !== request.params.turnId) {
     throw new Error("error.details.turnId must match params.turnId");

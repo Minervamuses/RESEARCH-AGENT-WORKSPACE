@@ -24,7 +24,6 @@ CONTRACT = json.loads((PROTOCOL_DIR / "contract.json").read_text(encoding="utf-8
 METHODS = {item["name"]: item for item in CONTRACT["methods"]}
 PROTOCOL_VERSION = int(CONTRACT["protocolVersion"])
 MAX_PROTOCOL_LINE_BYTES = int(CONTRACT["maxLineBytes"])
-FULL_TEXT_RESULT_METHODS = frozenset(CONTRACT["fullTextResultMethods"])
 
 _UTC_TIMESTAMP = re.compile(
     r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$"
@@ -549,7 +548,7 @@ def parse_line(line: str | bytes) -> dict[str, Any]:
         except UnicodeDecodeError:
             _invalid("Protocol line is not valid UTF-8")
     if len(line.encode("utf-8")) > MAX_PROTOCOL_LINE_BYTES:
-        _invalid("Protocol line exceeds the 2 MiB limit")
+        _invalid("The message is too large to pass between the app and its backend")
     try:
         value = json.loads(
             line,
@@ -657,27 +656,6 @@ def encode_message(message: dict[str, Any]) -> str:
     The builders (`request_event`, `process_event`, `success_result`,
     `failure_result`) validate each message once; encoding does not repeat it.
     """
-    return _encode_message(message, enforce_line_limit=True)
-
-
-def encode_success_result(
-    request_id: str,
-    method: str,
-    data: dict[str, Any],
-) -> str:
-    """Serialize a method-correlated success, preserving complete trusted text."""
-    message = success_result(request_id, method, data)
-    return _encode_message(
-        message,
-        enforce_line_limit=method not in FULL_TEXT_RESULT_METHODS,
-    )
-
-
-def _encode_message(
-    message: dict[str, Any],
-    *,
-    enforce_line_limit: bool,
-) -> str:
     try:
         encoded = json.dumps(
             message,
@@ -690,6 +668,11 @@ def _encode_message(
         raise ProtocolError(
             "PROTOCOL_INVALID", "Protocol message is not strict JSON."
         ) from exc
-    if enforce_line_limit and len(encoded_bytes) > MAX_PROTOCOL_LINE_BYTES:
-        _invalid("Protocol line exceeds the 2 MiB limit")
+    if len(encoded_bytes) > MAX_PROTOCOL_LINE_BYTES:
+        _invalid("The message is too large to pass between the app and its backend")
     return encoded + "\n"
+
+
+def encode_success_result(request_id: str, method: str, data: dict[str, Any]) -> str:
+    """Validate and serialize a success result."""
+    return encode_message(success_result(request_id, method, data))

@@ -354,3 +354,15 @@ def test_an_author_range_is_the_authorization_even_for_the_whole_document(tmp_pa
     assert (base["rangeStartUtf16"], base["rangeEndUtf16"]) == (5, 9)
     with pytest.raises(EditRefused, match="inside the range"):
         bind(documents, second, author_range=True, original_text="別處")
+
+
+def test_a_conflict_in_a_large_chapter_can_be_shown(tmp_path):
+    """Three copies of the text travel in one message; until 2026-12-28 this ended the backend at 2 MiB."""
+    from agent.desktop.protocol import encode_success_result, parse_line
+
+    documents, path, base = workspace(tmp_path, "x" * 900_000)
+    path.write_text("y" * 900_000, encoding="utf-8")
+    result = documents.save({**base, "sourceText": "z" * 900_000, "editorRevision": 1})
+    assert result["status"] == "conflict"
+    line = encode_success_result("00000000-0000-4000-8000-000000000001", "document.save", result)
+    assert parse_line(line)["ok"] is True

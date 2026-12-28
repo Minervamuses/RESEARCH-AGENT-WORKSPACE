@@ -24,6 +24,7 @@ from agent.desktop.protocol import (
     request_event,
     request_id_from_invalid_line,
 )
+from agent.conversations import truncate_utf8
 from agent.diagnostics import (
     attach_incident,
     incident_reference,
@@ -199,7 +200,7 @@ class DesktopServer:
                 await self._protocol_failure(
                     ProtocolError(
                         "PROTOCOL_INVALID",
-                        "Protocol line exceeds the 2 MiB limit.",
+                        "The message is too large to pass between the app and its backend",
                     ),
                     None,
                 )
@@ -342,7 +343,7 @@ def write_bootstrap_error(
     """Emit one valid process-level error before the asyncio server exists."""
     envelope = process_event(
         "backend.protocol_error",
-        {"code": code, "message": message},
+        {"code": code, "message": bounded_error_message(message)},
     )
     stream.write(encode_message(envelope))
     stream.flush()
@@ -373,11 +374,13 @@ def main() -> None:
         )
         exit_code = 2
     except Exception as exc:
-        logger.exception("Desktop backend bootstrap failed")
+        incident, _is_new = attach_incident(exc)
+        logger.exception("Desktop backend bootstrap failed (incident %s)", incident)
         write_bootstrap_error(
             protocol_stdout,
             "INTERNAL_ERROR",
-            "The desktop backend could not start.",
+            f"The desktop backend could not start: {truncate_utf8(str(exc), 1_024)} "
+            + incident_reference(incident, exc),
         )
         exit_code = 1
     finally:

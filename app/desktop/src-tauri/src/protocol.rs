@@ -25,17 +25,9 @@ pub struct Framework {
     pub max_line_bytes: usize,
     pub request_id_max_bytes: usize,
     pub error_message_max_bytes: usize,
-    pub full_text_result_methods: Vec<String>,
     pub process_events: Vec<String>,
     pub process_event_origins: HashMap<String, Vec<String>>,
     pub forbidden_data_key_fragments: Vec<String>,
-}
-
-impl Framework {
-    /// Whether a successful result of `method` may exceed the line limit.
-    pub fn allows_full_text_result(&self, method: &str) -> bool {
-        self.full_text_result_methods.iter().any(|name| name == method)
-    }
 }
 
 /// Framework values parsed once from the contract compiled into the binary.
@@ -507,18 +499,11 @@ mod tests {
             json!(framework.error_message_max_bytes),
             contract["errorMessageMaxBytes"]
         );
-        assert_eq!(
-            json!(framework.full_text_result_methods),
-            contract["fullTextResultMethods"]
-        );
         assert_eq!(json!(framework.process_events), contract["processEvents"]);
         assert_eq!(
             json!(framework.forbidden_data_key_fragments),
             contract["forbiddenDataKeyFragments"]
         );
-        assert!(framework.allows_full_text_result("session.turn"));
-        assert!(framework.allows_full_text_result("session.transcript"));
-        assert!(!framework.allows_full_text_result("runtime.diagnostics"));
     }
 
     #[test]

@@ -231,14 +231,14 @@ class _TurnOps:
             except Exception as exc:
                 owner.error = self._stop_cleanup_error(exc)
                 failure = exc
-            lifecycle = self._with_turn_lifecycle(
+            # Only a turn without a response needs the saved conversation read again.
+            lifecycle = response if response is not None else self._with_turn_lifecycle(
                 DesktopServiceError("TURN_CANCELLED", "The current turn was stopped."),
                 "session.turn", params,
             ).details
             owner.result = {
                 "sessionId": session.session_id, "turnId": owner.turn_id,
-                **({key: response[key] for key in ("state", "accepted", "persisted")}
-                   if response is not None else lifecycle),
+                **{key: lifecycle[key] for key in ("state", "accepted", "persisted")},
             }
             if owner.result["state"] == "pending":
                 owner.error = DesktopServiceError(

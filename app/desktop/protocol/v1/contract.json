@@ -1,7 +1,6 @@
 {
   "protocolVersion": 1,
-  "maxLineBytes": 2097152,
-  "fullTextResultMethods": ["session.turn", "session.transcript"],
+  "maxLineBytes": 268435456,
   "requestIdMaxBytes": 128,
   "errorMessageMaxBytes": 4096,
   "requestEvents": [

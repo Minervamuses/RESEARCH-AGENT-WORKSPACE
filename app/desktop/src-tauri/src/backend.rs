@@ -1121,7 +1121,7 @@ fn spawn_stdout_reader(
     thread::spawn(move || {
         let mut reader = BufReader::new(stdout);
         loop {
-            match read_protocol_line(&mut reader, &core, generation) {
+            match read_protocol_line(&mut reader, framework().max_line_bytes) {
                 Ok(Some(bytes)) => {
                     let Ok(line) = std::str::from_utf8(&bytes) else {
                         fatal_generation(&core, generation, BridgeError::protocol(), true);
@@ -1219,30 +1219,19 @@ enum ReadLineError {
     Io,
 }
 
+/// Read one line. The limit only stops a runaway child; ordinary answers and
+/// documents stay far below it.
 fn read_protocol_line<R: BufRead>(
     reader: &mut R,
-    core: &SupervisorCore,
-    generation: u64,
+    limit: usize,
 ) -> Result<Option<Vec<u8>>, ReadLineError> {
     let mut line = Vec::new();
     let read = reader
-        .take((framework().max_line_bytes + 2) as u64)
+        .take((limit + 2) as u64)
         .read_until(b'\n', &mut line)
         .map_err(|_| ReadLineError::Io)?;
     if read == 0 {
         return Ok(None);
-    }
-    let bounded_line_ended = line.last() == Some(&b'\n');
-    let bounded_content_len = line.len().saturating_sub(usize::from(bounded_line_ended));
-    if bounded_content_len > framework().max_line_bytes {
-        if !allows_oversized_success_prefix(core, generation, &line) {
-            return Err(ReadLineError::Oversized);
-        }
-        if !bounded_line_ended {
-            reader
-                .read_until(b'\n', &mut line)
-                .map_err(|_| ReadLineError::Io)?;
-        }
     }
     if line.last() == Some(&b'\n') {
         line.pop();
@@ -1250,26 +1239,10 @@ fn read_protocol_line<R: BufRead>(
     if line.last() == Some(&b'\r') {
         line.pop();
     }
-    Ok(Some(line))
-}
-
-fn allows_oversized_success_prefix(core: &SupervisorCore, generation: u64, prefix: &[u8]) -> bool {
-    let state = lock_state(core);
-    if state.snapshot.generation != generation {
-        return false;
+    if line.len() > limit {
+        return Err(ReadLineError::Oversized);
     }
-    state.pending.iter().any(|(request_id, pending)| {
-        if !framework().allows_full_text_result(&pending.method) {
-            return false;
-        }
-        let request_id = serde_json::to_string(request_id)
-            .expect("canonical request IDs always serialize as JSON strings");
-        let expected = format!(
-            r#"{{"protocolVersion":{},"messageType":"result","requestId":{},"ok":true,"data":{{"#,
-            framework().protocol_version, request_id
-        );
-        prefix.starts_with(expected.as_bytes())
-    })
+    Ok(Some(line))
 }
 
 fn handle_python_line(
@@ -1298,22 +1271,6 @@ fn handle_python_line(
             );
             bridge_protocol_violation(violation)
         })?;
-    if line.len() > framework().max_line_bytes {
-        let full_text_result = match &parsed {
-            ProtocolMessage::Result(result) if result.ok => {
-                let state = lock_state(core);
-                state.snapshot.generation == generation
-                    && state
-                        .pending
-                        .get(&result.request_id)
-                        .is_some_and(|pending| framework().allows_full_text_result(&pending.method))
-            }
-            _ => false,
-        };
-        if !full_text_result {
-            return Err(BridgeError::protocol());
-        }
-    }
     match parsed {
         ProtocolMessage::Request(_) => return Err(BridgeError::protocol()),
         ProtocolMessage::Event(event) => {
@@ -1361,14 +1318,10 @@ fn handle_python_line(
                     .get("code")
                     .and_then(Value::as_str)
                     .unwrap_or("PROTOCOL_INVALID");
-                let error = if code == "RUNTIME_WRONG_CONDA_ENV" {
-                    BridgeError::new(
-                        "RUNTIME_WRONG_CONDA_ENV",
-                        "The backend is not running in the required Conda app environment.",
-                        false,
-                    )
-                } else {
-                    BridgeError::protocol()
+                // Python redacts and bounds this text; it says what went wrong and where the log is.
+                let error = match event.data.get("message").and_then(Value::as_str) {
+                    Some(message) => BridgeError::new(code, message, false),
+                    None => BridgeError::protocol(),
                 };
                 let starting = {
                     let mut state = lock_state(core);
@@ -1636,7 +1589,7 @@ if MODE == 'timeout':
     time.sleep(5)
     raise SystemExit(0)
 if MODE == 'wrong_env':
-    send({{'protocolVersion':1,'messageType':'event','event':'backend.protocol_error','data':{{'code':'RUNTIME_WRONG_CONDA_ENV','message':'wrong environment'}}}})
+    send({{'protocolVersion':1,'messageType':'event','event':'backend.protocol_error','data':{{'code':'RUNTIME_WRONG_CONDA_ENV','message':'Start it from the app environment.'}}}})
     time.sleep(5)
     raise SystemExit(2)
 if MODE == 'wrong_version':
@@ -1657,23 +1610,6 @@ for raw in sys.stdin:
         print('{{not-json', flush=True)
         time.sleep(5)
         continue
-    if MODE == 'oversized':
-        print('x' * (2 * 1024 * 1024 + 1), flush=True)
-        time.sleep(5)
-        continue
-    if MODE in ('oversized_no_newline', 'oversized_malformed', 'oversized_event', 'oversized_failure'):
-        if MODE == 'oversized_no_newline':
-            output = 'x' * (2 * 1024 * 1024 + 4096)
-        elif MODE == 'oversized_malformed':
-            output = '{{"protocolVersion":1,' + ('x' * (2 * 1024 * 1024 + 4096))
-        elif MODE == 'oversized_event':
-            output = json.dumps({{'protocolVersion':1,'messageType':'event','requestId':request_id,'sequence':1,'event':'stage.changed','data':{{'stage':'x' * (2 * 1024 * 1024 + 4096)}}}}, separators=(',', ':'))
-        else:
-            output = json.dumps({{'protocolVersion':1,'messageType':'result','requestId':request_id,'ok':False,'error':{{'code':'FAIL','message':'x' * (2 * 1024 * 1024 + 4096),'retryable':False,'details':{{}}}}}}, separators=(',', ':'))
-        sys.stdout.write(output)
-        sys.stdout.flush()
-        time.sleep(5)
-        continue
     if MODE == 'output_close':
         os.close(sys.stdout.fileno())
         time.sleep(5)
@@ -1683,10 +1619,6 @@ for raw in sys.stdin:
         os.close(sys.stdout.fileno())
         time.sleep(0.1)
         os._exit(7)
-    if MODE == 'oversized_success':
-        send({{'protocolVersion':1,'messageType':'result','requestId':request_id,'ok':True,'data':{{'pythonVersion':'x' * (2 * 1024 * 1024 + 4096)}}}})
-        time.sleep(5)
-        continue
     if MODE == 'forbidden_event':
         send({{'protocolVersion':1,'messageType':'event','requestId':request_id,'sequence':1,'event':'stage.changed','data':{{'stage':'x','apiKey':'leak'}}}})
         time.sleep(5)
@@ -1955,7 +1887,7 @@ if MODE == 'slow_graceful':
     }
 
     #[test]
-    fn wrong_environment_bootstrap_is_safe_and_degraded() {
+    fn a_startup_failure_keeps_its_own_message() {
         let (supervisor, _script, _events) = supervisor("wrong_env");
         let snapshot = supervisor.start();
         assert_eq!(snapshot.lifecycle, BackendLifecycle::Degraded);
@@ -1963,7 +1895,7 @@ if MODE == 'slow_graceful':
         assert_eq!(snapshot, supervisor.snapshot());
         let error = snapshot.last_error.as_ref().expect("startup error");
         assert_eq!(error.code, "RUNTIME_WRONG_CONDA_ENV");
-        assert!(!error.message.contains("wrong environment"));
+        assert_eq!(error.message, "Start it from the app environment.");
     }
 
     #[test]
@@ -2005,11 +1937,9 @@ if MODE == 'slow_graceful':
     }
 
     #[test]
-    fn malformed_oversized_and_wrong_id_output_fail_the_pending_request() {
+    fn malformed_and_wrong_id_output_fail_the_pending_request() {
         for mode in [
             "malformed",
-            "oversized",
-            "oversized_success",
             "forbidden_event",
             "wrong_id",
         ] {
@@ -2023,56 +1953,20 @@ if MODE == 'slow_graceful':
     }
 
     #[test]
-    fn ordinary_no_newline_input_stops_after_the_bounded_prefix() {
-        let supervisor = BackendSupervisor::new(Arc::new(|_| {}));
-        let input = vec![b'x'; framework().max_line_bytes + 16_384];
-        let mut reader = BufReader::new(Cursor::new(input));
-
+    fn a_runaway_line_stops_at_the_limit_and_an_ordinary_one_passes_whole() {
+        let mut reader = BufReader::new(Cursor::new(vec![b'x'; 5_000]));
         assert!(matches!(
-            read_protocol_line(&mut reader, &supervisor.core, 0),
+            read_protocol_line(&mut reader, 1_000),
             Err(ReadLineError::Oversized)
         ));
-        assert_eq!(
-            reader.stream_position().expect("reader position") as usize,
-            framework().max_line_bytes + 2
-        );
-    }
+        assert_eq!(reader.stream_position().expect("reader position"), 1_002);
 
-    #[test]
-    fn oversized_non_success_stdout_fails_at_the_bounded_framing_limit() {
-        for mode in [
-            "oversized_no_newline",
-            "oversized_malformed",
-            "oversized_event",
-            "oversized_failure",
-        ] {
-            let (supervisor, _script, _events) = supervisor(mode);
-            assert_eq!(supervisor.start().lifecycle, BackendLifecycle::Ready);
-            let started = Instant::now();
-            let error = supervisor
-                .request(json!({
-                    "protocolVersion": 1,
-                    "messageType": "request",
-                    "requestId": REQUEST_ID,
-                    "method": "session.turn",
-                    "params": {
-                        "text": "prompt",
-                        "turnId": "123e4567e89b42d3a456426614174000",
-                        "retry": false,
-                    },
-                }))
-                .expect_err(mode);
-            assert_eq!(error.code, "PROTOCOL_INVALID", "{mode}");
-            assert!(
-                started.elapsed() < Duration::from_secs(2),
-                "{mode} waited for the backend's five-second sleep"
-            );
-            assert_eq!(supervisor.snapshot().pending_requests, 0, "{mode}");
-            assert!(
-                supervisor.wait_until_stopped(Duration::from_secs(1)),
-                "{mode}"
-            );
+        let mut reader = BufReader::new(Cursor::new(b"first\r\nsecond".to_vec()));
+        for expected in ["first", "second"] {
+            let line = read_protocol_line(&mut reader, 6).ok().flatten();
+            assert_eq!(line.as_deref(), Some(expected.as_bytes()));
         }
+        assert!(matches!(read_protocol_line(&mut reader, 6), Ok(None)));
     }
 
     #[test]

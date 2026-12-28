@@ -448,7 +448,7 @@ function rejectsAsProtocol(error: unknown): boolean {
   return error instanceof BackendClientError && error.uiError.source === "protocol";
 }
 
-test("echo: turn failures compare error.details.turnId and require lifecycle details", async () => {
+test("echo: turn failures compare error.details.turnId", async () => {
   const lifecycle = { state: "failed", accepted: true, persisted: true };
   const cases = [
     ["session.turn", { text: "question", turnId: echoTurnId, retry: false }],
@@ -470,7 +470,13 @@ test("echo: turn failures compare error.details.turnId and require lifecycle det
       rejectsAsProtocol,
       method,
     );
-    await assert.rejects(resultClient(failure({})).request(method, params), rejectsAsProtocol, method);
+    // A request refused before its turn was read shows its own reason.
+    await assert.rejects(
+      resultClient(failure({})).request(method, params),
+      (error) => error instanceof BackendClientError && error.uiError.message === "The provider request failed." &&
+        error.uiError.turnLifecycle === undefined,
+      method,
+    );
   }
 });
 

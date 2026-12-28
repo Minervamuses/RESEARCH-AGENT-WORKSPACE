@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from agent.desktop.protocol import MAX_PROTOCOL_LINE_BYTES, PROTOCOL_VERSION, ProtocolError, parse_line
+from agent.desktop.protocol import PROTOCOL_VERSION, ProtocolError, parse_line
 from agent.desktop.server import DesktopServer, ProtocolWriter
 from agent.desktop.service import DesktopService
 
@@ -67,13 +67,10 @@ def _turn_params(text: str, request_id: str) -> dict[str, Any]:
 
 
 def _messages(output: io.StringIO) -> list[dict[str, Any]]:
-    """Every line must parse alone; one full-text result may be over the ordinary line limit."""
+    """Every line must parse alone."""
     lines = output.getvalue().splitlines()
     assert lines
-    return [
-        parse_line(line) if len(line.encode()) <= MAX_PROTOCOL_LINE_BYTES else json.loads(line)
-        for line in lines
-    ]
+    return [parse_line(line) for line in lines]
 
 
 def test_malformed_input_does_not_stop_later_requests(
@@ -704,7 +701,10 @@ def test_bootstrap_failure_is_recorded_in_the_diagnostic_log(
     assert exc_info.value.code == 1
     assert "Desktop backend bootstrap failed" in text
     assert "RuntimeError: bootstrap exploded" in text
-    assert '"code":"INTERNAL_ERROR"' in capsys.readouterr().out
+    [shown] = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert shown["data"]["code"] == "INTERNAL_ERROR"
+    assert "bootstrap exploded" in shown["data"]["message"]
+    assert str(tmp_path / "desktop-backend.log") in shown["data"]["message"]
 
 
 def test_dynamic_service_error_redacts_credentials_and_truncates_safely(
