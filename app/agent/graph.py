@@ -23,10 +23,12 @@ from agent.tools.access import resolve_tool_access
 from agent.tools import inventory as tool_inventory
 from agent.turns.safety import (
     build_empty_upstream_message,
+    build_finish_notice,
     build_recovery_message,
     content_text,
     find_content_tool_protocol_artifact,
     final_response_problem,
+    finish_problem,
     has_tool_results,
     last_user_text,
 )
@@ -40,7 +42,7 @@ _EMPTY_RESPONSE_RETRY_LIMIT = 2
 
 
 def _is_empty_model_response(message: AIMessage) -> bool:
-    """A reply with no text, no tool calls, and no malformed tool calls.
+    """A reply with no text, no tool calls, no malformed tool calls, and no stated reason.
 
     This is upstream flakiness (typically a lone EOS token), not a reasoning
     failure: structured or malformed tool responses are excluded so they keep
@@ -50,7 +52,24 @@ def _is_empty_model_response(message: AIMessage) -> bool:
         not (getattr(message, "tool_calls", None) or [])
         and not (getattr(message, "invalid_tool_calls", None) or [])
         and not content_text(message.content).strip()
+        and finish_problem(message) is None
     )
+
+
+def _with_finish_notice(message: AIMessage, user_input: str) -> AIMessage:
+    """Say in the answer itself when the provider cut it short or refused it."""
+    problem = finish_problem(message)
+    if problem is None:
+        return message
+    has_text = bool(content_text(message.content).strip())
+    notice = build_finish_notice(problem, user_input=user_input, has_text=has_text)
+    if not has_text:
+        content = notice
+    elif isinstance(message.content, list):
+        content = [*message.content, {"type": "text", "text": f"\n\n{notice}"}]
+    else:
+        content = f"{message.content}\n\n{notice}"
+    return _with_recovery_metadata(message.model_copy(update={"content": content}), f"provider:{problem}")
 
 
 def _strip_tool_calls(message: AIMessage) -> tuple[AIMessage, int]:
@@ -248,6 +267,19 @@ def build_graph(
             )
             return {"messages": [response]}
 
+        problem = finish_problem(response)
+        if problem is not None and not content_text(response.content).strip():
+            # Refused, or cut off before any text: the same request would end the same way.
+            log_model_response(
+                response,
+                stage="initial",
+                issue=problem,
+                dropped_tool_calls=dropped,
+                graph_steps_remaining=graph_steps_remaining,
+                messages=messages,
+            )
+            return {"messages": [_with_finish_notice(response, last_user_text(messages))]}
+
         issue = find_content_tool_protocol_artifact(
             response.content,
             tool_names=tool_names,
@@ -269,7 +301,7 @@ def build_graph(
                 response = _with_recovery_metadata(
                     response, "finalized:graph_recursion_limit"
                 )
-            return {"messages": [response]}
+            return {"messages": [_with_finish_notice(response, last_user_text(messages))]}
 
         repaired = yield model, [*prompt_messages, _REPAIR_INSTRUCTION]
         repaired, repair_dropped = _strip_tool_calls(repaired)
@@ -293,9 +325,9 @@ def build_graph(
             recovery_reason = f"repaired:{issue}"
             if force_final:
                 recovery_reason = f"repaired:graph_recursion_limit:{issue}"
-            return {"messages": [
-                _with_recovery_metadata(repaired, recovery_reason)
-            ]}
+            return {"messages": [_with_finish_notice(
+                _with_recovery_metadata(repaired, recovery_reason), last_user_text(messages),
+            )]}
 
         log_recovery_fallback(
             issue=issue,

@@ -43,7 +43,7 @@ from agent.conversations.models import passage_comments, validate_project_id
 from agent.thinking.orchestrator import FusionOrchestrator
 from agent.graph import build_graph
 from agent.turns.execution import execute_graph
-from agent.turns.trace import format_tool_counts
+from agent.turns.trace import format_tool_counts, tool_status
 from agent.llm.thinking import (
     get_chat_model_for_role,
     get_fusion_aggregator_model,
@@ -500,17 +500,17 @@ class ChatSession:
             if call_id is not None and len(call_id.encode("utf-8")) > MAX_IDENTIFIER_BYTES:
                 call_id = None
             result = results.get(call_id or "")
-            status = "failed" if getattr(result, "status", None) == "error" else "ok"
+            status = tool_status(result)
             try:
                 summaries.append(ToolActivitySummary(
                     call_id=call_id,
                     name=name,
                     status=status,
-                    summary=(
-                        "Tool execution failed."
-                        if status == "failed"
-                        else "Tool execution completed."
-                    ),
+                    summary={
+                        "ok": "Tool execution completed.",
+                        "failed": "Tool execution failed.",
+                        "denied": "Tool execution was denied.",
+                    }[status],
                 ))
             except ConversationValidationError:
                 continue

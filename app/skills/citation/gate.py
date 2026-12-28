@@ -12,11 +12,12 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-MARKER_RE = re.compile(r"\[\[([^\[\]]*)\]\]")
+# Only these bodies are citation markers; other double brackets (pandas, shell, TOML, wiki links) are text.
+MARKER_RE = re.compile(r"\[\[(\s*(?:(?:user-)?cite:[^\[\]<>]*|citation-needed)\s*)\]\]")
 CITE_MARKER_RE = re.compile(r"^cite:(\S+)$")
 CITATION_NEEDED = "citation-needed"
 
-_FENCE_RE = re.compile(r"```.*?(?:```|\Z)", re.DOTALL)
+_FENCE_RE = re.compile(r"(```|~~~).*?(?:\1|\Z)", re.DOTALL)
 _INLINE_CODE_RE = re.compile(r"`[^`\n]*`")
 
 

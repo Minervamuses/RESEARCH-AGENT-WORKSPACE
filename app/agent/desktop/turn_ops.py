@@ -26,7 +26,7 @@ from agent.document_context import (
 from agent.ingest import LocalWorkScope, run_local_work
 from agent.session import ChatSession, READ_ONLY_DOCUMENT_SKILLS, TurnOptions
 from agent.skills.runtime import resolve_skill_references
-from agent.turns.safety import content_text
+from agent.turns.trace import tool_status
 from agent.desktop.errors import DesktopServiceError, EventSink
 from agent.desktop.extension_ops import _MAX_LOCAL_COMMAND_BYTES
 from agent.desktop.turn_context import (
@@ -740,7 +740,7 @@ class _TurnOps:
                 continue
             name = truncate_utf8(name, 256)
             call_id = truncate_utf8(call_id, 256) if call_id else ""
-            status = self._tool_message_status(message)
+            status = tool_status(message)
             summary: dict[str, str] = {"name": name, "status": status}
             if call_id:
                 summary["callId"] = call_id
@@ -749,18 +749,3 @@ class _TurnOps:
                 "tool.failed" if status in {"failed", "denied"} else "tool.finished",
                 dict(summary),
             )
-
-    @staticmethod
-    def _tool_message_status(message: ToolMessage) -> str:
-        text = content_text(message.content)
-        if getattr(message, "status", None) == "error":
-            if "tool not available in the current mode" in text.casefold():
-                return "denied"
-            return "failed"
-        try:
-            payload = json.loads(text)
-        except (json.JSONDecodeError, TypeError):
-            payload = None
-        if isinstance(payload, dict) and payload.get("approved") is False:
-            return "denied"
-        return "ok"

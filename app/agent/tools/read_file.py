@@ -37,7 +37,7 @@ TOOL_DESCRIPTION = (
 
 MAX_BYTES = 1_048_576
 SKILL_RESOURCE_DIRS = frozenset({"references", "assets", "scripts"})
-SENSITIVE_BASENAME_PREFIXES = ("credentials", "token", "secret", "secrets")
+SENSITIVE_STEMS = frozenset({"credentials", "token", "secret", "secrets"})
 
 
 def _error(message: str) -> str:
@@ -62,7 +62,7 @@ def _is_sensitive_path(path: Path) -> bool:
         return True
     if name == "id_rsa" or name.startswith("id_rsa."):
         return True
-    return any(name.startswith(prefix) for prefix in SENSITIVE_BASENAME_PREFIXES)
+    return name.split(".")[0] in SENSITIVE_STEMS
 
 
 def _read_file(

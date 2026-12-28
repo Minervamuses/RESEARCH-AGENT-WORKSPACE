@@ -1,8 +1,11 @@
 """Utilities for normalized turn tool-call traces."""
 
+import json
 from collections import Counter
 
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
+
+from agent.turns.safety import content_text
 
 
 def extract_tool_calls(messages: list[BaseMessage]) -> list[dict]:
@@ -46,3 +49,19 @@ def group_tool_messages_by_call_id(messages: list[BaseMessage]) -> dict[str, lis
         if call_id:
             tool_messages.setdefault(str(call_id), []).append(message)
     return tool_messages
+
+
+def tool_status(message: ToolMessage | None) -> str:
+    """``ok``, ``failed`` or ``denied``, for the live event and the saved turn alike."""
+    if message is None:
+        return "ok"
+    text = content_text(message.content)
+    if getattr(message, "status", None) == "error":
+        # The wording of PolicyToolNode's refusals.
+        refused = ("tool error: tool not available in the current mode", "tool error: operation denied by user")
+        return "denied" if text.casefold().startswith(refused) else "failed"
+    try:
+        payload = json.loads(text)
+    except ValueError:
+        return "ok"
+    return "denied" if isinstance(payload, dict) and payload.get("approved") is False else "ok"

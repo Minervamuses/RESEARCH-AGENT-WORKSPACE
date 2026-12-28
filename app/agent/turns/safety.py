@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterable
 
@@ -10,14 +11,20 @@ from langchain_core.messages import HumanMessage, ToolMessage
 from agent.llm.text import normalize_content
 
 
-_PROTOCOL_SENTINEL_RE = re.compile(
-    r"<\s*[|｜]?\s*tool[\s_▁-]*calls?[\s_▁-]*(?:begin|end)"
-    r"\s*[|｜]?\s*>"
+# Provider-internal markers of a tool call that arrived as text. They count only
+# where a leak puts them: at the start of a line.
+_SENTINEL_RE = re.compile(
+    r"^[ \t]*(?:"
+    r"<\s*[|｜]?\s*tool[\s_▁-]*calls?[\s_▁-]*(?:begin|end)\s*[|｜]?\s*>"
     r"|<\s*/?\s*tool_call\s*>"
+    r"|<\s*[|｜]\s*DSML\s*[|｜]"
     r"|\[\s*/?\s*tool_calls?\s*\]"
-    r"|\btool[_▁-]+calls?[_▁-]+(?:begin|end)\b",
-    re.IGNORECASE,
+    r"|tool[_▁-]+calls?[_▁-]+(?:begin|end)\b"
+    r")",
+    re.IGNORECASE | re.MULTILINE,
 )
+_CODE_RE = re.compile(r"^([ \t]*)(`{3,}|~{3,}).*?(?:^[ \t]*\2[`~]*[ \t]*$|\Z)|`[^`\n]+`", re.DOTALL | re.MULTILINE)
+_ONLY_FENCE_RE = re.compile(r"\s*(`{3,}|~{3,})[^\n]*\n(.*?)\n?[ \t]*\1\s*\Z", re.DOTALL)
 
 
 def content_text(content) -> str:
@@ -63,48 +70,121 @@ def find_content_tool_protocol_artifact(
     return None
 
 
+def _call_end(text: str, start: int) -> int:
+    """Index after the ``)`` closing the ``(`` at *start*; the text's end when it never closes."""
+    depth, quote, position = 0, "", start
+    while position < len(text):
+        character = text[position]
+        if quote:
+            if character == "\\":
+                position += 1
+            elif character == quote:
+                quote = ""
+        elif character in "\"'":
+            quote = character
+        elif character == "(":
+            depth += 1
+        elif character == ")":
+            depth -= 1
+            if depth == 0:
+                return position + 1
+        position += 1
+    return len(text)
+
+
 def find_tool_protocol_artifact(
     text: str,
     *,
     tool_names: Iterable[str] = (),
 ) -> str | None:
-    """Return the protocol artifact kind, or ``None`` for normal prose.
+    """Return the kind of a tool call that leaked as text, or ``None`` for an answer.
 
-    A bare mention of a tool name is intentionally harmless. Tool-name matches
-    require either a serialized name/payload envelope or call-like syntax with
-    an argument assignment or JSON object, matching observed provider formats.
+    An answer may explain tools and show calls or JSON. Only a provider marker
+    that starts a line, or a call or call envelope of a known tool that starts
+    a line and runs to the end of the reply, is a leak. Code is ignored,
+    unless the whole reply is one code block.
     """
     if not text:
         return None
-    if _PROTOCOL_SENTINEL_RE.search(text):
+    only = _ONLY_FENCE_RE.match(text)
+    text = only[2] if only else _CODE_RE.sub(lambda match: re.sub(r"[^\n]", " ", match[0]), text)
+    text = text.rstrip()
+    if _SENTINEL_RE.search(text):
         return "tool_protocol_sentinel"
 
     names = sorted({name for name in tool_names if name}, key=len, reverse=True)
     if not names:
         return None
     alternation = "|".join(re.escape(name) for name in names)
-    serialized = re.compile(
-        rf"[\"']name[\"']\s*:\s*[\"'](?:{alternation})[\"']"
-        rf"[\s\S]{{0,240}}?[\"'](?:args|arguments|input)[\"']\s*:",
+    call = re.compile(
+        rf"[ \t]*(?:print\(\s*)?(?:default_api\.)?(?:{alternation})\s*(\()"
+        rf"\s*(?=\)|\{{|[^\n)]{{0,300}}\b\w+\s*=)",
         re.IGNORECASE,
     )
-    if serialized.search(text):
-        return "serialized_tool_call"
-    serialized_reverse = re.compile(
-        rf"[\"'](?:args|arguments|input)[\"']\s*:[\s\S]{{0,240}}?"
-        rf"[\"']name[\"']\s*:\s*[\"'](?:{alternation})[\"']",
-        re.IGNORECASE,
+    envelope = re.compile(
+        rf"[\"']name[\"']\s*:\s*[\"'](?:{alternation})[\"']", re.IGNORECASE,
     )
-    if serialized_reverse.search(text):
-        return "serialized_tool_call"
-    call_like = re.compile(
-        rf"(?<![\w.-])(?:{alternation})\s*\(\s*"
-        rf"(?:\{{[\s\S]{{0,300}}\}}|[^\n)]{{0,300}}\b\w+\s*=)",
-        re.IGNORECASE,
-    )
-    if call_like.search(text):
-        return "call_like_tool_protocol"
+    payload = re.compile(r"[\"'](?:args|arguments|input|parameters)[\"']\s*:", re.IGNORECASE)
+    for line in re.finditer(r"^", text, re.MULTILINE):
+        start = line.start()
+        # One call after another, up to the end of the reply.
+        position = start
+        while (match := call.match(text, position)) is not None:
+            position = _call_end(text, match.start(1))
+            position += len(text[position:]) - len(text[position:].lstrip(" \t\r\n);,"))
+            if position >= len(text):
+                return "call_like_tool_protocol"
+        rest = text[start:].lstrip(" \t")
+        if rest[:1] in {"{", "["} and envelope.search(rest) and payload.search(rest):
+            try:
+                _value, end = json.JSONDecoder().raw_decode(rest)
+            except ValueError:
+                # Cut off, or written as a Python dict.
+                end = len(rest)
+            if not rest[end:].strip():
+                return "serialized_tool_call"
     return None
+
+
+# Why the provider ended the reply, as LangChain reports it (lower case).
+_TRUNCATED_REASONS = frozenset({"max_tokens", "length"})
+_BLOCKED_REASONS = frozenset({
+    "safety", "recitation", "prohibited_content", "blocklist", "spii", "content_filter",
+})
+
+
+def finish_problem(message) -> str | None:
+    """``truncated`` or ``blocked:<reason>`` when the provider did not finish the reply."""
+    metadata = getattr(message, "response_metadata", None) or {}
+
+    def reason(value) -> str:
+        return str(getattr(value, "name", value) or "").rsplit(".", 1)[-1].casefold()
+
+    blocked = reason((metadata.get("prompt_feedback") or {}).get("block_reason"))
+    if blocked and blocked not in {"0", "block_reason_unspecified", "blocked_reason_unspecified"}:
+        return f"blocked:{blocked}"
+    finished = reason(metadata.get("finish_reason"))
+    if finished in _TRUNCATED_REASONS:
+        return "truncated"
+    return f"blocked:{finished}" if finished in _BLOCKED_REASONS else None
+
+
+def build_finish_notice(problem: str, *, user_input: str, has_text: bool) -> str:
+    """Tell the author that this reply is not complete, and why."""
+    chinese = _is_chinese(user_input)
+    if problem == "truncated":
+        if has_text:
+            return "〔這則回答達到輸出長度上限，內容在此中斷，並不完整。〕" if chinese else (
+                "[This answer reached the output length limit and stops here; it is incomplete.]")
+        return "模型在產生回答之前就用完了輸出長度上限，沒有回答。請縮小問題範圍後重試。" if chinese else (
+            "The model used up its output length limit before it wrote an answer. Please narrow the request and retry.")
+    reason = problem.partition(":")[2].upper()
+    if has_text:
+        return f"〔模型服務中止了這則回答（{reason}），內容可能不完整。〕" if chinese else (
+            f"[The model provider stopped this answer ({reason}); it may be incomplete.]")
+    return f"模型服務拒絕產生這則回答（{reason}）。原樣重送通常會得到相同結果，請調整內容後再試。" if chinese else (
+        f"The model provider refused to produce this answer ({reason}). Sending it again unchanged will "
+        "usually give the same result; please change the request.")
 
 
 def final_response_problem(
@@ -135,10 +215,13 @@ def has_tool_results(messages: Iterable[object]) -> bool:
     return any(isinstance(message, ToolMessage) for message in messages)
 
 
+def _is_chinese(text: str) -> bool:
+    return bool(re.search(r"[\u3400-\u9fff]", text))
+
+
 def build_recovery_message(*, user_input: str, had_tool_results: bool) -> str:
     """Return a deterministic Traditional-Chinese or English fallback."""
-    is_chinese = bool(re.search(r"[\u3400-\u9fff]", user_input))
-    if is_chinese:
+    if _is_chinese(user_input):
         if had_tool_results:
             return (
                 "工具結果已取得，但本回合未能完成總結；已停止後續工具操作。"
@@ -167,8 +250,7 @@ def build_empty_upstream_message(*, user_input: str, had_tool_results: bool) -> 
     actually happened — empty upstream replies, nothing new executed — and
     must never be produced by another model call, which could invent results.
     """
-    is_chinese = bool(re.search(r"[\u3400-\u9fff]", user_input))
-    if is_chinese:
+    if _is_chinese(user_input):
         if had_tool_results:
             return (
                 "上游模型連續回傳空回應（重試後仍為空），本回合無法產生總結。"

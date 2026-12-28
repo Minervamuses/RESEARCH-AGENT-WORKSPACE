@@ -33,7 +33,8 @@ def test_known_markers_and_placeholder_pass_in_citation_mode():
 def test_dangling_and_unknown_markers_still_block():
     assert _codes(_check("x [[cite:src-nope]]")) == {"dangling_cite"}
     assert _codes(_check("x [[user-cite:usr-nope]]")) == {"unknown_marker"}
-    assert _codes(_check("x [[made-up:thing]]")) == {"unknown_marker"}
+    # Not a marker: ordinary double brackets are text.
+    assert _check("x [[made-up:thing]]") == []
 
 
 def test_raw_doi_numeric_author_year_and_bibliography_are_allowed():
@@ -92,7 +93,7 @@ def test_mask_preserves_offsets():
 
 def test_multiple_marker_violations_are_all_reported():
     codes = _codes(_check(
-        "[[cite:ghost]] plus [[made-up:thing]] and [[cite:another]]"
+        "[[cite:ghost]] plus [[user-cite:thing]] and [[cite:another]]"
     ))
     assert codes == {"dangling_cite", "unknown_marker"}
 
@@ -102,7 +103,6 @@ def test_inactive_policy_blocks_every_renderer_marker_form():
         "ok [[cite:src-abc123]]",
         "todo [[citation-needed]]",
         "legacy [[user-cite:usr-x]]",
-        "odd [[made-up]]",
     ):
         assert _codes(_check(text, active=False)) == {"citation_inactive_marker"}
 
